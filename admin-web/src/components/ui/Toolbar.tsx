@@ -79,7 +79,7 @@ export function Segmented<T extends string>({
             aria-pressed={on}
             onClick={() => onChange(o.value)}
             className={`inline-flex items-center gap-1.5 h-[36px] lg:h-7 px-2.5 rounded text-[14px] font-medium whitespace-nowrap transition-colors ${
-              on ? 'bg-surface text-ink shadow-[var(--shadow-card)] ring-1 ring-line' : 'text-ink-secondary hover:text-ink'
+              on ? 'bg-surface text-ink shadow-[var(--shadow-card)] ring-2 ring-line' : 'text-ink-secondary hover:text-ink'
             }`}
           >
             {o.label}

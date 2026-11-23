@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { View, Text, ScrollView, Image } from 'react-native'
-import { VideoView, useVideoPlayer } from 'expo-video'
-import { cssInterop } from 'nativewind'
+import { View, ScrollView, Image } from 'react-native'
+import { Text } from '../components/ui/Text'
+import { LazyVideo } from '../components/LazyVideo'
 import { fileUrl, getCheckRecord } from '../services/api'
 import { friendlyMessage } from '../utils/friendlyError'
 import { CheckBreakdown, CheckRecord, MediaFile, SubmittedValue } from '../types'
@@ -13,8 +13,6 @@ import { StatusLabel } from '../components/ui/StatusLabel'
 import { ErrorState, Loading } from '../components/ui/LoadState'
 import { Icon } from '../components/ui/Icon'
 import { formatDateTime } from '../utils/datetime'
-
-cssInterop(VideoView, { className: 'style' })
 
 interface Props {
   checkId: string
@@ -46,13 +44,6 @@ const DetailRow: React.FC<{ label: string; value: React.ReactNode }> = ({ label,
   </View>
 )
 
-const VideoBlock: React.FC<{ uri: string }> = ({ uri }) => {
-  const player = useVideoPlayer(uri, (p) => {
-    p.loop = false
-  })
-  return <VideoView player={player} nativeControls contentFit="contain" className="h-56 w-full bg-black" />
-}
-
 /** The photos and videos of one parameter, or of the whole check. */
 const MediaList: React.FC<{ media: MediaFile[]; compact?: boolean }> = ({ media, compact = false }) => {
   if (media.length === 0) return null
@@ -65,10 +56,11 @@ const MediaList: React.FC<{ media: MediaFile[]; compact?: boolean }> = ({ media,
             source={{ uri: fileUrl(m.url) }}
             className={`w-full rounded-xl bg-subtle ${compact ? 'h-44' : 'h-64'}`}
             resizeMode="cover"
+            resizeMethod="resize"
           />
         ) : (
           <View key={m.id} className="overflow-hidden rounded-xl bg-surface">
-            <VideoBlock uri={fileUrl(m.url)} />
+            <LazyVideo uri={fileUrl(m.url)} />
             {m.durationSeconds != null ? (
               <Text className="bg-subtle px-3 py-2 text-[14px] text-ink-muted">Video · {formatDuration(m.durationSeconds)}</Text>
             ) : null}
@@ -176,9 +168,9 @@ export const HistoryDetailScreen: React.FC<Props> = ({ checkId, onClose }) => {
           <View className="pb-6 pt-4">
             <Text className="text-[15px] font-medium text-ink-muted">{record.code}</Text>
             <Text className="mt-0.5 text-[28px] font-bold leading-[34px] tracking-[-0.5px] text-ink" accessibilityRole="header">
-              {record.machineName}
+              {record.machineName ?? record.activityName}
             </Text>
-            <Text className="mt-1 text-[17px] text-ink-secondary">{record.activityName}</Text>
+            <Text className="mt-1 text-[17px] text-ink-secondary">{record.machineName ? record.activityName : record.departmentName}</Text>
             <View className="mt-2.5 flex-row flex-wrap items-center">
               <StatusLabel status={record.status} />
               {record.submissionType ? (
@@ -200,7 +192,7 @@ export const HistoryDetailScreen: React.FC<Props> = ({ checkId, onClose }) => {
 
           <View className="gap-7">
             {record.status === 'EXCUSED' ? (
-              <View className="flex-row rounded-2xl bg-surface px-4 py-3.5" accessibilityRole="summary">
+              <View className="flex-row rounded-2xl bg-surface stamp-card px-4 py-3.5" accessibilityRole="summary">
                 <Icon name="construct-outline" size={20} color="muted" />
                 <Text className="ml-3 flex-1 text-[15px] leading-[21px] text-ink-secondary">{excusedNote(record.breakdown)}</Text>
               </View>
@@ -229,7 +221,7 @@ export const HistoryDetailScreen: React.FC<Props> = ({ checkId, onClose }) => {
               <ListGroup>
                 <DetailRow label="Submitted" value={formatWhen(record.submittedAt)} />
                 <DetailRow label="Scheduled" value={formatWhen(record.scheduledAt)} />
-                <DetailRow label="Machine" value={`${record.machineName} (${record.machineCode})`} />
+                {record.machineName ? <DetailRow label="Machine" value={`${record.machineName} (${record.machineCode})`} /> : null}
                 <DetailRow label="Department" value={record.departmentName ?? '—'} />
                 {record.shiftName ? <DetailRow label="Shift" value={record.shiftName} /> : null}
                 {record.itemCode ? <DetailRow label="Item Code" value={record.itemCode} /> : null}

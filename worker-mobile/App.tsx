@@ -1,7 +1,14 @@
 import './global.css'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { StatusBar } from 'expo-status-bar'
-import { AppState, Platform, Text, View } from 'react-native'
+import { AppState, Platform, View } from 'react-native'
+import { useFonts } from 'expo-font'
+import { Mada_900Black } from '@expo-google-fonts/mada/900Black'
+import { Mulish_500Medium } from '@expo-google-fonts/mulish/500Medium'
+import { Mulish_600SemiBold } from '@expo-google-fonts/mulish/600SemiBold'
+import { Mulish_700Bold } from '@expo-google-fonts/mulish/700Bold'
+import { Mulish_800ExtraBold } from '@expo-google-fonts/mulish/800ExtraBold'
+import { Text } from './src/components/ui/Text'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Profile } from './src/types'
 import { ApiError, SHIFT_ENDED, canChangeServer, getMe, logout, onSessionExpired, restoreSession } from './src/services/api'
@@ -30,6 +37,8 @@ const isWeb = Platform.OS === 'web'
  * The same code runs as the Android app and, exported for the web, as the web app at /app.
  */
 export default function App() {
+  // The PouchWale fonts ship inside the app. If one cannot load, the app carries on with the system font.
+  const [fontsLoaded, fontError] = useFonts({ Mada_900Black, Mulish_500Medium, Mulish_600SemiBold, Mulish_700Bold, Mulish_800ExtraBold })
   const [booting, setBooting] = useState(true)
   const [bootError, setBootError] = useState<string | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -165,6 +174,8 @@ export default function App() {
     await draftStorage.clear()
     setProfile(null)
   }
+
+  if (!fontsLoaded && !fontError) return <View className="flex-1 bg-pw-yellow" />
 
   let screen: React.ReactNode
   if (booting) {

@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, inArray, isNull, lt, lte, max, min, notInArray, or, type SQL } from 'drizzle-orm'
 import { db } from '../db/client'
-import { machineDayPlanMachines, machineDayPlans, plantClosures, qualityChecks, settings } from '../db/schema'
-import { addDays, dateKey, parseDateKey, startOfDay, weekdayOf } from '../lib/time'
+import { machineDayPlanMachines, machineDayPlans, plantClosures, qualityChecks, settings, shifts } from '../db/schema'
+import { addDays, dateKey, parseDateKey, shiftDayOf, startOfDay, weekdayOf } from '../lib/time'
 import { CALENDAR_V2_START, WEEKDAY_NAMES, ruleCloses, rulesBetween } from './weeklyRules'
 
 export { WEEKDAY_NAMES }
@@ -25,6 +25,10 @@ export { WEEKDAY_NAMES }
  *  - the due-alert sender skips the date as well, in case a check slips through.
  * Submitted checks (Completed / Exception) are real records and are never removed.
  * Removing a closure lets the day's checks be generated again from the schedules.
+ *
+ * A night shift that started on an open day runs into a Weekly Off until its own end time (Wednesday
+ * Shift B to Thursday 08:30, Shift E to 06:00). A holiday or shutdown still stops it at midnight, and
+ * a shift that starts on the Weekly Off is not worked at all.
  *
  * Machine day plans (services/machineDays.ts) refine this per machine: on a date with a plan,
  * exactly the listed machines run, whatever the plant calendar says, and the others do not.
@@ -200,19 +204,27 @@ export async function plansBetween(fromKey: string, toKey: string): Promise<Map<
  * A check with no machine (a worker schedule) follows the plant: off on a closed date (Week Off,
  * holiday, shutdown) unless a machine day plan runs at least one machine that day. This matches
  * the clean-up of closed days (removeUnrunChecks), which keeps such checks on a planned date.
+ *
+ * `shiftDay`: the date the work's shift started on. On a Weekly Off with no machine plan, a night
+ * shift from the day before follows that day instead, so it runs until its own end time.
  */
-export function machineOffFn(closed: Set<string>, plans: Map<string, Set<string>>) {
-  return (machineId: string | null, key: string) => {
+export function machineOffFn(closed: Set<string>, plans: Map<string, Set<string>>, weeklyOff = new Set<string>()) {
+  const off = (machineId: string | null, key: string) => {
     const plan = plans.get(key)
     if (!machineId) return plan ? plan.size === 0 : closed.has(key)
     return plan ? !plan.has(machineId) : closed.has(key)
   }
+  return (machineId: string | null, key: string, shiftDay?: string) =>
+    shiftDay && shiftDay !== key && weeklyOff.has(key) && !plans.has(key) ? off(machineId, shiftDay) : off(machineId, key)
 }
 
-/** Closed dates and machine day plans between two instants, as one "is this machine off?" test. */
+/** Closed dates and machine day plans between two instants (and the day before), as one "is this machine off?" test. */
 export async function machineOffBetween(from: Date, to: Date) {
-  const [closed, plans] = await Promise.all([closedDateKeys(from, to), plansBetween(dateKey(from), dateKey(to))])
-  return machineOffFn(closed, plans)
+  const dayBefore = addDays(from, -1)
+  const [states, plans] = await Promise.all([dayStates(dayBefore, to), plansBetween(dateKey(dayBefore), dateKey(to))])
+  const closed = new Set(states.filter((s) => s.closed).map((s) => s.date))
+  const weeklyOff = new Set(states.filter((s) => s.source === 'WEEKLY').map((s) => s.date))
+  return machineOffFn(closed, plans, weeklyOff)
 }
 
 // ---- Removing checks nobody should do ----
@@ -227,6 +239,23 @@ function unsubmittedOn(keys: string[]) {
     // A job's start and end checks belong to the job, whatever the date: the job waits for them.
     notInArray(qualityChecks.kind, ['JOB_START', 'JOB_END'])
   )!
+}
+
+/** Unsubmitted checks on these closed dates that belong to a night shift still running from an open day. */
+async function nightShiftCheckIds(keys: string[]) {
+  const off = await machineOffBetween(parseDateKey(keys[0]), parseDateKey(keys[keys.length - 1]))
+  const rows = await db
+    .select({ id: qualityChecks.id, machineId: qualityChecks.machineId, scheduledAt: qualityChecks.scheduledAt, startTime: shifts.startTime, endTime: shifts.endTime })
+    .from(qualityChecks)
+    .innerJoin(shifts, eq(qualityChecks.shiftId, shifts.id))
+    .where(unsubmittedOn(keys))
+  return rows
+    .filter((r) => {
+      const key = dateKey(r.scheduledAt)
+      const shiftDay = shiftDayOf(r.scheduledAt, r)
+      return shiftDay !== key && !off(r.machineId, key, shiftDay)
+    })
+    .map((r) => r.id)
 }
 
 /**
@@ -257,7 +286,11 @@ async function removeUnrunChecks(keys: string[], closed: Set<string>, plans?: Ma
     const rows = await db.delete(qualityChecks).where(where).returning({ id: qualityChecks.id })
     removed += rows.length
   }
-  for (let i = 0; i < plain.length; i += 50) await remove(unsubmittedOn(plain.slice(i, i + 50)))
+  for (let i = 0; i < plain.length; i += 50) {
+    const batch = plain.slice(i, i + 50)
+    const keep = await nightShiftCheckIds(batch)
+    await remove(keep.length ? and(unsubmittedOn(batch), notInArray(qualityChecks.id, keep))! : unsubmittedOn(batch))
+  }
   for (const { key, running } of planned) {
     await remove(running.length ? and(unsubmittedOn([key]), notInArray(qualityChecks.machineId, running))! : unsubmittedOn([key]))
   }

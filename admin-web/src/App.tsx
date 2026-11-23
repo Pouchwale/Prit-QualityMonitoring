@@ -8,9 +8,8 @@ import { ToastProvider } from './components/common/Toast'
 import { Button } from './components/common/Button'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sidebar, NAV_LABEL, NAV_ORDER, useCanOpen, type NavTab } from './components/layout/Sidebar'
-import { LEAVE_LABEL, LEAVE_TAB_LABEL, LOGIN_PATH, MONITORING_LABEL, MONITORING_TAB_LABEL, NAV_PATH, checkPath, isLeaveTab, isMonitoringTab, safeNext, signOutIntent, tabFromPath, type LeaveTab } from './lib/routes'
-import { MonitoringTabs } from './components/layout/MonitoringTabs'
-import { LeaveTabs } from './components/layout/LeaveTabs'
+import { LOGIN_PATH, NAV_PATH, checkPath, moduleOf, safeNext, signOutIntent, tabFromPath } from './lib/routes'
+import { ModuleTabs, type ViewCounts } from './components/layout/ModuleTabs'
 import { Topbar } from './components/layout/Topbar'
 import { ReportEmailFailurePopup } from './components/layout/ReportEmailFailurePopup'
 import { LoginPage } from './pages/LoginPage'
@@ -23,7 +22,6 @@ import { BreakdownsPage } from './pages/admin/BreakdownsPage'
 import { ReportsPage } from './pages/admin/ReportsPage'
 import { PerformancePage } from './pages/admin/PerformancePage'
 import { MachinesPage } from './pages/admin/MachinesPage'
-import { DepartmentsPage } from './pages/admin/DepartmentsPage'
 import { DepartmentConfigPage } from './pages/admin/DepartmentConfigPage'
 import { ParametersPage } from './pages/admin/ParametersPage'
 import { ActivitiesPage } from './pages/admin/ActivitiesPage'
@@ -34,6 +32,7 @@ import { ShiftsPage } from './pages/admin/ShiftsPage'
 import { PlantCalendarPage } from './pages/admin/PlantCalendarPage'
 import { AuditLogsPage } from './pages/admin/AuditLogsPage'
 import { BackupRestorePage } from './pages/admin/BackupRestorePage'
+import { ExceptionConfigPage } from './pages/admin/ExceptionConfigPage'
 import { RolesPermissionsPage } from './pages/admin/RolesPermissionsPage'
 import { AccountPage } from './pages/admin/AccountPage'
 import { LeaveRequestsPage } from './pages/admin/leave/LeaveRequestsPage'
@@ -153,13 +152,12 @@ const Shell: React.FC = () => {
   const fromTab = (location.state as { from?: NavTab } | null)?.from
   const isDetail = /^\/quality-checks\/[^/]+/.test(location.pathname)
   const current: NavTab | null = isDetail ? (fromTab ?? 'checks') : tabFromPath(location.pathname)
-  // Overview, Checks and Jobs are one module: the sidebar and the header name the module, while
-  // the browser tab names the view, so two open tabs can still be told apart.
-  const onMonitoring = !isDetail && isMonitoringTab(current)
-  // Leave Management likewise: the leave pages and the Plant Calendar are its views.
-  const onLeave = !isDetail && isLeaveTab(current)
-  const title = isDetail ? 'Check Details' : onMonitoring ? MONITORING_LABEL : onLeave ? LEAVE_LABEL : current ? NAV_LABEL[current] : 'Page not found'
-  const browserTitle = !isDetail && isMonitoringTab(current) ? MONITORING_TAB_LABEL[current] : !isDetail && isLeaveTab(current) ? LEAVE_TAB_LABEL[current] : title
+  // The sidebar and the header name the module, while the browser tab names the view, so two open
+  // tabs can still be told apart.
+  const currentModule = isDetail ? undefined : moduleOf(current)
+  const showModuleName = !!currentModule && (currentModule.keepName || currentModule.views.filter(canOpen).length > 1)
+  const title = isDetail ? 'Check Details' : showModuleName ? currentModule.label : current ? NAV_LABEL[current] : 'Page not found'
+  const browserTitle = (current && currentModule?.viewLabel[current]) || title
 
   // Every page starts at the top (the menu closes from its own link), and the browser tab names the page.
   // After moving to another page (not on the first load) focus goes to the page content, so keyboard
@@ -183,13 +181,21 @@ const Shell: React.FC = () => {
   const navigate = (next: NavTab) => {
     if (canOpen(next)) navigateTo(NAV_PATH[next])
   }
-  /** A Leave Management view, with the module's tabs above it. */
-  const leaveView = (tab: LeaveTab, page: React.ReactNode) => (
+  const viewCounts: ViewCounts = {
+    checks: counts.missed,
+    exceptions: counts.exceptions,
+    breakdowns: breakdownPending,
+    'leave-approval': (leavePending?.leave ?? 0) + (leavePending?.shiftChanges ?? 0)
+  }
+  const tabsFor = (tab: NavTab, className?: string) => <ModuleTabs current={tab} counts={viewCounts} className={className} />
+  /**
+   * A page with its module's tabs above it. No wrapper element: the page's root stays a direct
+   * child of .page-enter, so its sections animate in and its dialogs are never inside a transform.
+   */
+  const moduleView = (tab: NavTab, page: React.ReactNode) => (
     <Guard tab={tab}>
-      <div className="space-y-4">
-        <LeaveTabs current={tab} pending={leavePending} />
-        {page}
-      </div>
+      {tabsFor(tab, 'mb-4')}
+      {page}
     </Guard>
   )
   const viewCheck = (id: string) => navigateTo(checkPath(id), { state: { from: current ?? 'checks' } })
@@ -244,35 +250,37 @@ const Shell: React.FC = () => {
           <div key={location.pathname} className="page-enter mx-auto w-full max-w-[1680px]">
           <Routes>
             <Route index element={<FirstAllowed />} />
-            {/* Quality Monitoring: one module, three views, each keeping its own address. */}
-            <Route path={NAV_PATH.dashboard} element={<Guard tab="dashboard"><DashboardPage onViewCheck={viewCheck} onNavigate={navigate} tabs={<MonitoringTabs current="dashboard" />} /></Guard>} />
-            <Route path={NAV_PATH.checks} element={<Guard tab="checks"><QualityChecksPage onViewCheck={viewCheck} tabs={<MonitoringTabs current="checks" />} /></Guard>} />
+            {/* Quality Monitoring: its views show the tabs inside their page header. */}
+            <Route path={NAV_PATH.dashboard} element={<Guard tab="dashboard"><DashboardPage onViewCheck={viewCheck} onNavigate={navigate} tabs={tabsFor('dashboard')} /></Guard>} />
+            <Route path={NAV_PATH.checks} element={<Guard tab="checks"><QualityChecksPage onViewCheck={viewCheck} tabs={tabsFor('checks')} /></Guard>} />
             <Route path={`${NAV_PATH.checks}/:checkId`} element={<CheckDetailRoute />} />
-            <Route path={NAV_PATH.jobs} element={<Guard tab="jobs"><JobsPage onViewCheck={viewCheck} tabs={<MonitoringTabs current="jobs" />} /></Guard>} />
-            <Route path={NAV_PATH.exceptions} element={<Guard tab="exceptions"><ExceptionsPage onViewCheck={viewCheck} /></Guard>} />
-            <Route path={NAV_PATH.breakdowns} element={<Guard tab="breakdowns"><BreakdownsPage onCountsChange={refreshBreakdowns} /></Guard>} />
-            <Route path={NAV_PATH.reports} element={<Guard tab="reports"><ReportsPage /></Guard>} />
-            <Route path={NAV_PATH.performance} element={<Guard tab="performance"><PerformancePage /></Guard>} />
-            <Route path={NAV_PATH.machines} element={<Guard tab="machines"><MachinesPage /></Guard>} />
-            <Route path={NAV_PATH.departments} element={<Guard tab="departments"><DepartmentsPage /></Guard>} />
-            <Route path={NAV_PATH['department-config']} element={<Guard tab="department-config"><DepartmentConfigPage /></Guard>} />
-            <Route path={NAV_PATH.parameters} element={<Guard tab="parameters"><ParametersPage /></Guard>} />
-            <Route path={NAV_PATH.activities} element={<Guard tab="activities"><ActivitiesPage /></Guard>} />
-            <Route path={NAV_PATH.calendar} element={leaveView('calendar', <PlantCalendarPage />)} />
-            <Route path={NAV_PATH.schedules} element={<Guard tab="schedules"><SchedulesPage /></Guard>} />
-            <Route path={NAV_PATH.workers} element={<Guard tab="workers"><WorkersPage /></Guard>} />
-            <Route path={NAV_PATH.shifts} element={<Guard tab="shifts"><ShiftsPage /></Guard>} />
-            <Route path={NAV_PATH['leave-approval']} element={leaveView('leave-approval', <LeaveRequestsPage key="la" mode="approval" onCountsChange={refreshLeave} />)} />
+            <Route path={NAV_PATH.jobs} element={<Guard tab="jobs"><JobsPage onViewCheck={viewCheck} tabs={tabsFor('jobs')} /></Guard>} />
+            <Route path={NAV_PATH.exceptions} element={<Guard tab="exceptions"><ExceptionsPage onViewCheck={viewCheck} tabs={tabsFor('exceptions')} /></Guard>} />
+            <Route path={NAV_PATH.breakdowns} element={moduleView('breakdowns', <BreakdownsPage onCountsChange={refreshBreakdowns} />)} />
+            <Route path={NAV_PATH.machines} element={moduleView('machines', <MachinesPage />)} />
+            <Route path={NAV_PATH.reports} element={moduleView('reports', <ReportsPage />)} />
+            <Route path={NAV_PATH.performance} element={moduleView('performance', <PerformancePage />)} />
+            <Route path={NAV_PATH.workers} element={moduleView('workers', <WorkersPage />)} />
+            {/* Departments was merged into Department Configuration. */}
+            <Route path="/departments" element={<Navigate to={NAV_PATH['department-config']} replace />} />
+            <Route path={NAV_PATH['department-config']} element={moduleView('department-config', <DepartmentConfigPage />)} />
+            <Route path={NAV_PATH.shifts} element={moduleView('shifts', <ShiftsPage />)} />
+            <Route path={NAV_PATH['leave-approval']} element={moduleView('leave-approval', <LeaveRequestsPage key="la" mode="approval" onCountsChange={refreshLeave} />)} />
             {/* Shift Change Approval was merged into Approvals. */}
             <Route path="/leave/shift-changes" element={<Navigate to={NAV_PATH['leave-approval']} replace />} />
-            <Route path={NAV_PATH['leave-requests']} element={leaveView('leave-requests', <LeaveRequestsPage key="lr" mode="all" onCountsChange={refreshLeave} />)} />
+            <Route path={NAV_PATH['leave-requests']} element={moduleView('leave-requests', <LeaveRequestsPage key="lr" mode="all" onCountsChange={refreshLeave} />)} />
+            <Route path={NAV_PATH.calendar} element={moduleView('calendar', <PlantCalendarPage />)} />
             {/* The Leave Calendar was merged into the Plant Calendar, which shows who is on leave. */}
             <Route path="/leave/calendar" element={<Navigate to={NAV_PATH.calendar} replace />} />
-            <Route path={NAV_PATH['leave-reports']} element={leaveView('leave-reports', <LeaveReportsPage />)} />
-            <Route path={NAV_PATH['leave-settings']} element={leaveView('leave-settings', <LeaveSettingsPage />)} />
-            <Route path={NAV_PATH['audit-logs']} element={<Guard tab="audit-logs"><AuditLogsPage /></Guard>} />
-            <Route path={NAV_PATH.access} element={<Guard tab="access"><RolesPermissionsPage /></Guard>} />
-            <Route path={NAV_PATH.backup} element={<Guard tab="backup"><BackupRestorePage /></Guard>} />
+            <Route path={NAV_PATH['leave-reports']} element={moduleView('leave-reports', <LeaveReportsPage />)} />
+            <Route path={NAV_PATH['leave-settings']} element={moduleView('leave-settings', <LeaveSettingsPage />)} />
+            <Route path={NAV_PATH.parameters} element={moduleView('parameters', <ParametersPage />)} />
+            <Route path={NAV_PATH.activities} element={moduleView('activities', <ActivitiesPage />)} />
+            <Route path={NAV_PATH.schedules} element={moduleView('schedules', <SchedulesPage />)} />
+            <Route path={NAV_PATH['exception-config']} element={moduleView('exception-config', <ExceptionConfigPage />)} />
+            <Route path={NAV_PATH.access} element={moduleView('access', <RolesPermissionsPage />)} />
+            <Route path={NAV_PATH['audit-logs']} element={moduleView('audit-logs', <AuditLogsPage />)} />
+            <Route path={NAV_PATH.backup} element={moduleView('backup', <BackupRestorePage />)} />
             <Route path={NAV_PATH.account} element={<AccountPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

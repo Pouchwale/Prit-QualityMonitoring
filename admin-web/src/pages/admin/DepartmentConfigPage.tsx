@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { AlertTriangle, ArrowRight, Info, Pencil, Plus, Power, Tags, Trash2 } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Building2, Info, Pencil, Plus, Power, Tags, Trash2 } from 'lucide-react'
 import type { Department, DepartmentMapping } from '../../types'
 import { api, errorText } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
@@ -13,9 +13,10 @@ import { Modal } from '../../components/common/Modal'
 import { PageHeader } from '../../components/common/PageHeader'
 import { StatusBadge } from '../../components/common/StatusBadge'
 import { useToast } from '../../components/common/Toast'
-import { Card, EmptyState } from '../../components/ui/Card'
+import { Card, CardHeader, EmptyState } from '../../components/ui/Card'
 import { IconButton, ResultCount, SearchInput, Segmented, Toolbar, ToolbarSpacer } from '../../components/ui/Toolbar'
 import { CodeChip, matchesStatus, type StatusTab } from '../../components/ui/Chips'
+import { DepartmentsSection } from './DepartmentsSection'
 
 interface FormState {
   prefix: string
@@ -28,17 +29,22 @@ const emptyForm: FormState = { prefix: '', departmentId: '', isActive: true }
 type Pending = { kind: 'deactivate' | 'delete'; mapping: DepartmentMapping }
 
 /**
- * Department Configuration: which department each Item Code prefix stands for (RMLA -> Label). The
- * server reads it whenever a job is planned or started; saved jobs and checks keep their department.
- * Anyone who may view Departments sees it; changing it needs Departments manage (checked again by
- * the server).
+ * Department Configuration: the plant's departments, and which department each Item Code prefix
+ * stands for (RMLA -> Label). The server reads the prefixes whenever a job is planned or started;
+ * saved jobs and checks keep their department. Anyone who may view Departments sees this page;
+ * changing it needs Departments manage (checked again by the server).
  */
 export const DepartmentConfigPage: React.FC = () => {
   const canActivate = useCanActivate()
   const { canCreate, canEdit, canDelete, canWrite } = useModuleActions('departments')
   const notify = useToast()
   const { data, error, loading, reload } = useApi<DepartmentMapping[]>('/api/department-mappings')
-  const departmentsApi = useApi<Department[]>(canEdit ? '/api/departments' : null)
+  const departmentsApi = useApi<Department[]>('/api/departments')
+  // Each list shows part of the other: departments their prefixes, mappings their department.
+  const refresh = () => {
+    reload()
+    departmentsApi.reload()
+  }
 
   const [editing, setEditing] = useState<DepartmentMapping | 'new' | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -89,7 +95,7 @@ export const DepartmentConfigPage: React.FC = () => {
         notify('success', 'Mapping updated', prefix)
       }
       setEditing(null)
-      reload()
+      refresh()
     } catch (err) {
       setFormError(errorText(err))
     } finally {
@@ -101,7 +107,7 @@ export const DepartmentConfigPage: React.FC = () => {
     try {
       await api.patch(`/api/department-mappings/${m.id}/status`, { isActive })
       notify('success', isActive ? 'Mapping activated' : 'Mapping deactivated', `${m.prefix} → ${m.departmentName}`)
-      reload()
+      refresh()
     } catch (err) {
       notify('error', isActive ? 'Could not activate mapping' : 'Could not deactivate mapping', errorText(err))
     }
@@ -111,7 +117,7 @@ export const DepartmentConfigPage: React.FC = () => {
     try {
       await api.del(`/api/department-mappings/${m.id}`)
       notify('success', 'Mapping deleted', m.prefix)
-      reload()
+      refresh()
     } catch (err) {
       notify('error', 'Could not delete mapping', errorText(err))
     }
@@ -126,21 +132,29 @@ export const DepartmentConfigPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <PageHeader
-        icon={<Tags className="w-4.5 h-4.5" />}
+        icon={<Building2 className="w-4.5 h-4.5" />}
         title="Department Configuration"
-        description={data ? `${mappings.length} Item Code ${mappings.length === 1 ? 'prefix' : 'prefixes'} · ${activeCount} active` : 'Item Code prefix → department'}
-        info="Which department each Item Code prefix stands for. When a job is planned or started, its department is worked out from here (e.g. RMLA12345 → the RMLA mapping). Jobs and checks already saved keep their department."
-        actions={
-          canCreate && (
-            <Button size="sm" variant="primary" onClick={openNew} icon={<Plus className="w-3.5 h-3.5" />}>
-              Add Mapping
-            </Button>
-          )
-        }
+        description="Plant departments and the Item Code prefixes that belong to them"
+        info="Departments group machines, check types and workers. When a job is planned or started, its department is worked out from its Item Code prefix (e.g. RMLA12345 → the RMLA mapping). Jobs and checks already saved keep their department."
       />
 
-      <DataState loading={loading} error={error} onRetry={reload} empty={data ? false : undefined}>
-        <Card className="overflow-hidden">
+      <DepartmentsSection departmentsApi={departmentsApi} onChanged={refresh} />
+
+      <Card className="overflow-hidden">
+        <CardHeader
+          icon={<Tags className="w-4 h-4" />}
+          title="Item Code prefixes"
+          subtitle={data ? `${mappings.length} ${mappings.length === 1 ? 'prefix' : 'prefixes'} · ${activeCount} active` : undefined}
+          info="Which department each Item Code prefix stands for."
+          actions={
+            canCreate && (
+              <Button size="sm" variant="outline" onClick={openNew} icon={<Plus className="w-3.5 h-3.5" />}>
+                Add Mapping
+              </Button>
+            )
+          }
+        />
+        <DataState flush loading={loading} error={error} onRetry={reload} empty={data ? false : undefined}>
           <Toolbar>
             <SearchInput value={search} onChange={setSearch} label="Search mappings" placeholder="Prefix or department…" />
             <Segmented<StatusTab>
@@ -199,7 +213,7 @@ export const DepartmentConfigPage: React.FC = () => {
                         <div className="inline-flex items-center gap-1.5">
                           <span className="font-medium text-ink">{m.departmentName}</span>
                           {!m.departmentActive && (
-                            <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-exception-bg text-exception ring-1 ring-inset ring-exception-line text-[12.5px] font-medium">
+                            <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-exception-bg text-exception ring-2 ring-inset ring-exception-line text-[12.5px] font-medium">
                               <AlertTriangle className="w-3 h-3" aria-hidden />
                               Department inactive
                             </span>
@@ -262,8 +276,8 @@ export const DepartmentConfigPage: React.FC = () => {
               its check types and parameters set up before its jobs can start.
             </p>
           </div>
-        </Card>
-      </DataState>
+        </DataState>
+      </Card>
 
       <Modal
         isOpen={editing !== null}
@@ -295,7 +309,7 @@ export const DepartmentConfigPage: React.FC = () => {
               autoFocus
             />
           </Field>
-          <Field label="Department" required hint="A new department is added on the Departments page first.">
+          <Field label="Department" required hint="A new department is added in the Departments list above first.">
             <Select value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })} disabled={departmentsApi.loading && !departmentsApi.data}>
               <option value="">Choose a department</option>
               {departmentOptions.map((d) => (

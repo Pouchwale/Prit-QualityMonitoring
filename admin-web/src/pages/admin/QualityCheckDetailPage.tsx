@@ -126,7 +126,7 @@ export const QualityCheckDetailPage: React.FC<QualityCheckDetailPageProps> = ({ 
               <SummaryTile
                 icon={<Cpu className="w-4 h-4" />}
                 label="Machine"
-                value={check.machineName}
+                value={check.machineName ?? 'No machine'}
                 detail={[check.machineCode, check.departmentName].filter(Boolean).join(' · ') || null}
               />
               <SummaryTile icon={<ListChecks className="w-4 h-4" />} label="Check type" value={check.activityName} detail={check.shiftName ? `Shift · ${check.shiftName}` : 'No shift'} />
@@ -199,7 +199,7 @@ export const QualityCheckDetailPage: React.FC<QualityCheckDetailPageProps> = ({ 
                   <div className="px-4 pb-4">
                     <div className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-ink-muted mb-1.5">Breakdown photo</div>
                     <a href={mediaUrl(check.breakdown.photoUrl)} target="_blank" rel="noreferrer" className="block w-fit" title="Open the photo full size">
-                      <img src={mediaUrl(check.breakdown.photoUrl)} alt="Machine breakdown photo" className="max-h-56 max-w-full rounded-md ring-1 ring-line object-contain bg-subtle" />
+                      <img src={mediaUrl(check.breakdown.photoUrl)} alt="Machine breakdown photo" className="max-h-56 max-w-full rounded-md ring-2 ring-line object-contain bg-subtle" />
                     </a>
                   </div>
                 )}
@@ -283,7 +283,7 @@ export const QualityCheckDetailPage: React.FC<QualityCheckDetailPageProps> = ({ 
                             <td className="text-ink-secondary">{v.rule ?? '—'}</td>
                             <td className="whitespace-nowrap">
                               {v.notApplicable ? (
-                                <span className="inline-flex items-center gap-1.5 h-5 px-1.5 rounded-full ring-1 ring-inset ring-line-strong bg-surface text-[12.5px] font-medium text-ink-muted">
+                                <span className="inline-flex items-center gap-1.5 h-5 px-1.5 rounded-full ring-2 ring-inset ring-line-strong bg-surface text-[12.5px] font-medium text-ink-muted">
                                   <span className="w-1.5 h-1.5 rounded-full border border-ink-faint" aria-hidden />
                                   Not applicable
                                 </span>

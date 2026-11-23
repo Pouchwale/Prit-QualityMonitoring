@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Modal, Pressable, Text, View, useWindowDimensions } from 'react-native'
+import { Modal, Pressable, View, useWindowDimensions } from 'react-native'
+import { Text } from './ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ApiError, DEFAULT_API_URL, getApiUrl, normalizeServerUrl, setServerUrl, testServer, usesCustomServer } from '../services/api'
 import { KeyboardAvoider, KeyboardAwareScrollView, dismissKeyboard } from '../utils/keyboard'

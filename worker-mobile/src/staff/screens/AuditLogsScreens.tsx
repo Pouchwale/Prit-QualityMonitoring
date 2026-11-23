@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { Platform, Pressable, ScrollView, View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { AuditLog } from '../types'
 import { api, type Page, type Query } from '../../services/api'
 import { useStaff } from '../nav'

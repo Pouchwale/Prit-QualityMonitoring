@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { ExceptionRecord, ExceptionStatus } from '../types'
 import { useStaff } from '../nav'
 import { useQuery } from '../useQuery'
@@ -50,7 +51,7 @@ export const ExceptionsScreen: React.FC<{ params: { status?: string; from?: stri
           {rows.map((e) => (
             <Row
               key={e.id}
-              title={e.machineName}
+              title={e.machineName ?? e.activityName}
               subtitle={`${e.activityName} · ${e.reason}${e.reading ? ` · ${e.reading}` : ''}`}
               detail={`${e.workerName ?? 'Unknown'} · ${formatDateTime(e.createdAt)}${e.media.length ? ' · photo' : ''}`}
               detailLines={1}
@@ -77,7 +78,7 @@ export const ExceptionDetailScreen: React.FC<{ params: { id: string; from: strin
   return (
     <Screen
       title="Exception"
-      subtitle={record ? `${record.checkCode} · ${record.machineName}` : null}
+      subtitle={record ? `${record.checkCode} · ${record.machineName ?? record.activityName}` : null}
       onRefresh={reload}
       refreshing={loading && !!data}
     >
@@ -87,7 +88,7 @@ export const ExceptionDetailScreen: React.FC<{ params: { id: string; from: strin
             <Card className="gap-3 p-4">
               <View className="flex-row items-start gap-3">
                 <View className="flex-1">
-                  <Text className="text-[20px] font-semibold leading-[25px] text-staff-ink">{record.machineName}</Text>
+                  <Text className="text-[20px] font-semibold leading-[25px] text-staff-ink">{record.machineName ?? record.activityName}</Text>
                   <Text className="mt-0.5 text-[15px] leading-[20px] text-staff-muted">{record.activityName}</Text>
                 </View>
                 <StatusBadge status={record.status} />
@@ -109,7 +110,7 @@ export const ExceptionDetailScreen: React.FC<{ params: { id: string; from: strin
             <Section title="Details">
               <List>
                 <KV label="Status" value={<StatusBadge status={record.status} />} detail={record.reviewedByName ? `by ${record.reviewedByName}` : null} />
-                <KV label="Machine" value={record.machineName} detail={record.departmentName} />
+                <KV label="Machine" value={record.machineName ?? 'No machine'} detail={record.departmentName} />
                 <KV label="Check type" value={record.activityName} />
                 <KV label="Worker" value={record.workerName ?? 'Unknown'} detail={record.workerEmployeeId} />
                 <KV label="Raised" value={formatDateTime(record.createdAt)} detail={`Slot ${formatDateTime(record.scheduledAt)}`} />

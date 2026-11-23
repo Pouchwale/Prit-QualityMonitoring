@@ -5,7 +5,7 @@ import cors from 'cors'
 import helmet from 'helmet'
 import { config } from './config'
 import { authenticate, requireRole } from './lib/auth'
-import { masterData } from './lib/permissions'
+import { hodReadOnly, masterData } from './lib/permissions'
 import { guardActivation } from './lib/activation'
 import { activities, departmentMappings, departments, machines, parameters, schedules, shifts } from './db/schema'
 import { errorHandler, notFound } from './lib/http'
@@ -24,6 +24,7 @@ import { machineDaysRouter } from './routes/machineDays'
 import { calendarYearsRouter, weeklyRulesRouter } from './routes/calendarYears'
 import { usersRouter } from './routes/users'
 import { monitoringRouter } from './routes/monitoring'
+import { exceptionConfigRouter } from './routes/exceptionConfig'
 import { performanceRouter } from './routes/performance'
 import { jobsRouter } from './routes/jobs'
 import { workerRouter } from './routes/worker'
@@ -99,6 +100,7 @@ export function createApp() {
   admin.use(authenticate, (req, _res, next) =>
     req.user!.role === 'WORKER' ? next(new HttpError(403, 'This account cannot use the admin panel')) : next()
   )
+  admin.use(hodReadOnly)
   admin.use('/departments', masterData('departments', ['machines', 'parameters', 'activities', 'workers', 'checks', 'jobs', 'exceptions', 'reports']), guardActivation(departments, 'Department'), departmentsRouter)
   // Department Configuration (Item Code prefix -> department): read with Departments view, changed with Departments manage.
   admin.use('/department-mappings', masterData('departments', []), guardActivation(departmentMappings, 'DepartmentMapping'), departmentMappingsRouter)
@@ -123,6 +125,8 @@ export function createApp() {
   admin.use('/reports/sharing', reportSharingRouter)
   // Backup & Restore: Super Admin only (checked inside).
   admin.use('/system/backup', backupRouter)
+  // Exception Configuration: Super Admin only (checked inside).
+  admin.use('/exception-config', exceptionConfigRouter)
   admin.use('/', monitoringRouter)
   app.use('/api', admin)
 

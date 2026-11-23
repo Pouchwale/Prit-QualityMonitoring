@@ -10,7 +10,7 @@ export const WEEKLY_OFF_STYLE = {
   short: 'Weekly Off',
   icon: <CalendarX2 className="w-3.5 h-3.5" />,
   cell: 'bg-subtle hover:bg-line/60',
-  chip: 'bg-subtle text-ink-muted ring-1 ring-inset ring-line-strong',
+  chip: 'bg-subtle text-ink-muted ring-2 ring-inset ring-line-strong',
   dot: 'bg-[var(--color-chart-open)]'
 }
 
@@ -31,7 +31,7 @@ export const CLOSURE_TYPES: Record<
     hint: 'Weekly off or unplanned closure',
     icon: <DoorClosed className="w-3.5 h-3.5" />,
     cell: 'bg-subtle hover:bg-line/60',
-    chip: 'bg-inverse-secondary text-white ring-1 ring-inset ring-inverse-secondary',
+    chip: 'bg-inverse-secondary text-white ring-2 ring-inset ring-inverse-secondary',
     dot: 'bg-ink-secondary'
   },
   HOLIDAY: {
@@ -40,7 +40,7 @@ export const CLOSURE_TYPES: Record<
     hint: 'Festival or public holiday',
     icon: <PartyPopper className="w-3.5 h-3.5" />,
     cell: 'bg-success-bg hover:bg-success-line/40',
-    chip: 'bg-success-bg text-success ring-1 ring-inset ring-success-line',
+    chip: 'bg-success-bg text-success ring-2 ring-inset ring-success-line',
     dot: 'bg-[var(--color-chart-completed)]'
   },
   SHUTDOWN: {
@@ -49,7 +49,7 @@ export const CLOSURE_TYPES: Record<
     hint: 'Maintenance or production shutdown',
     icon: <Wrench className="w-3.5 h-3.5" />,
     cell: 'bg-missed-bg hover:bg-missed-line/40',
-    chip: 'bg-missed-bg text-missed ring-1 ring-inset ring-missed-line',
+    chip: 'bg-missed-bg text-missed ring-2 ring-inset ring-missed-line',
     dot: 'bg-[var(--color-chart-missed)]'
   },
   WORKING: {
@@ -58,7 +58,7 @@ export const CLOSURE_TYPES: Record<
     hint: 'Plant runs normally: checks and alerts as scheduled',
     icon: <BriefcaseBusiness className="w-3.5 h-3.5" />,
     cell: 'bg-due-bg hover:bg-due-line/40',
-    chip: 'bg-due-bg text-due ring-1 ring-inset ring-due-line',
+    chip: 'bg-due-bg text-due ring-2 ring-inset ring-due-line',
     dot: 'bg-due'
   }
 }

@@ -16,11 +16,10 @@ import { Card, CardHeader, EmptyState } from '../../components/ui/Card'
 import { IconButton } from '../../components/ui/Toolbar'
 
 /**
- * A list of reasons a worker may pick, managed on the Check Types page. Two lists use it, each
- * with its own address: the **Not Applicable** reasons for a single parameter
- * (/api/monitoring-reasons) and the **Exception** reasons for a whole check
- * (/api/exception-reasons). They are separate lists with the same fields, so this is one screen
- * for both.
+ * A list of reasons a worker may pick. Two lists use it, each with its own address: the
+ * **Not Applicable** reasons for a single parameter (/api/monitoring-reasons, on Check Types) and
+ * the **Exception** reasons for a whole check (/api/exception-reasons, on Exception Configuration).
+ * They are separate lists with the same fields, so this is one screen for both.
  *
  * Access follows the Check Types module: anyone who may see check types, quality checks or
  * exceptions reads them; only Check Types **manage** may change them, and the backend enforces it.
@@ -48,6 +47,8 @@ interface ReasonsSectionProps {
   jobDetails?: boolean
   /** The exception reasons list: also the photo and video evidence each reason asks for. */
   evidence?: boolean
+  /** A reason was added, edited or deactivated. */
+  onChanged?: () => void
 }
 
 interface ReasonForm {
@@ -95,7 +96,7 @@ const Flag: React.FC<{ on: boolean }> = ({ on }) =>
     </span>
   )
 
-export const ReasonsSection: React.FC<ReasonsSectionProps> = ({ title, description, icon, endpoint, noun, dialogSubtitle, placeholder, jobDetails = false, evidence = false }) => {
+export const ReasonsSection: React.FC<ReasonsSectionProps> = ({ title, description, icon, endpoint, noun, dialogSubtitle, placeholder, jobDetails = false, evidence = false, onChanged }) => {
   const canActivate = useCanActivate()
   const { can, user } = useAuth()
   const { canCreate, canEdit } = useModuleActions('activities')
@@ -166,6 +167,7 @@ export const ReasonsSection: React.FC<ReasonsSectionProps> = ({ title, descripti
       notify('success', editing ? 'Reason updated' : 'Reason added', `${label} — available in the worker app now.`)
       setFormOpen(false)
       reasons.reload()
+      onChanged?.()
     } catch (err) {
       setFormError(errorText(err))
     } finally {
@@ -179,6 +181,7 @@ export const ReasonsSection: React.FC<ReasonsSectionProps> = ({ title, descripti
       await api.del(`${endpoint}/${deleting.id}`)
       notify('success', 'Reason deactivated', `${deleting.label} is no longer offered to workers. Past checks keep it.`)
       reasons.reload()
+      onChanged?.()
     } catch (err) {
       notify('error', 'Could not deactivate reason', errorText(err))
     }

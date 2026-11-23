@@ -39,7 +39,7 @@ export function checkRecordHtml(check: QualityCheck) {
   const itemCode = check.itemCode ?? check.job?.itemCode ?? null
   const jobNo = check.jobNo ?? check.job?.jobNo ?? null
   const info: [string, unknown][] = [
-    ['Machine', `${check.machineName}${check.machineCode ? ` (${check.machineCode})` : ''}`],
+    ['Machine', check.machineName ? `${check.machineName}${check.machineCode ? ` (${check.machineCode})` : ''}` : 'No machine'],
     ['Department', check.departmentName],
     ['Check type', check.activityName],
     ['Shift', check.shiftName],

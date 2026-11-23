@@ -8,6 +8,7 @@ import {
   departments,
   jobHandovers,
   jobs,
+  machineBreakdowns,
   machines,
   managerPermissions,
   media,
@@ -51,7 +52,7 @@ export const SECOND_CONFIRMATION = { records: 20, files: 100 }
 const RUNNING_JOB = ['STARTING', 'ACTIVE', 'ENDING'] as const
 const OPEN_CHECK = ['PENDING', 'DUE', 'IN_PROGRESS'] as const
 
-const ROLE_NAME = { WORKER: 'Worker', MANAGER: 'Manager', ADMIN: 'Admin', SUPER_ADMIN: 'Super Admin' } as const
+const ROLE_NAME = { WORKER: 'Worker', MANAGER: 'Manager', HOD: 'HOD', ADMIN: 'Admin', SUPER_ADMIN: 'Super Admin' } as const
 const JOB_STATUS_NAME: Record<string, string> = {
   PLANNED: 'Planned',
   STARTING: 'Starting',
@@ -375,7 +376,8 @@ async function jobImpact(tx: Db, ids: string[], lock: boolean): Promise<Impact> 
  *  - deleted with the user: the user's own work. The checks they were assigned, submitted, raised
  *    an exception on or uploaded evidence to; their jobs (assigned to them, or started by them and
  *    never given to anyone) with every check of those jobs; the handovers they gave or received;
- *    evidence they uploaded that is attached to nothing; their devices and permissions.
+ *    the machine breakdowns they reported, with their photos; evidence they uploaded that is
+ *    attached to nothing; their devices and permissions.
  *  - detached (the foreign key's ON DELETE SET NULL): records that belong to someone else or to the
  *    plant setup, which the user only acted on. A job they ended or planned for another worker, an
  *    exception they reviewed, a Plant Calendar date they edited. The record stays; the name is empty.
@@ -402,7 +404,9 @@ const DELETED_WITH_USER = [
   // The worker's leave and shift change requests go with the worker (cascade).
   'leave_requests.worker_id',
   'shift_change_requests.worker_id',
-  'revoked_tokens.user_id'
+  'revoked_tokens.user_id',
+  // The breakdowns the worker reported; their photos are removed after the commit.
+  'machine_breakdowns.worker_id'
 ]
 /** Detached references, with how the dialog names what stays. */
 const DETACHED_LABEL: Record<string, string> = {
@@ -434,8 +438,11 @@ const DETACHED_LABEL: Record<string, string> = {
   'leave_requests.decided_by_id': 'Leave requests decided',
   'leave_requests.cancelled_by_id': 'Leave requests cancelled',
   'shift_change_requests.decided_by_id': 'Shift change requests decided',
-  'shift_change_requests.cancelled_by_id': 'Shift change requests cancelled'
+  'shift_change_requests.cancelled_by_id': 'Shift change requests cancelled',
+  'machine_breakdowns.decided_by_id': 'Machine breakdowns decided'
 }
+/** Detached references whose record keeps its own copy of the person's name. */
+const KEEPS_NAME = new Set(['machine_breakdowns.decided_by_id'])
 const KEPT_WITH_USER = ['audit_logs.user_id']
 const USER_REFERENCES = [...DELETED_WITH_USER, ...Object.keys(DETACHED_LABEL), ...KEPT_WITH_USER]
 
@@ -499,9 +506,17 @@ async function userHistory(tx: Db, userIds: string[]) {
     handoverIds: await ids(userHandoversSql(u)),
     looseMedia: resultRows<{ id: string; path: string; size: number }>(
       await tx.execute(sql`select id, path, size_bytes as size from media where id in (${looseMediaSql(u)})`)
-    )
+    ),
+    breakdowns: await tx
+      .select({ id: machineBreakdowns.id, path: machineBreakdowns.photoPath, sizeBytes: machineBreakdowns.photoSizeBytes })
+      .from(machineBreakdowns)
+      .where(inArray(machineBreakdowns.workerId, userIds))
   }
 }
+
+/** The photos of breakdown reports that have one. */
+const breakdownPhotos = (rows: { path: string | null; sizeBytes: number | null }[]) =>
+  rows.flatMap((b) => (b.path ? [{ path: b.path, sizeBytes: b.sizeBytes ?? 0 }] : []))
 
 /**
  * How many records each detached reference keeps for one user, leaving out the records that are
@@ -512,7 +527,8 @@ async function detachedCounts(tx: Db, userId: string): Promise<Dependent[]> {
   const notDeleted: Record<string, SQL> = {
     jobs: sql`and id not in (${ownJobsSql(u)})`,
     job_handovers: sql`and id not in (${userHandoversSql(u)})`,
-    exceptions: sql`and check_id not in (${userChecksSql(u)})`
+    exceptions: sql`and check_id not in (${userChecksSql(u)})`,
+    machine_breakdowns: sql`and worker_id <> ${userId}::uuid`
   }
   const result: Dependent[] = []
   // Only references that exist in this database: some listed tables belong to older installations.
@@ -527,7 +543,7 @@ async function detachedCounts(tx: Db, userId: string): Promise<Dependent[]> {
         where ${sql.raw(`"${col}"`)} = ${userId}::uuid ${notDeleted[tbl] ?? sql``}
       `)
     )
-    if (n(row?.c)) result.push({ label: `${label} (kept, name removed)`, count: n(row.c) })
+    if (n(row?.c)) result.push({ label: `${label} (kept, ${KEEPS_NAME.has(ref) ? 'name kept' : 'name removed'})`, count: n(row.c) })
   }
   return result
 }
@@ -558,7 +574,11 @@ async function userImpact(tx: Db, ids: string[], lock: boolean, actor: AuthUser)
   for (const r of rows) {
     const history = await userHistory(tx, [r.id])
     const { values, exceptions } = await perCheckCounts(tx, history.checkIds)
-    const files = [...(await mediaOfChecks(tx, history.checkIds)), ...history.looseMedia.map((m) => ({ ...m, sizeBytes: m.size }))]
+    const files = [
+      ...(await mediaOfChecks(tx, history.checkIds)),
+      ...history.looseMedia.map((m) => ({ ...m, sizeBytes: m.size })),
+      ...breakdownPhotos(history.breakdowns)
+    ]
     const own = async (table: typeof pushTokens | typeof managerPermissions) =>
       n((await tx.select({ c: count() }).from(table).where(eq(table.userId, r.id)))[0].c)
     const [{ c: auditEntries }] = await tx.select({ c: count() }).from(auditLogs).where(eq(auditLogs.userId, r.id))
@@ -587,6 +607,7 @@ async function userImpact(tx: Db, ids: string[], lock: boolean, actor: AuthUser)
         { label: 'Parameter values', count: [...values.values()].reduce((s, c) => s + c, 0) },
         { label: 'Exceptions', count: [...exceptions.values()].reduce((s, c) => s + c, 0) },
         { label: 'Handovers', count: history.handoverIds.length },
+        { label: 'Machine breakdown reports', count: history.breakdowns.length },
         { label: 'Evidence files', count: files.length },
         { label: 'Signed-in devices (push tokens)', count: await own(pushTokens) },
         { label: 'Permissions', count: await own(managerPermissions) }
@@ -673,10 +694,11 @@ export async function deleteInTransaction(
   } else {
     // Users with their history (see "Deleting a user" above). Checks first: their values, evidence
     // rows and exceptions go by cascade. Then the jobs (their handovers go by cascade), the other
-    // handovers, loose evidence, devices and permissions, and last the accounts: every reference
-    // still left is a detached one and becomes empty (ON DELETE SET NULL). Audit entries stay.
+    // handovers, breakdown reports, loose evidence, devices and permissions, and last the accounts:
+    // every reference still left is a detached one and becomes empty (ON DELETE SET NULL). Audit
+    // entries stay.
     const history = await userHistory(tx, unique)
-    filePaths = [...(await mediaOfChecks(tx, history.checkIds)), ...history.looseMedia].map((f) => f.path)
+    filePaths = [...(await mediaOfChecks(tx, history.checkIds)), ...history.looseMedia, ...breakdownPhotos(history.breakdowns)].map((f) => f.path)
     if (history.checkIds.length) await tx.delete(qualityChecks).where(inArray(qualityChecks.id, history.checkIds))
     if (history.jobIds.length) {
       // Checks added to these jobs since the history was read would be detached by the job delete: refuse.
@@ -685,12 +707,13 @@ export async function deleteInTransaction(
       await tx.delete(jobs).where(inArray(jobs.id, history.jobIds))
     }
     if (history.handoverIds.length) await tx.delete(jobHandovers).where(inArray(jobHandovers.id, history.handoverIds))
+    if (history.breakdowns.length) await tx.delete(machineBreakdowns).where(inArray(machineBreakdowns.id, history.breakdowns.map((b) => b.id)))
     if (history.looseMedia.length) await tx.delete(media).where(inArray(media.id, history.looseMedia.map((m) => m.id)))
 
     // Nothing of the users' own history may be left behind (the account delete would detach it).
     const left = await userHistory(tx, unique)
     const [{ c: leftMedia }] = await tx.select({ c: count() }).from(media).where(inArray(media.uploadedById, unique))
-    if (left.checkIds.length || left.jobIds.length || left.handoverIds.length || n(leftMedia)) {
+    if (left.checkIds.length || left.jobIds.length || left.handoverIds.length || left.breakdowns.length || n(leftMedia)) {
       throw conflict('Deleting would leave records of this user behind; nothing was deleted.')
     }
 

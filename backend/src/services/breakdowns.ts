@@ -301,12 +301,12 @@ export async function decideBreakdown(req: Request, scope: DepartmentScope, id: 
 
 // ---------------------------------------------------------------------------- notifications
 
-/** Who may decide this worker's reports: Super Admin, Admins with the permission, and Managers of their department. */
+/** Who may decide this worker's reports: Super Admin, Admins and HODs with the permission, and Managers of their department. */
 async function approverIds(workerId: string) {
   const staff = await db
     .select({ id: users.id, role: users.role })
     .from(users)
-    .where(and(inArray(users.role, ['SUPER_ADMIN', 'ADMIN', 'MANAGER']), eq(users.isActive, true)))
+    .where(and(inArray(users.role, ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'HOD']), eq(users.isActive, true)))
   const result: string[] = []
   for (const u of staff) {
     if (u.id === workerId) continue

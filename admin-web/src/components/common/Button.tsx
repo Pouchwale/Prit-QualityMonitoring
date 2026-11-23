@@ -21,22 +21,23 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseClasses =
-    'inline-flex items-center justify-center whitespace-nowrap shrink-0 font-medium rounded-md transition-[background-color,border-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed select-none'
+    'inline-flex items-center justify-center whitespace-nowrap shrink-0 font-extrabold uppercase tracking-[0.04em] rounded-full transition-[background-color,border-color,color,box-shadow,transform] duration-[140ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] enabled:active:translate-x-[3px] enabled:active:translate-y-[3px] enabled:active:shadow-none focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-pw-pink focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none'
 
   // Touch-sized below lg, compact from lg up (design-system/MASTER.md "Buttons").
   const sizeClasses = {
-    sm: 'h-[36px] min-w-[36px] lg:h-[30px] lg:min-w-0 px-3 lg:px-2.5 text-[14.5px] lg:text-[14px] gap-1.5',
-    md: 'h-[40px] lg:h-[34px] px-3.5 text-[15.5px] lg:text-[14.5px] gap-1.5',
-    lg: 'h-[44px] lg:h-[38px] px-4 text-[14.5px] gap-2',
-    field: 'h-[40px] lg:h-8 px-3 lg:px-2.5 text-[14.5px] lg:text-[14px] gap-1.5'
+    sm: 'h-[38px] min-w-[38px] lg:h-[32px] lg:min-w-0 px-3.5 lg:px-3 text-[13px] lg:text-[12px] gap-1.5',
+    md: 'h-[42px] lg:h-[36px] px-4 text-[14px] lg:text-[12.5px] gap-1.5',
+    lg: 'h-[46px] lg:h-[42px] px-5 text-[14px] gap-2',
+    field: 'h-[42px] lg:h-[34px] px-3.5 lg:px-3 text-[13px] lg:text-[12px] gap-1.5'
   }
 
+  const stamp = 'border border-line-strong shadow-[3px_3px_0_0_var(--color-line-strong)]'
   const variantClasses = {
-    primary: 'bg-accent-fill text-white border border-accent-fill hover:bg-accent-fill-hover hover:border-accent-fill-hover active:bg-blue-800 shadow-[0_1px_2px_rgb(37_99_235/0.25)] focus-visible:ring-accent',
-    secondary: 'bg-subtle text-ink border border-line hover:bg-line active:bg-line-strong focus-visible:ring-ink-faint',
-    outline: 'bg-surface text-ink border border-line-strong hover:bg-subtle hover:border-ink-faint/40 shadow-[0_1px_1px_rgb(15_23_42/0.04)] focus-visible:ring-ink-faint',
-    ghost: 'bg-transparent text-ink-secondary border border-transparent hover:bg-subtle hover:text-ink focus-visible:ring-ink-faint',
-    danger: 'bg-danger-fill text-white border border-danger-fill hover:bg-danger-fill-hover hover:border-danger-fill-hover active:bg-red-800 focus-visible:ring-failed'
+    primary: `bg-pw-pink text-pw-ink ${stamp} enabled:hover:bg-pw-pink-shade enabled:hover:text-white`,
+    secondary: `bg-subtle text-ink ${stamp} enabled:hover:bg-line`,
+    outline: `bg-surface text-ink ${stamp} enabled:hover:bg-pw-pink enabled:hover:text-pw-ink`,
+    ghost: 'bg-transparent text-ink border border-transparent enabled:hover:bg-subtle',
+    danger: `bg-danger-fill text-white ${stamp} enabled:hover:bg-danger-fill-hover`
   }
 
   return (

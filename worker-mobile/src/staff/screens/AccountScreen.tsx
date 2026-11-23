@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Text } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { ModuleInfo } from '../types'
 import { getApiUrl, changePassword } from '../../services/api'
 import { useStaff } from '../nav'

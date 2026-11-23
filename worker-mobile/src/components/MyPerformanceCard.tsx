@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
+import { Text } from './ui/Text'
 import { getMyPerformance } from '../services/api'
 import { TODAY_RANGE } from '../utils/score'
 import { MyPerformance } from '../types'
@@ -11,7 +12,7 @@ import { Rise } from './ui/Rise'
 const todayRange = TODAY_RANGE
 
 /**
- * "My performance" on the worker's Profile: today's figures of this worker only, from the backend
+ * "My performance" on the worker's Score tab: today's figures of this worker only, from the backend
  * (GET /api/worker/performance). The score is the backend's; nothing is calculated here.
  */
 export const MyPerformanceCard: React.FC = () => {
@@ -37,9 +38,9 @@ export const MyPerformanceCard: React.FC = () => {
 
   return (
     <Rise>
-      <View className="rounded-2xl bg-surface p-4">
+      <View className="rounded-2xl bg-surface stamp-card p-4">
         <View className="flex-row items-center justify-between">
-          <Text className="text-[17px] font-semibold text-ink">My performance</Text>
+          <Text className="font-display text-[22px] uppercase leading-[24px] text-ink">My performance</Text>
           <View className="rounded-lg bg-subtle px-2.5 py-1">
             <Text className="text-[13px] font-semibold text-ink">Today</Text>
           </View>

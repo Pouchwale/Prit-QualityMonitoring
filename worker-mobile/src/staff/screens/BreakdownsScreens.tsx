@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
+import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { Breakdown, BreakdownCheck, BreakdownDetail, BreakdownStatus } from '../types'
 import { api, fileUrl } from '../../services/api'
 import { PhotoViewer } from '../../components/PhotoViewer'
@@ -200,7 +201,7 @@ export const BreakdownDetailScreen: React.FC<{ params: { id: string } }> = ({ pa
               </View>
               {photo ? (
                 <Pressable onPress={() => setZoom(photo)} accessibilityRole="imagebutton" accessibilityLabel="Breakdown photo, tap to enlarge" className="active:opacity-80">
-                  <Image source={{ uri: photo }} resizeMode="contain" className="h-64 w-full rounded-xl bg-black" accessibilityLabel="Breakdown photo" />
+                  <Image source={{ uri: photo }} resizeMode="contain" resizeMethod="resize" className="h-64 w-full rounded-xl bg-black" accessibilityLabel="Breakdown photo" />
                 </Pressable>
               ) : null}
               <Text className="text-[13px] leading-[18px] text-staff-muted">

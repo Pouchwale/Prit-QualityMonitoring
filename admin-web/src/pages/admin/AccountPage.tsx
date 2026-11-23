@@ -108,8 +108,8 @@ export const AccountPage: React.FC = () => {
             <CardHeader
               icon={<ShieldCheck className="w-4 h-4" />}
               title="My access"
-              subtitle={isAdmin ? 'Admins have full access to every module' : 'Set by the Super Admin, the same for every Manager'}
-              info={isAdmin ? undefined : 'Set by the Super Admin, the same for every Manager. Ask the Super Admin if you need access to another module.'}
+              subtitle={isAdmin ? 'Admins have full access to every module' : 'Set by the Super Admin for your role'}
+              info={isAdmin ? undefined : 'Set by the Super Admin. Ask the Super Admin if you need access to another module.'}
             />
             <div className="p-4">
               {isAdmin ? (

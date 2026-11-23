@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Text } from './ui/Text'
 import { getMyWeek } from '../services/api'
 import type { MyWeek, WeekDayScore } from '../types'
 import { dateKey } from '../utils/dates'
@@ -22,7 +23,7 @@ const shortDate = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}`
 const tone = (score: number) => (score === 0 ? 'text-success' : score >= -20 ? 'text-exception' : 'text-missed')
 
 /**
- * "My week" on the worker's Profile: this worker's own score for each day, Sunday to Saturday, and
+ * "My week" on the worker's Score tab: this worker's own score for each day, Sunday to Saturday, and
  * for the whole week. Only their own figures (the backend answers for the signed-in worker only);
  * shown on screen only, with no download.
  */
@@ -54,9 +55,9 @@ export const MyWeekCard: React.FC = () => {
 
   return (
     <Rise>
-      <View className="rounded-2xl bg-surface p-4">
+      <View className="rounded-2xl bg-surface stamp-card p-4">
         <View className="flex-row items-center justify-between">
-          <Text className="text-[17px] font-semibold text-ink">My week</Text>
+          <Text className="font-display text-[22px] uppercase leading-[24px] text-ink">My week</Text>
           <View className="flex-row items-center">
             <Pressable onPress={() => go(-7)} accessibilityRole="button" accessibilityLabel="Previous week" className="min-h-[36px] min-w-[36px] items-center justify-center">
               <Icon name="chevron-back" size={18} color="secondary" />

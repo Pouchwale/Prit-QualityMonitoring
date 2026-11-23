@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { View, Text, ScrollView, Pressable, Platform, RefreshControl } from 'react-native'
+import { View, ScrollView, Pressable, Platform, RefreshControl } from 'react-native'
+import { Text } from '../components/ui/Text'
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { DayPart, LeaveOverview, LeaveStatus, MyLeaveRequest, MyShiftChange } from '../types'
@@ -19,6 +20,7 @@ import { Icon } from '../components/ui/Icon'
 import { ListGroup } from '../components/ui/ListGroup'
 import { EmptyState, ErrorState, Loading } from '../components/ui/LoadState'
 import { NavBar } from '../components/ui/NavBar'
+import { LargeHeader } from '../components/ui/LargeHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { TextField } from '../components/ui/TextField'
 
@@ -518,9 +520,9 @@ export const LeaveScreen: React.FC<{ refreshKey?: number; onFormChange?: (open: 
   if (data && mode === 'shift') return <RequestShift data={data} onDone={done} onBack={() => setMode('home')} />
 
   return (
-    <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
+    <View className="flex-1 bg-pw-yellow" style={{ paddingTop: insets.top }}>
       <ScrollView
-        className="flex-1"
+        className="flex-1 bg-canvas"
         contentContainerClassName="px-5 pb-12"
         refreshControl={
           <RefreshControl
@@ -533,11 +535,8 @@ export const LeaveScreen: React.FC<{ refreshKey?: number; onFormChange?: (open: 
           />
         }
       >
-        <View className="pb-5 pt-5">
-          <Text className="text-[32px] font-bold leading-[38px] tracking-[-0.6px] text-ink" accessibilityRole="header">
-            Leave
-          </Text>
-          {data ? <Text className="mt-1 text-[15px] text-ink-muted">Leave year {data.year.label}</Text> : null}
+        <View>
+          <LargeHeader title="Leave" subtitle={data ? `Leave year ${data.year.label}` : undefined} />
         </View>
 
         {!data ? (

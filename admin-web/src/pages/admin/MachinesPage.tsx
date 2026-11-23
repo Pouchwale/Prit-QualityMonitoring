@@ -48,7 +48,7 @@ const STATUS_OPTIONS: { value: MachineStatus; label: string }[] = [
 ]
 
 /** A small neutral chip, e.g. a machine code or a check type name. */
-const chip = 'inline-flex items-center h-5 px-1.5 rounded bg-subtle ring-1 ring-inset ring-line text-[12.5px] text-ink-secondary whitespace-nowrap'
+const chip = 'inline-flex items-center h-5 px-1.5 rounded bg-subtle ring-2 ring-inset ring-line text-[12.5px] text-ink-secondary whitespace-nowrap'
 
 export const MachinesPage: React.FC = () => {
   const canActivate = useCanActivate()
@@ -287,7 +287,7 @@ export const MachinesPage: React.FC = () => {
                             <span className="text-ink-faint">None</span>
                           ) : (
                             <div className="flex flex-wrap items-center gap-1">
-                              <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-accent-soft text-accent-strong ring-1 ring-inset ring-accent-line text-[12.5px] font-semibold tabular-nums whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-accent-soft text-accent-strong ring-2 ring-inset ring-accent-line text-[12.5px] font-semibold tabular-nums whitespace-nowrap">
                                 <ClipboardList className="w-3 h-3" aria-hidden />
                                 {m.activityIds.length} {m.activityIds.length === 1 ? 'type' : 'types'}
                               </span>

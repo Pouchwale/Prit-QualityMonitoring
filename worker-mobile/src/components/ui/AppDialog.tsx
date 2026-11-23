@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { BackHandler, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { BackHandler, Modal, Pressable, ScrollView, View } from 'react-native'
+import { Text } from './Text'
 import { Icon, IconName } from './Icon'
 
 export type DialogTone = 'error' | 'warning' | 'success' | 'info' | 'question'

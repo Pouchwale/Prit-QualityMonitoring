@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { Text } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { MonitoringReason } from '../types'
 import { api } from '../../services/api'
 import { useStaff } from '../nav'

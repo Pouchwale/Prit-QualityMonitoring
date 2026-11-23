@@ -77,7 +77,7 @@ export const WorkerLeaveSwitch: React.FC = () => {
           className="group inline-flex items-center gap-2.5 h-10 pl-1 pr-3 rounded-full disabled:cursor-not-allowed disabled:opacity-60"
         >
           <span
-            className={`relative w-11 h-6 rounded-full ring-1 ring-inset transition-colors duration-200 ${
+            className={`relative w-11 h-6 rounded-full ring-2 ring-inset transition-colors duration-200 ${
               enabled ? 'bg-accent-fill ring-accent-fill' : 'bg-subtle ring-line-strong'
             }`}
             aria-hidden

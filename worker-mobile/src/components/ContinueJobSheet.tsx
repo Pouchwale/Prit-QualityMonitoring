@@ -1,5 +1,6 @@
 import React from 'react'
-import { Modal, View, Text } from 'react-native'
+import { Modal, View } from 'react-native'
+import { Text } from './ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'

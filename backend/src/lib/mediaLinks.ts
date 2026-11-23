@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { Express } from 'express'
+import sharp from 'sharp'
 import { config } from '../config'
 
 /**
@@ -11,6 +12,11 @@ import { config } from '../config'
  */
 
 const LINK_TTL_SECONDS = 12 * 60 * 60
+
+/** `?thumb=1` on a signed photo link: a small upright JPEG for lists, made on request. One size only. */
+const THUMB_EDGE = 320
+const THUMB_QUALITY = 70
+const THUMB_MAX_INPUT_PIXELS = 100_000_000
 
 /** Content types evidence files are served with, by stored extension (services/uploads.ts decides it). */
 const MEDIA_TYPES: Record<string, string> = {
@@ -65,8 +71,21 @@ export function serveSignedMedia(app: Express) {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; media-src 'self'; sandbox")
     if (!type) res.setHeader('Content-Disposition', 'attachment')
-    res.sendFile(full, { dotfiles: 'deny', headers: { 'Content-Type': type ?? 'application/octet-stream' } }, (err) => {
-      if (err && !res.headersSent) res.status(404).json({ error: 'File not found' })
-    })
+    const sendOriginal = () =>
+      res.sendFile(full, { dotfiles: 'deny', headers: { 'Content-Type': type ?? 'application/octet-stream' } }, (err) => {
+        if (err && !res.headersSent) res.status(404).json({ error: 'File not found' })
+      })
+    if (req.query.thumb !== '1' || !type?.startsWith('image/') || path.basename(full).startsWith('.')) {
+      sendOriginal()
+      return
+    }
+    sharp(full, { limitInputPixels: THUMB_MAX_INPUT_PIXELS })
+      .rotate()
+      .resize({ width: THUMB_EDGE, height: THUMB_EDGE, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: THUMB_QUALITY })
+      .toBuffer()
+      .then((thumb) => res.type('image/jpeg').send(thumb))
+      // A format that cannot be resized here (or a missing file): the normal answer for that file.
+      .catch(sendOriginal)
   })
 }

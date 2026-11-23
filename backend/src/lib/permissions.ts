@@ -12,7 +12,9 @@ import { HttpError } from './http'
  *               deactivates records (lib/activation.ts: never part of the matrix)
  *  ADMIN        the Admin role's permissions, plus any set for that Admin alone
  *  MANAGER      the Manager role's permissions, plus any set for that Manager alone
- *  WORKER       the worker app only: the Worker role's switchable app features (app_*); doing
+ *  HOD          Head of Department: plant-wide and read-only by default (HOD_DEFAULT_MODULES); the
+ *               Super Admin can grant more for the role or for one HOD, with no code change
+ *  WORKER      the worker app only: the Worker role's switchable app features (app_*); doing
  *               checks and reporting exceptions are always allowed; never an admin-panel module
  *
  * Each module has the actions that mean something for it (view, create, edit, delete, approve,
@@ -24,7 +26,7 @@ import { HttpError } from './http'
  * user's next click, without signing out.
  */
 
-export type Role = 'WORKER' | 'MANAGER' | 'ADMIN' | 'SUPER_ADMIN'
+export type Role = 'WORKER' | 'MANAGER' | 'HOD' | 'ADMIN' | 'SUPER_ADMIN'
 
 export const MODULES = [
   'dashboard',
@@ -210,8 +212,14 @@ export const modulesFor = (role: Role) => MODULES.filter((m) => MODULE_INFO[m].a
 
 export const isAdminRole = (role: Role) => role === 'ADMIN' || role === 'SUPER_ADMIN'
 /** Roles whose permissions the Super Admin sets (the Super Admin always has everything). */
-export const MATRIX_ROLES = ['ADMIN', 'MANAGER', 'WORKER'] as const
+export const MATRIX_ROLES = ['ADMIN', 'MANAGER', 'HOD', 'WORKER'] as const
 export type MatrixRole = (typeof MATRIX_ROLES)[number]
+
+/**
+ * What a new HOD role starts with, View only: work activity, reports and performance scores. Applied
+ * once (db/ensureHodPermissions.ts); after that the Super Admin's saved matrix is the only source.
+ */
+export const HOD_DEFAULT_MODULES = ['dashboard', 'checks', 'jobs', 'exceptions', 'reports', 'performance'] as const satisfies readonly Module[]
 
 export const applies = (module: Module, action: Action) => MODULE_INFO[module].actions.includes(action)
 
@@ -320,7 +328,7 @@ export async function clearUserModules(userId: string, tx: Db = db) {
 export async function loadActions(userId: string, role: Role, tx: Db = db): Promise<ActionMatrix> {
   if (role === 'SUPER_ADMIN') return fullMatrix()
   if (role === 'WORKER') return loadRoleMatrix('WORKER', tx)
-  if (role !== 'ADMIN' && role !== 'MANAGER') return emptyMatrix()
+  if (role !== 'ADMIN' && role !== 'MANAGER' && role !== 'HOD') return emptyMatrix()
   const [base, own] = await Promise.all([loadRoleMatrix(role, tx), loadUserOverrides(userId, tx)])
   const panel = new Set<string>(modulesFor(role))
   return { ...base, ...Object.fromEntries(Object.entries(own).filter(([m]) => panel.has(m))) }
@@ -390,6 +398,17 @@ export const requireAnyView =
     if (modules.some((m) => can(req.user?.actions, m, 'view'))) return next()
     next(forbidden())
   }
+
+/**
+ * A safety net for the read-only HOD role: until the Super Admin grants an HOD a write action, every
+ * change is refused here, even on a route added later without its own check. Once one is granted,
+ * each route's own module check decides.
+ */
+export const hodReadOnly: RequestHandler = (req, _res, next) => {
+  if (req.user?.role !== 'HOD' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next()
+  const hasWrite = MODULES.some((m) => ACTIONS.some((a) => a !== 'view' && a !== 'export' && can(req.user?.actions, m, a)))
+  next(hasWrite ? undefined : new HttpError(403, 'Your HOD access is read-only'))
+}
 
 export const requireAdmin: RequestHandler = (req, _res, next) => {
   if (req.user && isAdminRole(req.user.role)) return next()

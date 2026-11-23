@@ -31,7 +31,7 @@ const Section: React.FC<{ title: string; icon: React.ReactNode; subtitle?: strin
       info={note}
       actions={
         count !== undefined ? (
-          <span className="h-5 min-w-5 px-1.5 inline-flex items-center justify-center rounded-full bg-subtle text-ink-secondary ring-1 ring-inset ring-line text-[12.5px] font-semibold tabular-nums">
+          <span className="h-5 min-w-5 px-1.5 inline-flex items-center justify-center rounded-full bg-subtle text-ink-secondary ring-2 ring-inset ring-line text-[12.5px] font-semibold tabular-nums">
             {count}
           </span>
         ) : undefined
@@ -232,7 +232,7 @@ export const TraceWorkers: React.FC<{ workers: TraceWorker[]; onPickItem?: (valu
   </Section>
 )
 
-const pill = 'inline-flex items-center h-5 px-2 rounded-full ring-1 ring-inset text-[12.5px] font-medium whitespace-nowrap'
+const pill = 'inline-flex items-center h-5 px-2 rounded-full ring-2 ring-inset text-[12.5px] font-medium whitespace-nowrap'
 const changeType = (ch: TraceChange) =>
   ch.correction ? (
     <span className={`${pill} bg-success-bg text-success ring-success-line`}>Correction</span>
@@ -369,7 +369,7 @@ export const DetailedRecords: React.FC<{ checks: QualityCheck[]; onViewCheck?: (
                     {c.result ? (
                       <StatusBadge status={c.result} size="sm" />
                     ) : (
-                      <span className="inline-flex items-center h-5 px-1.5 rounded-full ring-1 ring-inset ring-line-strong bg-surface text-ink-muted text-[12.5px] font-medium">Open</span>
+                      <span className="inline-flex items-center h-5 px-1.5 rounded-full ring-2 ring-inset ring-line-strong bg-surface text-ink-muted text-[12.5px] font-medium">Open</span>
                     )}
                     {c.submissionType && <div className="text-[13px] text-ink-muted mt-0.5">{c.submissionType === 'MANUAL' ? 'Manual' : 'Notification'}</div>}
                   </td>
@@ -379,7 +379,7 @@ export const DetailedRecords: React.FC<{ checks: QualityCheck[]; onViewCheck?: (
                         {c.values.map((v) => (
                           <span
                             key={`${v.parameterId ?? v.parameterName}`}
-                            className={`inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md ring-1 ring-inset text-[13px] ${readingTone(v)}`}
+                            className={`inline-flex items-baseline gap-1 px-1.5 py-0.5 rounded-md ring-2 ring-inset text-[13px] ${readingTone(v)}`}
                             title={v.rule ?? undefined}
                           >
                             <span className="text-ink-secondary">{v.parameterName}:</span>

@@ -68,7 +68,7 @@ export const OverallScores: React.FC = () => {
                     {o.score === null ? (
                       <span className="shrink-0 rounded-lg bg-subtle px-3 py-2 text-[14.5px] text-ink-faint">—</span>
                     ) : (
-                      <span className={`shrink-0 rounded-lg ring-1 ring-inset px-3 py-1.5 text-center leading-tight ${tone(o.score)}`}>
+                      <span className={`shrink-0 rounded-lg ring-2 ring-inset px-3 py-1.5 text-center leading-tight ${tone(o.score)}`}>
                         <span className="block text-[21px] font-bold tabular-nums">{o.score}%</span>
                         <span className="block text-[12px] tabular-nums opacity-85">
                           {o.done}/{o.assigned} done

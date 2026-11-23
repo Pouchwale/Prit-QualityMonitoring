@@ -1,5 +1,6 @@
 import React from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, View } from 'react-native'
+import { Text } from '../components/ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon, type IconName } from './Icon'
 import type { TabKey } from './nav'
@@ -26,7 +27,7 @@ interface Props {
 export const StaffTabBar: React.FC<Props> = ({ tabs, active, onChange }) => {
   const insets = useSafeAreaInsets()
   return (
-    <View className="flex-row border-t border-staff-line bg-staff-card" style={{ paddingBottom: insets.bottom }} accessibilityRole="tablist">
+    <View className="flex-row border-t-2 border-ink bg-staff-card" style={{ paddingBottom: insets.bottom }} accessibilityRole="tablist">
       {tabs.map((tab) => {
         const on = tab.key === active
         return (
@@ -38,8 +39,10 @@ export const StaffTabBar: React.FC<Props> = ({ tabs, active, onChange }) => {
             accessibilityState={{ selected: on }} aria-selected={on}
             className="h-[56px] flex-1 items-center justify-center gap-0.5 active:opacity-60"
           >
-            <Icon name={on ? TAB_ICON[tab.key].filled : TAB_ICON[tab.key].outline} size={24} color={on ? 'accent' : 'faint'} />
-            <Text className={`text-[11px] font-medium leading-[14px] ${on ? 'text-staff-accent' : 'text-staff-muted'}`} numberOfLines={1}>
+            <View className={`h-7 w-12 items-center justify-center rounded-full border-2 ${on ? 'border-ink bg-pw-yellow' : 'border-transparent'}`}>
+              <Icon name={on ? TAB_ICON[tab.key].filled : TAB_ICON[tab.key].outline} size={20} color={on ? 'ink' : 'muted'} />
+            </View>
+            <Text className={`text-[11px] leading-[14px] ${on ? 'font-extrabold text-staff-ink' : 'font-semibold text-staff-muted'}`} numberOfLines={1}>
               {tab.label}
             </Text>
           </Pressable>

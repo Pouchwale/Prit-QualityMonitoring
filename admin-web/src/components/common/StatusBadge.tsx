@@ -161,12 +161,12 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       break
   }
 
-  const sizeClass = size === 'sm' ? 'text-[12.5px] h-5 px-1.5' : 'text-[13.5px] h-[22px] px-2'
+  const sizeClass = size === 'sm' ? 'text-[11.5px] h-[22px] px-2' : 'text-[12px] h-6 px-2.5'
 
   // Soft pill: tinted background, hairline ring, a dot and the label (never colour alone).
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-medium rounded-full ring-1 ring-inset whitespace-nowrap leading-none ${sizeClass} ${bgClass} ${textClass} ${borderClass.replace('border-', 'ring-')} ${className}`}
+      className={`inline-flex items-center gap-1.5 font-extrabold uppercase tracking-[0.03em] rounded-full ring-2 ring-inset whitespace-nowrap leading-none ${sizeClass} ${bgClass} ${textClass} ${borderClass.replace('border-', 'ring-')} ${className}`}
     >
       {showDot && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} aria-hidden />}
       <span>{label}</span>
@@ -183,8 +183,8 @@ export const CheckStatusBadge: React.FC<{ status: QualityCheckStatus; size?: 'sm
     <StatusBadge status={status} size={size} className={className} />
   ) : (
     <span
-      className={`inline-flex items-center gap-1.5 font-medium rounded-full ring-1 ring-inset ring-line-strong bg-surface text-ink-muted whitespace-nowrap leading-none ${
-        size === 'sm' ? 'text-[12.5px] h-5 px-1.5' : 'text-[13.5px] h-[22px] px-2'
+      className={`inline-flex items-center gap-1.5 font-extrabold uppercase tracking-[0.03em] rounded-full ring-2 ring-inset ring-line-strong bg-surface text-ink whitespace-nowrap leading-none ${
+        size === 'sm' ? 'text-[11.5px] h-[22px] px-2' : 'text-[12px] h-6 px-2.5'
       } ${className ?? ''}`}
       title="Not finished yet"
     >

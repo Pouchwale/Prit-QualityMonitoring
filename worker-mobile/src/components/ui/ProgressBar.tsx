@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react'
-import { View, Text } from 'react-native'
+import { View } from 'react-native'
+import { Text } from './Text'
 import { ICON_COLOR as COLOR } from './Icon'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
@@ -34,8 +35,8 @@ export const ProgressBar: React.FC<Props> = ({ done, total, label, detail }) => 
           {detail ? <Text className="text-[13px] text-ink-muted">{detail}</Text> : null}
         </View>
       ) : null}
-      <View className="h-1.5 overflow-hidden rounded-full bg-line">
-        <Animated.View style={[{ height: 6, borderRadius: 999, backgroundColor: complete ? COLOR.success : COLOR.accent }, fill]} />
+      <View className="h-3 overflow-hidden rounded-full border-2 border-ink bg-surface">
+        <Animated.View style={[{ height: 8, borderRadius: 999, backgroundColor: complete ? COLOR.success : COLOR.accent }, fill]} />
       </View>
     </View>
   )

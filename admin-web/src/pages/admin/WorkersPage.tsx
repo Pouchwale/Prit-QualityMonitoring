@@ -32,6 +32,7 @@ const TABS: { value: RoleTab; label: string }[] = [
   { value: 'ALL', label: 'All' },
   { value: 'WORKER', label: 'Workers' },
   { value: 'MANAGER', label: 'Managers' },
+  { value: 'HOD', label: 'HODs' },
   { value: 'ADMIN', label: 'Admins' },
   { value: 'SUPER_ADMIN', label: 'Super Admins' }
 ]
@@ -47,7 +48,7 @@ const QUALITY_ROLE_LABEL: Record<WorkerQualityRole, string> = {
  * The backend enforces the same rule: Super Admin → any; Admin → Managers and Workers; Manager → Workers.
  */
 function manageableRoles(role: Role | undefined): Role[] {
-  if (role === 'SUPER_ADMIN') return ['WORKER', 'MANAGER', 'ADMIN', 'SUPER_ADMIN']
+  if (role === 'SUPER_ADMIN') return ['WORKER', 'MANAGER', 'HOD', 'ADMIN', 'SUPER_ADMIN']
   if (role === 'ADMIN') return ['WORKER', 'MANAGER']
   return ['WORKER']
 }
@@ -55,6 +56,7 @@ function manageableRoles(role: Role | undefined): Role[] {
 const ROLE_HINT: Record<Role, string> = {
   WORKER: 'Uses the worker app on Android, iPhone or PC',
   MANAGER: 'Admin panel with the Manager role’s permissions (Roles & Permissions)',
+  HOD: 'Web admin panel, read-only by default. More can be granted in Roles & Permissions',
   ADMIN: 'Admin panel with the Admin role’s permissions (Roles & Permissions)',
   SUPER_ADMIN: 'Everything, including roles, permissions and passwords'
 }
@@ -83,8 +85,6 @@ interface FormState {
   designation: string
   departmentId: string
   shiftId: string
-  phone: string
-  email: string
   password: string
   isActive: boolean
   appAccess: boolean
@@ -98,8 +98,6 @@ const emptyForm: FormState = {
   designation: '',
   departmentId: '',
   shiftId: '',
-  phone: '',
-  email: '',
   password: '',
   isActive: true,
   appAccess: true,
@@ -114,7 +112,8 @@ const WORK_AREAS: { key: string; label: string; role: WorkerQualityRole; departm
   { key: 'IPQC_PRINT', label: 'IPQC (Print)', role: 'IPQC', department: 'ipqc-print' },
   { key: 'QC_POUCH', label: 'QC (Pouch)', role: 'QC', department: 'pouch' },
   { key: 'QC_LABEL', label: 'QC (Label)', role: 'QC', department: 'label' },
-  { key: 'QC_SLEEVE', label: 'QC (Sleeve)', role: 'QC', department: 'sleeve' }
+  { key: 'QC_SLEEVE', label: 'QC (Sleeve)', role: 'QC', department: 'sleeve' },
+  { key: 'QC_LAMINATION', label: 'QC (Lamination)', role: 'QC', department: 'lamination' }
 ]
 const QUALITY_ROLE_TEXT: Record<WorkerQualityRole, string> = { IPQC: 'IPQC', QC: 'QC', BOTH: 'IPQC + QC' }
 
@@ -176,7 +175,7 @@ export const WorkersPage: React.FC = () => {
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }))
 
   const counts = useMemo(() => {
-    const c: Record<RoleTab, number> = { ALL: users.length, WORKER: 0, MANAGER: 0, ADMIN: 0, SUPER_ADMIN: 0 }
+    const c: Record<RoleTab, number> = { ALL: users.length, WORKER: 0, MANAGER: 0, HOD: 0, ADMIN: 0, SUPER_ADMIN: 0 }
     for (const u of users) c[u.role]++
     return c
   }, [users])
@@ -230,8 +229,6 @@ export const WorkersPage: React.FC = () => {
       designation: u.designation ?? '',
       departmentId: u.departmentId ?? '',
       shiftId: u.shiftId ?? '',
-      phone: u.phone ?? '',
-      email: u.email ?? '',
       password: '',
       isActive: u.isActive,
       appAccess: u.appAccess,
@@ -246,7 +243,7 @@ export const WorkersPage: React.FC = () => {
     e.preventDefault()
     const creating = editing === 'new'
     if (!form.employeeId.trim() || !form.name.trim()) return setFormError('Employee ID and name are required')
-    if (creating && usesWorkArea && !currentArea) return setFormError('Choose the department (IPQC (Print), QC (Pouch), QC (Label) or QC (Sleeve))')
+    if (creating && usesWorkArea && !currentArea) return setFormError('Choose the department (IPQC (Print), QC (Pouch), QC (Label), QC (Sleeve) or QC (Lamination))')
     if (creating && form.password.length < 6) return setFormError('Password must be at least 6 characters')
     if (!creating && form.password && form.password.length < 6) return setFormError('New password must be at least 6 characters')
 
@@ -261,8 +258,7 @@ export const WorkersPage: React.FC = () => {
         designation: form.designation.trim() || null,
         departmentId: form.departmentId || null,
         shiftId: form.shiftId || null,
-        phone: form.phone.trim() || null,
-        email: form.email.trim() || null,
+        // Phone and email are not sent: the server keeps whatever an account already has.
         isActive: form.isActive,
         // Only meaningful for workers; keep the stored value for others (turning it off would sign them out).
         appAccess: form.appAccess,
@@ -309,7 +305,7 @@ export const WorkersPage: React.FC = () => {
   }
 
   const departmentOptions = departments.filter((d) => d.isActive || d.id === form.departmentId)
-  // Workers: the four department choices, each with its department's id (none when it is missing).
+  // Workers: the department choices, each with its department's id (none when it is missing).
   const departmentOf = (name: string) => departments.find((d) => d.name.trim().toLowerCase() === name || d.code.trim().toLowerCase() === name)
   const workAreas = WORK_AREAS.map((a) => ({ ...a, departmentId: departmentOf(a.department)?.id ?? null }))
   const currentArea = workAreas.find((a) => a.departmentId && a.departmentId === form.departmentId && a.role === form.workerQualityRole)
@@ -370,9 +366,9 @@ export const WorkersPage: React.FC = () => {
           <StatCard label="Workers" value={counts.WORKER} icon={<HardHat className="w-4 h-4" />} tone="accent" meta={`${kpi.ipqc} IPQC · ${kpi.qc} QC · ${kpi.both} both`} />
           <StatCard
             label="Managers & admins"
-            value={counts.MANAGER + counts.ADMIN + counts.SUPER_ADMIN}
+            value={counts.MANAGER + counts.HOD + counts.ADMIN + counts.SUPER_ADMIN}
             icon={<ShieldCheck className="w-4 h-4" />}
-            meta={`${counts.MANAGER} ${counts.MANAGER === 1 ? 'manager' : 'managers'} · ${counts.ADMIN + counts.SUPER_ADMIN} ${counts.ADMIN + counts.SUPER_ADMIN === 1 ? 'admin' : 'admins'}`}
+            meta={`${counts.MANAGER} ${counts.MANAGER === 1 ? 'manager' : 'managers'} · ${counts.HOD} ${counts.HOD === 1 ? 'HOD' : 'HODs'} · ${counts.ADMIN + counts.SUPER_ADMIN} ${counts.ADMIN + counts.SUPER_ADMIN === 1 ? 'admin' : 'admins'}`}
           />
           <StatCard
             label="No app access"
@@ -503,7 +499,7 @@ export const WorkersPage: React.FC = () => {
                         <td className="whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
                             <StatusBadge status={u.isActive ? 'ACTIVE' : 'DISABLED'} size="sm" />
-                            <AppAccessBadge allowed={u.appAccess} />
+                            <AppAccessBadge allowed={u.appAccess && u.role !== 'HOD'} />
                           </div>
                           {/* Tablets and small laptops: the Last login column is folded in here. */}
                           <div className="hidden md:block xl:hidden mt-0.5 text-[13px] text-ink-muted tabular-nums">
@@ -657,12 +653,6 @@ export const WorkersPage: React.FC = () => {
                 ))}
               </Select>
             </Field>
-            <Field label="Phone">
-              <TextInput type="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} placeholder="Optional" maxLength={30} />
-            </Field>
-            <Field label="Email" hint="Leave Management emails: decisions for workers, new requests for approvers">
-              <TextInput type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="Optional" maxLength={200} />
-            </Field>
             {(editing === 'new' || canResetPassword) && (
               <Field
                 label={editing === 'new' ? 'Password' : 'New password'}
@@ -688,12 +678,14 @@ export const WorkersPage: React.FC = () => {
               label="Active"
               description={!canActivate ? ACTIVATION_HINT : isSelf ? 'You cannot disable your own account' : 'Disabled users cannot sign in'}
             />
-            <Toggle
-              checked={form.appAccess}
-              onChange={(v) => set('appAccess', v)}
-              label="Mobile app access"
-              description={form.role === 'WORKER' ? 'Can sign in to the mobile app to do quality checks' : 'Can sign in to the mobile app, with the same access as on the web'}
-            />
+            {form.role !== 'HOD' && (
+              <Toggle
+                checked={form.appAccess}
+                onChange={(v) => set('appAccess', v)}
+                label="Mobile app access"
+                description={form.role === 'WORKER' ? 'Can sign in to the mobile app to do quality checks' : 'Can sign in to the mobile app, with the same access as on the web'}
+              />
+            )}
           </div>
 
           {form.role === 'WORKER' && (

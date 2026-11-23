@@ -38,6 +38,8 @@ export function portalLabel(role: Role | 'SUPERVISOR' | undefined): string {
       return 'Admin Panel'
     case 'MANAGER':
       return 'Manager Portal'
+    case 'HOD':
+      return 'HOD Portal'
     case 'SUPERVISOR':
       return 'Supervisor Portal'
     default:
@@ -199,6 +201,7 @@ export function useModuleActions(module: ModuleKey) {
 export const ROLE_LABEL: Record<Role, string> = {
   SUPER_ADMIN: 'Super Admin',
   ADMIN: 'Admin',
+  HOD: 'HOD',
   MANAGER: 'Manager',
   WORKER: 'Worker'
 }

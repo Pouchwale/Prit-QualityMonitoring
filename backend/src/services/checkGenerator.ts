@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm'
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { db } from '../db/client'
 import { activities, jobs, machines, qualityChecks, scheduleTimers, schedules, shifts, users } from '../db/schema'
@@ -9,6 +9,7 @@ import { checkTypeInDepartment } from './checkTypeScope'
 import { keepChecksOutOfBreaks, loadBreaks, outsideBreak } from './workerBreaks'
 import { applyDayPlan, approvedTimeCuts, cutWindows, workerDayPlans } from './leave'
 import { applyApprovedBreakdowns } from './breakdownWindow'
+import { nextDueAfter } from './checkLock'
 
 /**
  * The rolling scheduler: every schedule (machine + check type + shift) has **one open check at a
@@ -53,6 +54,8 @@ export interface Occurrence {
   /** When this schedule's window opens and closes on this shift occurrence. */
   start: Date
   end: Date
+  /** The date this shift started on (YYYY-MM-DD). A night shift belongs to it, even after midnight. */
+  shiftDay: string
   /** An approved shift change: the shift the worker works in this occurrence instead (services/leave.ts). */
   shiftId?: string
 }
@@ -79,7 +82,7 @@ export function occurrences(schedule: ScheduleRow, shift: ShiftRow | null, from:
     let end = atTime(start, schedule.endTime ?? defaultEnd)
     if (end <= start) end = addDays(end, 1) // overnight
     if (end <= firstDay || start > horizon) continue
-    list.push({ start, end })
+    list.push({ start, end, shiftDay: dateKey(day) })
   }
   return list.sort((a, b) => a.start.getTime() - b.start.getTime())
 }
@@ -274,13 +277,16 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
             const plan = workerPlans.get(dateKey(o.start))
             // A shift change moves the worker's own schedules only, not a machine's job checks.
             const w = applyDayPlan(o, plan, isWorkerSchedule)
-            return w ? [{ ...w, shiftId: isWorkerSchedule && plan?.shift ? plan.shift.id : undefined }] : []
+            return w ? [{ ...w, shiftDay: o.shiftDay, shiftId: isWorkerSchedule && plan?.shift ? plan.shift.id : undefined }] : []
           })
           .sort((a, b) => a.start.getTime() - b.start.getTime())
       : occurrences(schedule, shift, now)
     const windows = cutWindows(planned, targetWorkerId ? timeCuts.get(targetWorkerId) : undefined)
     for (const occurrence of windows) {
       if (occurrence.end <= now) continue
+      // A shift that starts on a closed date (Week Off, holiday, shutdown) is not worked at all, so
+      // a Thursday-night shift adds nothing to Friday's early hours.
+      if (machineOff(schedule.machineId ?? null, occurrence.shiftDay)) continue
 
       let from = occurrence.start
       if (!isWorkerSchedule && schedule.machineId) {
@@ -292,7 +298,7 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
 
       const events: AnchorEvent[] = []
       if (timer?.lastSubmittedAt && timer.lastSubmittedAt >= occurrence.start && timer.lastSubmittedAt < occurrence.end) {
-        events.push({ at: timer.lastSubmittedAt, next: new Date(timer.lastSubmittedAt.getTime() + interval) })
+        events.push({ at: timer.lastSubmittedAt, next: nextDueAfter(timer.lastSubmittedAt, interval) })
       }
       for (const check of past) {
         if (check.scheduledAt < occurrence.start || check.scheduledAt >= occurrence.end) continue
@@ -302,7 +308,7 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
         } else {
           // Completed: counted from the submission. Exception: it does not restart the timer.
           const at = check.status === 'COMPLETED' ? (check.submittedAt ?? check.scheduledAt) : check.scheduledAt
-          events.push({ at, next: new Date(at.getTime() + interval) })
+          events.push({ at, next: nextDueAfter(at, interval) })
         }
       }
 
@@ -318,14 +324,9 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       }
 
       while (nextDue < occurrence.end) {
-        // Week Off, holiday, shutdown: no checks, for machine and worker schedules alike (plantCalendar.machineOffFn).
-        if (machineOff(schedule.machineId ?? null, dateKey(nextDue))) {
-          // An overnight window can run into a closed date; the part before midnight still counts.
-          const nextDay = startOfDay(addDays(nextDue, 1))
-          if (nextDay >= occurrence.end || machineOff(schedule.machineId ?? null, dateKey(nextDay))) break
-          nextDue = nextDay
-          continue
-        }
+        // A night shift runs into a Weekly Off until its own end; a holiday or shutdown stops it at
+        // midnight (plantCalendar.machineOffFn, for machine and worker schedules alike).
+        if (machineOff(schedule.machineId ?? null, dateKey(nextDue), occurrence.shiftDay)) break
         // A slot of today that was already over when today reopened is not created (never Missed).
         if (reopened && dateKey(nextDue) === reopened.date && nextDue.getTime() + grace <= reopened.at.getTime()) {
           const steps = Math.ceil((reopened.at.getTime() - grace - nextDue.getTime() + 1) / interval)
@@ -389,6 +390,16 @@ async function updateStatuses(): Promise<number> {
       and(eq(qualityChecks.status, 'PENDING'), lte(qualityChecks.scheduledAt, now), gte(qualityChecks.windowEndsAt, now))
     )
   return missed.length
+}
+
+/** Whether a check has reached its scheduled time and is still waiting to open. */
+export async function hasChecksComingDue(now = new Date()) {
+  const [row] = await db
+    .select({ id: qualityChecks.id })
+    .from(qualityChecks)
+    .where(and(eq(qualityChecks.status, 'PENDING'), lte(qualityChecks.scheduledAt, now)))
+    .limit(1)
+  return !!row
 }
 
 /** Moves open checks to DUE or MISSED based on the current time. */
@@ -475,15 +486,4 @@ export async function removePendingJobChecks(machineId: string) {
     .returning({ id: qualityChecks.id })
   invalidateCheckGeneration()
   return removed.length
-}
-
-/** The schedule's open check (pending or due), if it has one. */
-export async function openCheckOfSchedule(scheduleId: string) {
-  const [row] = await db
-    .select()
-    .from(qualityChecks)
-    .where(and(eq(qualityChecks.scheduleId, scheduleId), inArray(qualityChecks.status, ['PENDING', 'DUE', 'IN_PROGRESS'])))
-    .orderBy(asc(qualityChecks.scheduledAt))
-    .limit(1)
-  return row ?? null
 }

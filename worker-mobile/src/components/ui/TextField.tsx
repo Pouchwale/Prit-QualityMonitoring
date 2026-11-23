@@ -1,5 +1,6 @@
 import React, { forwardRef, useState } from 'react'
-import { View, Text, TextInput, TextInputProps, Platform } from 'react-native'
+import { View, TextInput, TextInputProps, Platform } from 'react-native'
+import { Text } from './Text'
 import { useRevealInput } from '../../utils/keyboard'
 
 interface Props extends Omit<TextInputProps, 'className'> {
@@ -12,17 +13,17 @@ interface Props extends Omit<TextInputProps, 'className'> {
   className?: string
 }
 
-export const PLACEHOLDER_COLOR = '#8E8E93' // ink-faint
+export const PLACEHOLDER_COLOR = '#5F5F5F' // ink-faint
 /** The text the worker types, and the caret, so both are legible on every Android theme. */
-export const INK = '#1D1D1F'
-export const ACCENT = '#7F3D40'
+export const INK = '#111111'
+export const ACCENT = '#D52A6C'
 
 /** Large input used across the worker app: grey fill, accent outline while typing. */
 export const TextField = forwardRef<TextInput, Props>(
   ({ suffix, multiline, invalid = false, variant = 'filled', className = '', onFocus, onBlur, ...props }, ref) => {
     const [focused, setFocused] = useState(false)
     const reveal = useRevealInput()
-    const frame = invalid ? 'border-missed bg-surface' : focused ? 'border-accent bg-surface' : variant === 'outlined' ? 'border-line bg-surface' : 'border-transparent bg-subtle'
+    const frame = invalid ? 'border-missed bg-surface' : focused ? 'border-pw-pink bg-surface' : 'border-ink bg-surface'
 
     return (
       <View
@@ -36,7 +37,7 @@ export const TextField = forwardRef<TextInput, Props>(
           selectionColor={ACCENT}
           multiline={multiline}
           textAlignVertical={multiline ? 'top' : 'center'}
-          className={`flex-1 text-[17px] text-ink ${multiline ? 'min-h-[80px] py-0' : 'h-full py-0'}`}
+          className={`flex-1 font-body text-[17px] text-ink ${multiline ? 'min-h-[80px] py-0' : 'h-full py-0'}`}
           // The browser focus ring is replaced by the accent border.
           style={Platform.OS === 'web' ? ({ outlineStyle: 'none', color: INK } as object) : { color: INK }}
           onFocus={(e) => {

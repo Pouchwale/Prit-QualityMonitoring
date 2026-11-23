@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { CalendarYearSummary, DashboardData, ExceptionRecord, ModuleInfo, QualityCheck, User } from '../types'
 import { useStaff } from '../nav'
 import { useQuery } from '../useQuery'
@@ -192,13 +193,13 @@ export const HomeScreen: React.FC = () => {
         <Card>
           {(showAllWarnings ? warnings : warnings.slice(0, WARNINGS_SHOWN)).map((w, i) => (
             <React.Fragment key={w.key}>
-              {i > 0 ? <View className="ml-12 h-px bg-staff-line" /> : null}
+              {i > 0 ? <View className="ml-12 h-0.5 bg-staff-line" /> : null}
               <WarningRow warning={w} />
             </React.Fragment>
           ))}
           {hiddenWarnings > 0 ? (
             <>
-              <View className="h-px bg-staff-line" />
+              <View className="h-0.5 bg-staff-line" />
               <ListFooterLink
                 label={showAllWarnings ? 'Show fewer' : `Show ${hiddenWarnings} more`}
                 icon={showAllWarnings ? 'chevron-up' : 'chevron-down'}
@@ -284,7 +285,7 @@ export const HomeScreen: React.FC = () => {
                     ? missedOnDay.slice(0, ATTENTION_ROWS).map((c) => (
                         <Row
                           key={c.id}
-                          title={c.machineName}
+                          title={c.machineName ?? c.activityName}
                           subtitle={`${c.activityName} · ${formatTime(c.scheduledAt)}`}
                           accessibilityLabel={`${c.machineName} · ${c.activityName}`}
                           right={<Badge dot label="Missed" tone="missed" />}
@@ -296,7 +297,7 @@ export const HomeScreen: React.FC = () => {
                     ? awaitingReview.slice(0, ATTENTION_ROWS).map((e) => (
                         <Row
                           key={e.id}
-                          title={e.machineName}
+                          title={e.machineName ?? e.activityName}
                           subtitle={`${e.activityName} · ${exceptionWhen(e)}`}
                           accessibilityLabel={`${e.machineName} · ${e.activityName}`}
                           right={<Badge dot label="Exception" tone="exception" />}
@@ -370,7 +371,7 @@ export const HomeScreen: React.FC = () => {
               data.recent.slice(0, TOP_ROWS).map((c) => (
                 <Row
                   key={c.id}
-                  title={`${c.machineName} · ${c.activityName}`}
+                  title={[c.machineName, c.activityName].filter(Boolean).join(' · ')}
                   subtitle={[c.submittedAt ? formatTime(c.submittedAt) : null, workerOf(c), c.jobNo ? `PO ${c.jobNo}` : null, c.code].filter(Boolean).join(' · ')}
                   right={<StatusBadge status={c.result ?? c.status} />}
                   onPress={checksTab ? () => push('checkDetail', { id: c.id }) : undefined}

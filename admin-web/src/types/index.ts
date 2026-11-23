@@ -1,10 +1,10 @@
 // Shapes returned by the backend API (backend/src/routes).
 
-export type Role = 'WORKER' | 'MANAGER' | 'ADMIN' | 'SUPER_ADMIN'
+export type Role = 'WORKER' | 'MANAGER' | 'HOD' | 'ADMIN' | 'SUPER_ADMIN'
 
 /**
  * Admin-panel modules in the permission matrix (backend/src/lib/permissions.ts), set by the Super
- * Admin for the Admin and Manager roles and, where needed, for one user.
+ * Admin for the Admin, Manager and HOD roles and, where needed, for one user.
  */
 export type ModuleKey =
   | 'dashboard'
@@ -58,15 +58,15 @@ export interface ModuleInfo {
   viewOnly?: boolean
 }
 
-/** Roles & Permissions (Super Admin): both roles' permissions and the accounts they apply to. */
+/** Roles & Permissions (Super Admin): every role's permissions and the accounts they apply to. */
 export interface PermissionMatrixData {
-  roles: Record<'ADMIN' | 'MANAGER' | 'WORKER', ActionMatrix>
-  users: (ManagerAccount & { role: 'ADMIN' | 'MANAGER'; overrides: number })[]
+  roles: Record<'ADMIN' | 'MANAGER' | 'HOD' | 'WORKER', ActionMatrix>
+  users: (ManagerAccount & { role: 'ADMIN' | 'MANAGER' | 'HOD'; overrides: number })[]
 }
 
-/** One Admin's or Manager's permissions: their role's, their own rows (replacing the role's), the result. */
+/** One Admin's, Manager's or HOD's permissions: their role's, their own rows (replacing the role's), the result. */
 export interface UserPermissionData {
-  user: { id: string; name: string; employeeId: string; role: 'ADMIN' | 'MANAGER'; isActive: boolean }
+  user: { id: string; name: string; employeeId: string; role: 'ADMIN' | 'MANAGER' | 'HOD'; isActive: boolean }
   role: ActionMatrix
   overrides: Partial<ActionMatrix>
   effective: ActionMatrix

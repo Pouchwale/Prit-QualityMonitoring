@@ -1092,7 +1092,7 @@ export const ReportSharingSection: React.FC = () => {
   )
 }
 
-const pillBase = 'inline-flex items-center h-5 px-2 rounded-full ring-1 ring-inset text-[12.5px] font-semibold whitespace-nowrap'
+const pillBase = 'inline-flex items-center h-5 px-2 rounded-full ring-2 ring-inset text-[12.5px] font-semibold whitespace-nowrap'
 
 const OnOffPill: React.FC<{ on: boolean }> = ({ on }) => (
   <span className={`${pillBase} gap-1.5 ${on ? 'bg-success-bg text-success ring-success-line' : 'bg-subtle text-ink-muted ring-line'}`}>
@@ -1128,7 +1128,7 @@ const Chip: React.FC<{ on?: boolean; onClick: () => void; children: React.ReactN
     type="button"
     onClick={onClick}
     aria-pressed={on === undefined ? undefined : on}
-    className={`h-9 lg:h-6 px-2 rounded-md ring-1 ring-inset text-[13px] font-medium tabular-nums whitespace-nowrap transition-colors ${
+    className={`h-9 lg:h-6 px-2 rounded-md ring-2 ring-inset text-[13px] font-medium tabular-nums whitespace-nowrap transition-colors ${
       on ? 'bg-accent-soft text-accent-strong ring-accent-line' : 'bg-surface text-ink-secondary ring-line hover:bg-subtle hover:text-ink'
     }`}
   >
@@ -1164,7 +1164,7 @@ const EmailAdder: React.FC<{ value: string; onChange: (v: string) => void; onAdd
 const EmailChips: React.FC<{ emails: string[]; onRemove: (index: number) => void }> = ({ emails, onRemove }) => (
   <ul className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
     {emails.map((email, idx) => (
-      <li key={idx} className="inline-flex items-center gap-1 pl-2.5 pr-0.5 h-7 rounded-full text-[13.5px] bg-subtle ring-1 ring-inset ring-line text-ink max-w-full min-w-0">
+      <li key={idx} className="inline-flex items-center gap-1 pl-2.5 pr-0.5 h-7 rounded-full text-[13.5px] bg-subtle ring-2 ring-inset ring-line text-ink max-w-full min-w-0">
         <Mail className="w-3 h-3 shrink-0 text-ink-muted" aria-hidden />
         <span className="min-w-0 truncate" title={email}>
           {email}

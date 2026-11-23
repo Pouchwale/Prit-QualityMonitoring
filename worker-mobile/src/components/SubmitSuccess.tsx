@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, Text, ScrollView } from 'react-native'
+import { View, ScrollView } from 'react-native'
+import { Text } from './ui/Text'
 import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SubmitResult } from '../types'
@@ -49,7 +50,7 @@ export const SubmitSuccess: React.FC<Props> = ({ result, activityName, outOfRang
               {result.jobCompleted ? 'Job completed' : 'Check submitted'}
             </Text>
             <Text className="mt-1 text-center text-[17px] text-ink-secondary">
-              {result.machineName} · {activityName}
+              {[result.machineName, activityName].filter(Boolean).join(' · ')}
             </Text>
           </Animated.View>
         </View>
@@ -72,10 +73,10 @@ export const SubmitSuccess: React.FC<Props> = ({ result, activityName, outOfRang
             </View>
           ) : null}
           {result.jobCompleted ? null : nextDue ? (
-            <View className="items-center rounded-2xl bg-surface px-4 py-5">
+            <View className="items-center rounded-2xl bg-surface stamp-card px-4 py-5">
               <Text className="text-[15px] font-medium text-ink-muted">Next check due</Text>
               <Text className="mt-0.5 text-[34px] font-bold leading-[40px] tracking-[-0.6px] text-ink">{nextDue}</Text>
-              <Text className="mt-1 text-center text-[14px] text-ink-muted">You get an alert when it is due.</Text>
+              <Text className="mt-1 text-center text-[14px] text-ink-muted">It stays locked until then. You get an alert at that time.</Text>
             </View>
           ) : (
             <Text className="text-center text-[15px] text-ink-muted">No further checks scheduled</Text>

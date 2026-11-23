@@ -1,14 +1,18 @@
 import React, { useRef, useState } from 'react'
-import { View, Text, Image, Pressable, TextInput } from 'react-native'
+import { View, Image, Pressable, TextInput } from 'react-native'
+import { Text } from '../components/ui/Text'
 import { KeyboardAwareScrollView } from '../utils/keyboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { canChangeServer, getApiUrl, ApiError, login } from '../services/api'
+import { canChangeServer, getApiUrl, ApiError, login, type ShiftPrompt } from '../services/api'
 import { Profile } from '../types'
 import { Button } from '../components/ui/Button'
 import { FieldLabel } from '../components/ui/FieldLabel'
 import { TextField } from '../components/ui/TextField'
 import { Icon } from '../components/ui/Icon'
 import { ServerSettingsSheet } from '../components/ServerSettingsSheet'
+import { ListGroup } from '../components/ui/ListGroup'
+import { RadioMark } from '../components/RadioMark'
+import { formatClockRange, formatTime } from '../utils/datetime'
 
 interface Props {
   onSignedIn: (profile: Profile) => void
@@ -29,6 +33,36 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
   const [notice, setNotice] = useState<string | null>(null)
   const [server, setServer] = useState(getApiUrl())
   const passwordRef = useRef<TextInput>(null)
+  /** The password was right: the worker picks the shift they are working. */
+  const [shiftPrompt, setShiftPrompt] = useState<ShiftPrompt | null>(null)
+  const [shiftId, setShiftId] = useState<string | null>(null)
+
+  /** Signed in, or the shift picker with the worker's last shift already chosen if it is open. */
+  const finish = (result: Profile | ShiftPrompt) => {
+    if (!('needsShift' in result)) return onSignedIn(result)
+    setShiftPrompt(result)
+    setShiftId(result.shifts.some((s) => s.id === result.currentShiftId && s.isOpen) ? result.currentShiftId : null)
+  }
+
+  const submitShift = async () => {
+    if (!shiftId) {
+      setError('Select the shift you are working.')
+      return
+    }
+    setLoading(true)
+    setError(null)
+    try {
+      finish(await login(employeeId.trim(), password, shiftId))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not sign in. Please try again.')
+      // The shift closed while the picker was open: show the shifts open now.
+      if (err instanceof ApiError && err.code === 'SHIFT_NOT_OPEN') {
+        await login(employeeId.trim(), password).then(finish).catch(() => undefined)
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const submit = async () => {
     if (!employeeId.trim() || !password) {
@@ -40,7 +74,7 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
     setInfo(null)
     setNotice(null)
     try {
-      onSignedIn(await login(employeeId.trim(), password))
+      finish(await login(employeeId.trim(), password))
     } catch (err) {
       // Outside the worker's shift: the server says when they can sign in.
       if (err instanceof ApiError && err.code === 'SHIFT_NOT_STARTED') setInfo(err.message)
@@ -50,27 +84,100 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
     }
   }
 
+  if (shiftPrompt) {
+    return (
+      <View className="flex-1 bg-pw-yellow">
+        <KeyboardAwareScrollView className="flex-1" contentContainerClassName="flex-grow justify-center px-6">
+          <View className="w-full max-w-[440px] self-center" style={{ paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }}>
+            <Text className="font-display text-[44px] uppercase leading-[44px] text-ink" accessibilityRole="header">
+              Select your shift
+            </Text>
+            <Text className="mt-2 text-[17px] font-semibold leading-[22px] text-ink">Your checks will follow the shift you choose.</Text>
+
+            <View className="mt-7" accessibilityRole="radiogroup" accessibilityLabel="Shift">
+              <ListGroup>
+                {shiftPrompt.shifts.map((s) => {
+                  const selected = s.id === shiftId
+                  const last = s.id === shiftPrompt.currentShiftId
+                  const opens = s.isOpen ? '' : `Opens ${formatTime(s.opensAt)}`
+                  return (
+                    <Pressable
+                      key={s.id}
+                      disabled={!s.isOpen}
+                      onPress={() => {
+                        setShiftId(s.id)
+                        setError(null)
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: selected, disabled: !s.isOpen }}
+                      accessibilityLabel={`${s.name}, ${formatClockRange(s.startTime, s.endTime)}${opens ? `, ${opens}` : ''}${last ? ', your last shift' : ''}`}
+                      className={`min-h-[64px] flex-row items-center px-4 py-3 ${s.isOpen ? 'active:bg-subtle' : 'opacity-60'}`}
+                    >
+                      <RadioMark selected={selected} />
+                      <View className="ml-3 flex-1">
+                        <Text className={`text-[17px] text-ink ${selected ? 'font-semibold' : ''}`}>{s.name}</Text>
+                        <Text className="mt-0.5 text-[14px] text-ink-muted">
+                          {formatClockRange(s.startTime, s.endTime)}
+                          {opens ? ` · ${opens}` : ''}
+                        </Text>
+                      </View>
+                      {last ? (
+                        <View className="rounded-full border-2 border-ink bg-pw-yellow px-2.5 py-0.5">
+                          <Text className="text-[12px] font-extrabold text-ink">Last shift</Text>
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  )
+                })}
+              </ListGroup>
+            </View>
+
+            {error ? (
+              <View className="mt-5 flex-row items-start rounded-xl border-2 border-ink bg-missed-bg px-3 py-2.5" accessibilityLiveRegion="polite">
+                <Icon name="alert-circle" size={18} color="missed" />
+                <Text className="ml-2 flex-1 text-[15px] leading-[20px] text-missed">{error}</Text>
+              </View>
+            ) : null}
+
+            <Button label="Continue" onPress={submitShift} loading={loading} className="mt-7" />
+            <Button
+              label="Back"
+              variant="secondary"
+              disabled={loading}
+              onPress={() => {
+                setShiftPrompt(null)
+                setError(null)
+              }}
+              className="mt-3"
+            />
+          </View>
+        </KeyboardAwareScrollView>
+      </View>
+    )
+  }
+
   return (
-    <View className="flex-1 bg-canvas">
+    <View className="flex-1 bg-pw-yellow">
       <KeyboardAwareScrollView className="flex-1" contentContainerClassName="flex-grow justify-center px-6">
         <View className="w-full max-w-[440px] self-center" style={{ paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }}>
           <Image
-            source={require('../../assets/icon.png')}
+            source={require('../../assets/pouchwale-pink.png')}
             accessibilityIgnoresInvertColors
-            accessibilityLabel="Pouchwale Quality"
-            style={{ width: 72, height: 72, borderRadius: 18, marginBottom: 24 }}
+            accessibilityLabel="PouchWale"
+            resizeMode="contain"
+            style={{ width: 190, height: 81, marginBottom: 24 }}
           />
-          <Text className="text-[15px] font-medium text-ink-muted">Pouchwale Quality</Text>
-          <Text className="mt-0.5 text-[34px] font-bold leading-[40px] tracking-[-0.6px] text-ink" accessibilityRole="header">
+          <Text className="text-[15px] font-extrabold uppercase tracking-[0.5px] text-ink">Quality Monitoring</Text>
+          <Text className="mt-1 font-display text-[52px] uppercase leading-[52px] text-ink" accessibilityRole="header">
             Sign in
           </Text>
-          <Text className="mt-2 text-[17px] leading-[22px] text-ink-secondary">
+          <Text className="mt-2 text-[17px] font-semibold leading-[22px] text-ink">
             Use the employee ID and password given by your supervisor.
           </Text>
 
           {info ? (
-            <View className="mt-6 flex-row items-start rounded-xl bg-accent-soft px-3 py-2.5" accessibilityLiveRegion="polite">
-              <Icon name="time-outline" size={18} color="accent" />
+            <View className="mt-6 flex-row items-start rounded-xl border-2 border-ink bg-surface px-3 py-2.5" accessibilityLiveRegion="polite">
+              <Icon name="time-outline" size={18} color="ink" />
               <Text className="ml-2 flex-1 text-[15px] leading-[20px] text-ink">{info}</Text>
             </View>
           ) : null}
@@ -116,7 +223,7 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
           </View>
 
           {error ? (
-            <View className="mt-5 flex-row items-start rounded-xl bg-missed-bg px-3 py-2.5" accessibilityLiveRegion="polite">
+            <View className="mt-5 flex-row items-start rounded-xl border-2 border-ink bg-missed-bg px-3 py-2.5" accessibilityLiveRegion="polite">
               <Icon name="alert-circle" size={18} color="missed" />
               <Text className="ml-2 flex-1 text-[15px] leading-[20px] text-missed">{error}</Text>
             </View>
@@ -125,7 +232,7 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
           <Button label="Sign In" onPress={submit} loading={loading} className="mt-8" />
 
           {notice ? (
-            <View className="mt-5 flex-row items-start rounded-xl bg-success-bg px-3 py-2.5" accessibilityLiveRegion="polite">
+            <View className="mt-5 flex-row items-start rounded-xl border-2 border-ink bg-success-bg px-3 py-2.5" accessibilityLiveRegion="polite">
               <Icon name="checkmark-circle" size={18} color="success" />
               <Text className="ml-2 flex-1 text-[15px] leading-[20px] text-success">{notice}</Text>
             </View>
@@ -141,12 +248,12 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
                 accessibilityLabel={`Server settings. Server: ${server}`}
               >
                 <View className="max-w-full flex-row items-center">
-                  <Icon name="server-outline" size={15} color="muted" />
-                  <Text className="ml-1.5 shrink text-[13px] text-ink-muted" numberOfLines={1}>
+                  <Icon name="server-outline" size={15} color="ink" />
+                  <Text className="ml-1.5 shrink text-[13px] font-semibold text-ink" numberOfLines={1}>
                     Server: {server}
                   </Text>
                 </View>
-                <Text className="mt-0.5 text-[14px] font-semibold text-accent">Server settings</Text>
+                <Text className="mt-0.5 text-[14px] font-extrabold text-ink underline">Server settings</Text>
               </Pressable>
               <ServerSettingsSheet
                 visible={serverOpen}
@@ -160,7 +267,7 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
               />
             </>
           ) : (
-            <Text className="mt-8 text-center text-[13px] text-ink-muted">Server: {server}</Text>
+            <Text className="mt-8 text-center text-[13px] font-semibold text-ink">Server: {server}</Text>
           )}
         </View>
       </KeyboardAwareScrollView>

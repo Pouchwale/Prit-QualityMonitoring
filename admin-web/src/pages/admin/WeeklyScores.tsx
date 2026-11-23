@@ -59,7 +59,7 @@ const Tile: React.FC<{ d: DayScore; upcoming?: boolean; week?: boolean }> = ({ d
     )
   }
   return (
-    <div title={tip(d)} className={`h-[54px] rounded-lg ring-1 ring-inset flex flex-col items-center justify-center leading-tight ${tone(d.score)}`}>
+    <div title={tip(d)} className={`h-[54px] rounded-lg ring-2 ring-inset flex flex-col items-center justify-center leading-tight ${tone(d.score)}`}>
       <span className={`font-bold tabular-nums ${week ? 'text-[19px]' : 'text-[17px]'}`}>{d.score}%</span>
       <span className="text-[12.5px] tabular-nums whitespace-nowrap opacity-85">
         {d.done}/{d.assigned}
@@ -78,7 +78,7 @@ const DayChip: React.FC<{ d: DayScore; date: string; today: string }> = ({ d, da
         {d.pending ? '…' : '—'}
       </span>
     ) : (
-      <span title={tip(d)} className={`w-full h-8 rounded-md ring-1 ring-inset flex items-center justify-center text-[13px] font-bold tabular-nums ${tone(d.score)} ${date === today ? 'outline outline-2 outline-accent/50' : ''}`}>
+      <span title={tip(d)} className={`w-full h-8 rounded-md ring-2 ring-inset flex items-center justify-center text-[13px] font-bold tabular-nums ${tone(d.score)} ${date === today ? 'outline outline-2 outline-accent/50' : ''}`}>
         {d.score}
       </span>
     )}
@@ -219,7 +219,7 @@ export const WeeklyScores: React.FC = () => {
                     {r.week.score === null ? (
                       <span className="text-[13.5px] text-ink-faint shrink-0">{r.week.pending ? `${r.week.pending} open` : 'No checks'}</span>
                     ) : (
-                      <span title={tip(r.week)} className={`shrink-0 rounded-lg ring-1 ring-inset px-2.5 py-1 text-right leading-tight ${tone(r.week.score)}`}>
+                      <span title={tip(r.week)} className={`shrink-0 rounded-lg ring-2 ring-inset px-2.5 py-1 text-right leading-tight ${tone(r.week.score)}`}>
                         <span className="block text-[16.5px] font-bold tabular-nums">{r.week.score}%</span>
                         <span className="block text-[12px] tabular-nums opacity-85">
                           {r.week.done}/{r.week.assigned} this week
@@ -239,7 +239,7 @@ export const WeeklyScores: React.FC = () => {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2.5 border-t border-line text-[13px] text-ink-muted">
               {LEGEND.map((l) => (
                 <span key={l.label} className="inline-flex items-center gap-1.5">
-                  <span className={`w-3 h-3 rounded ring-1 ring-inset ${l.className}`} aria-hidden />
+                  <span className={`w-3 h-3 rounded ring-2 ring-inset ${l.className}`} aria-hidden />
                   {l.label}
                 </span>
               ))}

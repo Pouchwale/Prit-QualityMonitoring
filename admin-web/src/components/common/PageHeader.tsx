@@ -23,16 +23,16 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, info
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
         {icon && (
-          <span className="hidden sm:flex w-9 h-9 shrink-0 rounded-lg bg-surface ring-1 ring-line shadow-[var(--shadow-card)] text-accent items-center justify-center" aria-hidden>
+          <span className="hidden sm:flex w-11 h-11 shrink-0 rounded-full border border-line-strong bg-pw-pink text-pw-ink items-center justify-center" aria-hidden>
             {icon}
           </span>
         )}
         <div className="min-w-0">
-          <h1 className="flex items-center gap-1.5 text-[20px] sm:text-[21px] font-semibold text-ink tracking-tight leading-tight">
+          <h1 className="flex items-center gap-1.5 text-[28px] sm:text-[34px] text-ink">
             {title}
             {info && <InfoTip text={info} />}
           </h1>
-          {description && <p className="text-[14px] text-ink-muted mt-0.5 line-clamp-2">{description}</p>}
+          {description && <p className="text-[14.5px] font-semibold text-ink-muted mt-1 line-clamp-2">{description}</p>}
         </div>
       </div>
       {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}

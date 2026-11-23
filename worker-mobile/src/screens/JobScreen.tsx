@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { View, Text, ScrollView, RefreshControl } from 'react-native'
+import { View, ScrollView, RefreshControl } from 'react-native'
+import { Text } from '../components/ui/Text'
 import { getJob } from '../services/api'
 import { friendlyMessage } from '../utils/friendlyError'
+import { useRefreshAt } from '../hooks/useAutoRefresh'
 import { CheckKind, JobDetail } from '../types'
 import { formatDateTime } from '../utils/datetime'
 import { NavBar } from '../components/ui/NavBar'
@@ -54,6 +56,9 @@ export const JobScreen: React.FC<Props> = ({ jobId, onBack, onOpenCheck }) => {
     load()
   }, [load])
 
+  // A locked check opens here at its time.
+  useRefreshAt(data?.open.filter((c) => !c.canSubmit && c.status === 'PENDING').map((c) => c.scheduledAt) ?? [], load)
+
   const job = data?.job
   return (
     <View className="flex-1 bg-canvas">
@@ -85,7 +90,7 @@ export const JobScreen: React.FC<Props> = ({ jobId, onBack, onOpenCheck }) => {
               <Text className="mt-0.5 text-[32px] font-bold leading-[38px] tracking-[-0.6px] text-ink" accessibilityRole="header">
                 PO No. {job.jobNo}
               </Text>
-              <View className="mt-3 gap-1 rounded-2xl bg-surface p-4">
+              <View className="mt-3 gap-1 rounded-2xl bg-surface stamp-card p-4">
                 <Text className="text-[16px] text-ink">
                   <Text className="text-ink-muted">Status </Text>
                   {STATUS_TEXT[job.status ?? 'ACTIVE']}
@@ -136,7 +141,7 @@ export const JobScreen: React.FC<Props> = ({ jobId, onBack, onOpenCheck }) => {
                 <SectionHeader title="Handovers" />
                 <View className="gap-2">
                   {data.handovers.map((h) => (
-                    <View key={h.id} className="rounded-2xl bg-surface p-4">
+                    <View key={h.id} className="rounded-2xl bg-surface stamp-card p-4">
                       <Text className="text-[16px] font-semibold text-ink">
                         {h.fromName ?? '—'} → {h.toName ?? '—'}
                       </Text>
@@ -158,7 +163,7 @@ export const JobScreen: React.FC<Props> = ({ jobId, onBack, onOpenCheck }) => {
               ) : (
                 <View className="gap-2">
                   {data.history.map((c) => (
-                    <View key={c.id} className="rounded-2xl bg-surface p-4">
+                    <View key={c.id} className="rounded-2xl bg-surface stamp-card p-4">
                       <View className="flex-row items-center">
                         <Text className="flex-1 text-[16px] font-semibold text-ink">{KIND_LABEL[c.kind ?? 'SCHEDULED']}</Text>
                         {hasStatusLabel(c.status) ? <StatusLabel status={c.status} /> : null}

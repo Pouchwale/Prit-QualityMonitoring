@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { db } from '../db/client'
 import { shifts, users } from '../db/schema'
+import { byShiftName } from '../lib/shiftOrder'
 import { hhmm, idParam } from '../lib/validate'
 import { badRequest, notFound } from '../lib/http'
 import { requireModule } from '../lib/permissions'
@@ -128,8 +129,8 @@ shiftAccessRouter.put('/wifi-rule', requireModule('wifi_rule', 'edit'), async (r
 })
 
 shiftsRouter.get('/', async (_req, res) => {
-  const rows = await db.select().from(shifts).orderBy(asc(shifts.startTime))
-  res.json(rows)
+  const rows = await db.select().from(shifts)
+  res.json(rows.sort(byShiftName))
 })
 
 shiftsRouter.post('/', async (req, res) => {

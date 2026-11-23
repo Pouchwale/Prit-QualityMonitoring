@@ -3,12 +3,12 @@ import { Sparkline } from './charts'
 import { useCountUp } from '../../lib/useCountUp'
 
 const TONE = {
-  neutral: { icon: 'bg-subtle text-ink-secondary', value: 'text-ink', spark: 'var(--color-chart-primary)' },
-  accent: { icon: 'bg-accent-soft text-accent', value: 'text-ink', spark: 'var(--color-chart-primary)' },
-  success: { icon: 'bg-success-bg text-success', value: 'text-ink', spark: 'var(--color-chart-completed)' },
-  missed: { icon: 'bg-missed-bg text-missed', value: 'text-missed', spark: 'var(--color-chart-missed)' },
-  exception: { icon: 'bg-exception-bg text-exception', value: 'text-exception', spark: 'var(--color-chart-exception)' },
-  due: { icon: 'bg-due-bg text-due', value: 'text-ink', spark: 'var(--color-chart-open)' }
+  neutral: { icon: 'bg-subtle text-ink', value: 'text-ink', spark: 'var(--color-chart-primary)' },
+  accent: { icon: 'bg-pw-pink text-pw-ink', value: 'text-ink', spark: 'var(--color-chart-primary)' },
+  success: { icon: 'bg-success-line text-pw-ink', value: 'text-ink', spark: 'var(--color-chart-completed)' },
+  missed: { icon: 'bg-pw-orange text-pw-ink', value: 'text-missed', spark: 'var(--color-chart-missed)' },
+  exception: { icon: 'bg-pw-yellow text-pw-ink', value: 'text-exception', spark: 'var(--color-chart-exception)' },
+  due: { icon: 'bg-pw-blue text-pw-ink', value: 'text-ink', spark: 'var(--color-chart-open)' }
 } as const
 
 export type StatTone = keyof typeof TONE
@@ -43,15 +43,15 @@ export const StatCard: React.FC<StatCardProps> = ({ label, value, icon, tone = '
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 ${t.icon}`} aria-hidden>
+          <span className={`w-8 h-8 rounded-full border border-line-strong flex items-center justify-center shrink-0 ${t.icon}`} aria-hidden>
             {icon}
           </span>
-          <span className="text-[14px] leading-snug font-medium text-ink-secondary line-clamp-2 sm:line-clamp-1 break-words">{label}</span>
+          <span className="text-[12px] leading-[1.15] font-extrabold uppercase tracking-[0.03em] text-ink line-clamp-2">{label}</span>
         </div>
         {alert && <span className="mt-1 w-2 h-2 rounded-full bg-[var(--color-chart-missed)] ring-4 ring-missed-bg shrink-0" aria-hidden />}
       </div>
       <div className="mt-2.5 flex items-end justify-between gap-2">
-        <div className={`text-[27px] leading-none font-semibold tracking-tight tabular-nums ${t.value}`}>{shown}</div>
+        <div className={`font-display text-[36px] leading-none tabular-nums ${t.value}`}>{shown}</div>
         {trend && trend.length > 1 && (
           <div className="shrink-0">
             <Sparkline values={trend} color={t.spark} width={64} height={24} />
@@ -62,9 +62,9 @@ export const StatCard: React.FC<StatCardProps> = ({ label, value, icon, tone = '
       {footer && <div className="mt-2.5">{footer}</div>}
     </>
   )
-  const cls = `card p-3.5 text-left min-w-0 ${alert ? 'border-missed-line' : ''}`
+  const cls = `card p-3.5 text-left min-w-0 ${alert ? 'bg-missed-bg' : ''}`
   return onClick ? (
-    <button type="button" onClick={onClick} title={title} className={`${cls} card-lift hover:border-line-strong hover:shadow-[var(--shadow-pop)]`}>
+    <button type="button" onClick={onClick} title={title} className={`${cls} card-lift`}>
       {body}
     </button>
   ) : (

@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './Text'
 import { CheckSummary } from '../../types'
 import { formatTime } from '../../utils/format'
 import { StatusLabel, hasStatusLabel } from './StatusLabel'

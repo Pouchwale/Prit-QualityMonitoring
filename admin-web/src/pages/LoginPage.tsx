@@ -11,8 +11,7 @@ import { ThemeSwitch } from '../components/common/ThemeSwitch'
  * The sign-in screen (design-system/MASTER.md). Presentation only: signing in is `useAuth().login`
  * exactly as before, and every message shown comes from the server or the session state.
  *
- * Layout (desktop): the brand side on the canvas tone, its statement framed by printer's crop marks,
- * beside the form on the card surface. Phones and tablets: the brand
+ * Layout (desktop): a full-bleed PouchWale yellow brand side beside the form in a stamp card. Phones and tablets: the brand
  * shrinks to a header above the form. The dark-mode switch sits top right in both.
  */
 
@@ -83,27 +82,28 @@ export const LoginPage: React.FC = () => {
       <main className="relative flex flex-col min-h-dvh">
         <header className="flex items-center justify-between gap-3 px-5 pt-5 sm:px-8 lg:px-10 lg:pt-6">
           <div className="flex items-center gap-3 lg:invisible">
-            <img src="/logo.png" alt="" className="w-9 h-9 rounded-[10px] ring-1 ring-line" />
+            <img src="/pouchwale-pink.png" alt="PouchWale" className="pw-logo-light h-10 w-auto" />
+            <img src="/pouchwale-yellow.png" alt="PouchWale" className="pw-logo-dark h-10 w-auto" />
             <div>
-              <div className="text-[16px] font-semibold text-ink leading-tight">Quality Monitoring</div>
-              <div className="text-[13.5px] text-ink-muted leading-tight">Admin Panel</div>
+              <div className="font-display uppercase text-[16px] text-ink leading-tight">Quality Monitoring</div>
+              <div className="text-[13px] font-bold text-ink-muted leading-tight">Admin Panel</div>
             </div>
           </div>
           <ThemeSwitch />
         </header>
 
         <div className="flex-1 flex items-center justify-center px-5 py-10 sm:px-8">
-          <div className="w-full max-w-[380px] animate-enter">
+          <div className="card w-full max-w-[420px] p-6 sm:p-8 shadow-[var(--shadow-pop)] animate-enter">
             <div className="mb-8">
-              <h1 className="text-[29px] font-semibold text-ink tracking-[-0.02em] leading-[1.15]">Welcome back</h1>
-              <p className="mt-2 text-[16px] text-ink-muted">Sign in to monitor checks, jobs and reports.</p>
+              <h1 className="text-[40px] text-ink">Welcome back</h1>
+              <p className="mt-2 text-[16px] font-semibold text-ink-muted">Sign in to monitor checks, jobs and reports.</p>
             </div>
 
             {notice && <NoticeBox notice={notice} />}
 
             <form onSubmit={submit} noValidate className="space-y-5" aria-describedby={notice ? 'login-notice' : undefined}>
               <LoginField id="login-employee-id" label="Employee ID" error={missing.employeeId ? 'Enter your employee ID.' : null}>
-                <UserRound className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-faint pointer-events-none" aria-hidden />
+                <UserRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink pointer-events-none" aria-hidden />
                 <TextInput
                   id="login-employee-id"
                   ref={idRef}
@@ -130,7 +130,7 @@ export const LoginPage: React.FC = () => {
                 error={missing.password ? 'Enter your password.' : null}
                 hint={capsLock ? 'Caps Lock is on.' : null}
               >
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-faint pointer-events-none" aria-hidden />
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink pointer-events-none" aria-hidden />
                 <TextInput
                   id="login-password"
                   ref={passwordRef}
@@ -153,7 +153,7 @@ export const LoginPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-1 right-1 w-9 flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-subtle transition-colors"
+                  className="absolute inset-y-1 right-1 w-9 flex items-center justify-center rounded-full text-ink hover:bg-subtle transition-colors"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   title={showPassword ? 'Hide password' : 'Show password'}
                   aria-pressed={showPassword}
@@ -166,7 +166,7 @@ export const LoginPage: React.FC = () => {
                 type="submit"
                 variant="primary"
                 size="lg"
-                className="w-full !h-11 !text-[15.5px] mt-1 active:scale-[0.99]"
+                className="w-full !h-12 !text-[14.5px] mt-1"
                 loading={loading}
                 iconRight={<ArrowRight className="w-4 h-4" aria-hidden />}
                 aria-live="polite"
@@ -178,7 +178,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         <footer className="px-5 pb-6 sm:px-8">
-          <div className="max-w-[380px] mx-auto pt-5 border-t border-line flex flex-col gap-2 text-[13.5px] text-ink-muted">
+          <div className="max-w-[420px] mx-auto pt-5 border-t border-line-strong flex flex-col gap-2 text-[13.5px] font-semibold text-ink-muted">
             <span className="flex items-start gap-2">
               <ShieldCheck className="w-3.5 h-3.5 mt-[2px] text-ink-faint shrink-0" aria-hidden />
               For administrators and quality managers. Forgot your password? Ask your Super Admin.
@@ -195,7 +195,7 @@ export const LoginPage: React.FC = () => {
 }
 
 /** Taller fields than the rest of the console: the first screen people see, often on shared PCs. */
-const loginInput = '!h-11 !text-[16.5px] lg:!text-[15.5px] pl-9'
+const loginInput = '!h-12 !text-[16.5px] lg:!text-[15.5px] pl-10'
 
 /** A label above its field, with the field's error (or hint) under it, linked by id. */
 const LoginField: React.FC<{ id: string; label: string; error: string | null; hint?: string | null; children: React.ReactNode }> = ({
@@ -206,7 +206,7 @@ const LoginField: React.FC<{ id: string; label: string; error: string | null; hi
   children
 }) => (
   <div>
-    <label htmlFor={id} className="block text-[14.5px] font-medium text-ink-secondary mb-1.5">
+    <label htmlFor={id} className="block text-[12.5px] font-extrabold uppercase tracking-[0.05em] text-ink mb-1.5">
       {label}
     </label>
     <div className="relative">{children}</div>
@@ -244,35 +244,22 @@ const NoticeBox: React.FC<{ notice: Notice }> = ({ notice }) => {
   )
 }
 
-/**
- * The brand side on wide screens: logo and name at the top, then the product statement framed by
- * printer's crop marks (index.css "Sign-in page print motif").
- * No pattern or gradient, so the form stays the focus.
- */
+/** The brand side on wide screens: the PouchWale wordmark and the product statement on flat yellow. */
 const BrandPanel: React.FC = () => (
-  <aside className="hidden lg:flex flex-col bg-canvas border-r border-line px-12 xl:px-16 py-6">
-    <div className="h-10 flex items-center gap-3 animate-enter">
-      <img src="/logo.png" alt="" className="w-9 h-9 rounded-[10px] ring-1 ring-line" />
-      <div>
-        <div className="text-[16px] font-semibold text-ink leading-tight">Quality Monitoring</div>
-        <div className="text-[13.5px] text-ink-muted leading-tight">Admin Panel</div>
-      </div>
-    </div>
+  <aside className="hidden lg:flex flex-col bg-pw-yellow border-r-[3px] border-pw-ink px-12 xl:px-16 py-10">
+    <img src="/pouchwale-pink.png" alt="PouchWale" className="h-24 w-fit animate-enter" />
 
     <div className="flex-1 flex items-center py-12">
-      <div className="relative w-full max-w-[520px] px-9 py-10">
-        <span className="crop-mark crop-mark-tl" aria-hidden />
-        <span className="crop-mark crop-mark-tr" aria-hidden />
-        <span className="crop-mark crop-mark-bl" aria-hidden />
-        <span className="crop-mark crop-mark-br" aria-hidden />
-
-        <h2 className="text-[40px] xl:text-[46px] font-semibold text-ink tracking-[-0.03em] leading-[1.06] max-w-[15ch] animate-enter [animation-delay:60ms]">
+      <div className="relative w-full max-w-[640px]">
+        <img src="/spark-pink.svg" alt="" className="absolute -top-14 right-6 w-16 h-16" aria-hidden />
+        <h2 className="text-[64px] xl:text-[80px] !leading-[0.92] text-pw-ink max-w-[13ch] animate-enter [animation-delay:60ms]">
           Quality checks for every machine, shift and job.
         </h2>
-        <p className="mt-5 text-[17px] leading-relaxed text-ink-secondary max-w-[40ch] animate-enter [animation-delay:120ms]">
+        <p className="mt-6 text-[20px] font-bold leading-snug text-pw-ink max-w-[36ch] animate-enter [animation-delay:120ms]">
           Periodic checks, exceptions and reports for the whole plant, in one place.
         </p>
       </div>
     </div>
+    <div className="font-display uppercase text-[18px] text-pw-ink">Quality Monitoring | Admin Panel</div>
   </aside>
 )

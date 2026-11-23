@@ -67,7 +67,7 @@ function yearStatus(year: { status: string; pendingChanges: boolean }) {
 const YearStatusPill: React.FC<{ year: { status: string; pendingChanges: boolean } }> = ({ year }) => {
   const s = yearStatus(year)
   return (
-    <span className={`inline-flex items-center gap-1.5 h-[22px] px-2 rounded-full ring-1 ring-inset text-[13px] font-medium whitespace-nowrap ${s.className}`}>
+    <span className={`inline-flex items-center gap-1.5 h-[22px] px-2 rounded-full ring-2 ring-inset text-[13px] font-medium whitespace-nowrap ${s.className}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} aria-hidden />
       {s.label}
     </span>
@@ -163,11 +163,11 @@ const YearList: React.FC<{ onOpenYear: (id: string) => void }> = ({ onOpenYear }
                       <YearStatusPill year={year} />
                     </div>
                     <div className="mt-3 flex flex-wrap gap-1.5 text-[13.5px]">
-                      <span className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-success-bg text-success ring-1 ring-inset ring-success-line">
+                      <span className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-success-bg text-success ring-2 ring-inset ring-success-line">
                         <PartyPopper className="w-3 h-3" aria-hidden />
                         <span className="font-semibold tabular-nums">{year.holidays}</span> holiday{year.holidays === 1 ? '' : 's'}
                       </span>
-                      <span className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-due-bg text-due ring-1 ring-inset ring-due-line">
+                      <span className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-due-bg text-due ring-2 ring-inset ring-due-line">
                         <BriefcaseBusiness className="w-3 h-3" aria-hidden />
                         <span className="font-semibold tabular-nums">{year.workingDays}</span> adjustment working day{year.workingDays === 1 ? '' : 's'}
                       </span>
@@ -700,7 +700,7 @@ const ItemRow: React.FC<{
       </td>
       <td className="min-w-[200px] max-w-[360px]">
         {blocking.length === 0 && checks.length === 0 ? (
-          <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-success-bg text-success ring-1 ring-inset ring-success-line text-[12.5px] font-medium">
+          <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-success-bg text-success ring-2 ring-inset ring-success-line text-[12.5px] font-medium">
             <CheckCheck className="w-3 h-3" aria-hidden /> Checked
           </span>
         ) : (
@@ -805,7 +805,7 @@ const ItemModal: React.FC<{
                   role="radio"
                   aria-checked={active}
                   onClick={() => set('type', t)}
-                  className={`flex items-center gap-2.5 text-left px-3 py-2 rounded-md border transition-colors ${active ? 'border-accent bg-accent-soft ring-1 ring-accent' : 'border-line-strong bg-surface hover:bg-subtle'}`}
+                  className={`flex items-center gap-2.5 text-left px-3 py-2 rounded-md border transition-colors ${active ? 'border-accent bg-accent-soft ring-2 ring-accent' : 'border-line-strong bg-surface hover:bg-subtle'}`}
                 >
                   <span className={`w-6 h-6 shrink-0 rounded-md flex items-center justify-center ${style.chip}`} aria-hidden>{style.icon}</span>
                   <span className="text-[14px] font-semibold text-ink">{style.label}</span>
@@ -884,7 +884,7 @@ const DocumentPreview: React.FC<{ yearId: string; year: CalendarYearDetail['year
         </h3>
         <span className="flex items-center gap-2 shrink-0">
           {year.extractionMethod && year.hasDocument && (
-            <span className="inline-flex items-center h-5 px-1.5 rounded bg-subtle ring-1 ring-inset ring-line text-[12.5px] text-ink-secondary whitespace-nowrap">{METHOD_LABEL[year.extractionMethod]}</span>
+            <span className="inline-flex items-center h-5 px-1.5 rounded bg-subtle ring-2 ring-inset ring-line text-[12.5px] text-ink-secondary whitespace-nowrap">{METHOD_LABEL[year.extractionMethod]}</span>
           )}
           {kind && kind !== 'sheet' && (
             <Button size="sm" variant="ghost" onClick={() => setExpanded((v) => !v)} className="2xl:hidden" aria-expanded={expanded}>

@@ -410,7 +410,7 @@ const CalendarView: React.FC<{ onOpen: (tab: Tab, yearId?: string | null) => voi
                     <span className="inline-flex items-center gap-1">
                       {away.length > 0 && (
                         <span
-                          className={`inline-flex items-center justify-center gap-0.5 h-4 sm:h-5 min-w-4 sm:min-w-5 px-0.5 sm:px-1 rounded ring-1 ring-inset ring-due-line bg-due-bg text-due text-[11px] sm:text-[12.5px] font-semibold leading-none tabular-nums ${inMonth ? '' : 'opacity-60'}`}
+                          className={`inline-flex items-center justify-center gap-0.5 h-4 sm:h-5 min-w-4 sm:min-w-5 px-0.5 sm:px-1 rounded ring-2 ring-inset ring-due-line bg-due-bg text-due text-[11px] sm:text-[12.5px] font-semibold leading-none tabular-nums ${inMonth ? '' : 'opacity-60'}`}
                           title={`On leave: ${away.map((l) => l.workerName).join(', ')}`}
                           aria-hidden
                         >
@@ -420,7 +420,7 @@ const CalendarView: React.FC<{ onOpen: (tab: Tab, yearId?: string | null) => voi
                       )}
                       {plan && (
                         <span
-                          className={`inline-flex items-center justify-center h-4 sm:h-5 min-w-4 sm:min-w-5 px-0.5 sm:px-1 rounded ring-1 ring-inset ring-accent-line bg-accent-soft text-accent-strong text-[11px] sm:text-[12.5px] font-semibold leading-none tabular-nums ${inMonth ? '' : 'opacity-60'}`}
+                          className={`inline-flex items-center justify-center h-4 sm:h-5 min-w-4 sm:min-w-5 px-0.5 sm:px-1 rounded ring-2 ring-inset ring-accent-line bg-accent-soft text-accent-strong text-[11px] sm:text-[12.5px] font-semibold leading-none tabular-nums ${inMonth ? '' : 'opacity-60'}`}
                           title={`Machine plan: ${plan.machineIds.length} machine${plan.machineIds.length === 1 ? '' : 's'} running`}
                           aria-hidden
                         >
@@ -474,14 +474,14 @@ const CalendarView: React.FC<{ onOpen: (tab: Tab, yearId?: string | null) => voi
               Today
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="inline-flex items-center justify-center h-4 px-1 rounded ring-1 ring-inset ring-accent-line bg-accent-soft text-accent-strong text-[11px] font-semibold leading-none" aria-hidden>
+              <span className="inline-flex items-center justify-center h-4 px-1 rounded ring-2 ring-inset ring-accent-line bg-accent-soft text-accent-strong text-[11px] font-semibold leading-none" aria-hidden>
                 M
               </span>
               Machine plan
             </span>
             {seesLeave && (
               <span className="inline-flex items-center gap-1.5">
-                <span className="inline-flex items-center justify-center h-4 px-1 rounded ring-1 ring-inset ring-due-line bg-due-bg text-due" aria-hidden>
+                <span className="inline-flex items-center justify-center h-4 px-1 rounded ring-2 ring-inset ring-due-line bg-due-bg text-due" aria-hidden>
                   <UserMinus className="w-2.5 h-2.5" />
                 </span>
                 On leave
@@ -562,7 +562,7 @@ const CalendarView: React.FC<{ onOpen: (tab: Tab, yearId?: string | null) => voi
                           </span>
                         </span>
                         {r.from === today && (
-                          <span className="inline-flex items-center h-5 px-1.5 rounded-full bg-accent-soft text-accent-strong ring-1 ring-inset ring-accent-line text-[12.5px] font-semibold">Today</span>
+                          <span className="inline-flex items-center h-5 px-1.5 rounded-full bg-accent-soft text-accent-strong ring-2 ring-inset ring-accent-line text-[12.5px] font-semibold">Today</span>
                         )}
                       </button>
                     </li>
@@ -663,7 +663,7 @@ const SelectedDay: React.FC<{
     <Card className="overflow-hidden" aria-live="polite">
       <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-3 border-b border-line">
         <span
-          className={`w-10 h-10 shrink-0 rounded-lg flex flex-col items-center justify-center leading-none ring-1 ring-inset ${
+          className={`w-10 h-10 shrink-0 rounded-lg flex flex-col items-center justify-center leading-none ring-2 ring-inset ${
             date === today ? 'bg-accent-fill text-white ring-accent-fill' : 'bg-subtle text-ink ring-line'
           }`}
           aria-hidden
@@ -734,7 +734,7 @@ const SelectedDay: React.FC<{
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="inline-flex items-center gap-1.5 h-[22px] px-2 rounded-full bg-success-bg text-success ring-1 ring-inset ring-success-line text-[13.5px] font-medium">
+            <div className="inline-flex items-center gap-1.5 h-[22px] px-2 rounded-full bg-success-bg text-success ring-2 ring-inset ring-success-line text-[13.5px] font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-chart-completed)]" aria-hidden />
               Plant open · checks run as scheduled
             </div>
@@ -874,7 +874,7 @@ const ClosureModal: React.FC<{
                   aria-checked={active}
                   onClick={() => onChange({ ...editor, type: t })}
                   className={`flex sm:flex-col items-center sm:items-start gap-2.5 sm:gap-1.5 text-left px-3 py-2.5 rounded-md border transition-colors ${
-                    active ? 'border-accent bg-accent-soft ring-1 ring-accent' : 'border-line-strong bg-surface hover:bg-subtle'
+                    active ? 'border-accent bg-accent-soft ring-2 ring-accent' : 'border-line-strong bg-surface hover:bg-subtle'
                   }`}
                 >
                   <span className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center ${style.chip}`} aria-hidden>

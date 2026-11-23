@@ -29,7 +29,7 @@ const defaultFilters = (): MonitoringFilters => {
   return { from: addDaysKey(today, -6), to: today, shiftId: '', machineId: '', workerId: '', activityId: '', departmentId: '', status: '' }
 }
 
-export const ExceptionsPage: React.FC<{ onViewCheck: (id: string) => void }> = ({ onViewCheck }) => {
+export const ExceptionsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?: React.ReactNode }> = ({ onViewCheck, tabs }) => {
   const [filters, setFilters] = useState<MonitoringFilters>(defaultFilters)
 
   const { data, error, loading, reload } = useApi<ExceptionRecord[]>('/api/exceptions', { from: filters.from, to: filters.to })
@@ -43,6 +43,7 @@ export const ExceptionsPage: React.FC<{ onViewCheck: (id: string) => void }> = (
   return (
     <div className="space-y-5">
       <PageHeader
+        tabs={tabs}
         icon={<AlertTriangle className="w-4.5 h-4.5" />}
         title="Exceptions"
         description={
@@ -125,7 +126,7 @@ export const ExceptionsPage: React.FC<{ onViewCheck: (id: string) => void }> = (
                         </div>
                       </td>
                       <td className="whitespace-nowrap">
-                        <div className="font-semibold text-ink">{e.machineName}</div>
+                        <div className="font-semibold text-ink">{e.machineName ?? e.activityName}</div>
                         <div className="text-[13px] text-ink-muted">{[e.activityName, e.departmentName].filter(Boolean).join(' · ')}</div>
                       </td>
                       <td className="whitespace-nowrap">

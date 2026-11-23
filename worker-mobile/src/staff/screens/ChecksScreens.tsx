@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Image, Pressable, Text, View } from 'react-native'
+import { Image, Pressable, View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { Activity, CheckResult, CheckValue, Machine, MediaFile, QualityCheck, QualityCheckStatus, User } from '../types'
-import { api, fileUrl } from '../../services/api'
+import { api, fileUrl, thumbUrl } from '../../services/api'
 import { PhotoViewer } from '../../components/PhotoViewer'
 import { shareText } from '../../services/files'
 import { useStaff } from '../nav'
@@ -179,7 +180,7 @@ export const ChecksScreen: React.FC<{ params: ChecksParams }> = ({ params }) => 
           {shownRows.map((c) => (
             <Row
               key={c.id}
-              title={c.machineName}
+              title={c.machineName ?? c.activityName}
               subtitle={`${c.activityName} · ${multiDay ? formatDateTime(c.scheduledAt) : formatTime(c.scheduledAt)} · ${workerOf(c)}`}
               detail={selection.active ? c.code : null}
               accessibilityLabel={selection.active ? `${selection.isSelected(c.id) ? 'Unselect' : 'Select'} check ${c.code}` : `${c.machineName} · ${c.activityName}`}
@@ -306,7 +307,7 @@ export const CheckDetailScreen: React.FC<{ params: { id: string } }> = ({ params
             <Card className="gap-3 p-4">
               <View className="flex-row items-start gap-3">
                 <View className="flex-1">
-                  <Text className="text-[20px] font-semibold leading-[25px] text-staff-ink">{check.machineName}</Text>
+                  <Text className="text-[20px] font-semibold leading-[25px] text-staff-ink">{check.machineName ?? check.activityName}</Text>
                   <Text className="mt-0.5 text-[15px] leading-[20px] text-staff-muted">
                     {check.activityName} · {check.code}
                   </Text>
@@ -354,7 +355,7 @@ export const CheckDetailScreen: React.FC<{ params: { id: string } }> = ({ params
                     accessibilityLabel="Breakdown photo, tap to enlarge"
                     className="mt-2 self-start active:opacity-80"
                   >
-                    <Image source={{ uri: fileUrl(check.breakdown.photoUrl) }} resizeMode="cover" className="h-16 w-16 rounded-lg bg-staff-fill" />
+                    <Image source={{ uri: thumbUrl(check.breakdown.photoUrl) }} resizeMode="cover" resizeMethod="resize" className="h-16 w-16 rounded-lg bg-staff-fill" />
                   </Pressable>
                 ) : null}
               </Notice>
@@ -364,7 +365,7 @@ export const CheckDetailScreen: React.FC<{ params: { id: string } }> = ({ params
 
             <Section title="Check information">
               <List>
-                <KV label="Machine" value={check.machineName} detail={check.machineCode} />
+                <KV label="Machine" value={check.machineName ?? 'No machine'} detail={check.machineCode} />
                 <KV label="Department" value={check.departmentName} />
                 <KV label="Check type" value={check.activityName} />
                 <KV label="Shift" value={check.shiftName} />
@@ -490,7 +491,7 @@ const TestCheckForm: React.FC = () => {
         scheduledAt: status === 'PENDING' ? start.toISOString() : undefined,
         windowMinutes: Number(windowMinutes)
       })
-      notify('success', `Test check ${check.code} created`, status === 'DUE' ? 'It shows now in the worker app.' : 'It opens in the worker app 30 minutes before the start time.')
+      notify('success', `Test check ${check.code} created`, status === 'DUE' ? 'It shows now in the worker app.' : 'It opens in the worker app at the start time.')
       replace('checkDetail', { id: check.id })
     } catch (err) {
       setError(errorText(err))

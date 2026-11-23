@@ -89,20 +89,23 @@ const preset = (module: ModuleInfo, level: 'none' | 'view' | 'all'): ActionSet =
   return s
 }
 
-type Tab = 'ADMIN' | 'MANAGER' | 'WORKER' | 'USER' | 'HISTORY'
+type Tab = 'ADMIN' | 'MANAGER' | 'HOD' | 'WORKER' | 'USER' | 'HISTORY'
 const ROLE_TABS: { value: Tab; label: string }[] = [
   { value: 'ADMIN', label: 'Admin role' },
   { value: 'MANAGER', label: 'Manager role' },
+  { value: 'HOD', label: 'HOD role' },
   { value: 'WORKER', label: 'Worker role' },
   { value: 'USER', label: 'One user' },
   { value: 'HISTORY', label: 'History' }
 ]
-type RoleKey = 'ADMIN' | 'MANAGER' | 'WORKER'
-const ROLE_NAME: Record<RoleKey, string> = { ADMIN: 'Admin', MANAGER: 'Manager', WORKER: 'Worker' }
+type RoleKey = 'ADMIN' | 'MANAGER' | 'HOD' | 'WORKER'
+const ROLE_NAME: Record<RoleKey, string> = { ADMIN: 'Admin', MANAGER: 'Manager', HOD: 'HOD', WORKER: 'Worker' }
+/** How an account of the role is named in a sentence ("3 active managers", "1 active HOD"). */
+const accountNoun = (role: RoleKey, n: number) => `${role === 'HOD' ? 'HOD' : ROLE_NAME[role].toLowerCase()}${n === 1 ? '' : 's'}`
 
 /**
  * Super Admin only: what each role may do in each module (view, create, edit, delete), and where
- * needed what one Admin or Manager may do instead of their role. The server enforces the same
+ * needed what one Admin, Manager or HOD may do instead of their role. The server enforces the same
  * permissions on every request and denies anything not granted; every change is confirmed, saved in
  * one transaction and written to the audit log. Roles themselves are changed on Workers & Users.
  */
@@ -118,7 +121,7 @@ export const RolesPermissionsPage: React.FC = () => {
   const workerModules = useMemo(() => allModules.filter((m) => m.audience === 'worker'), [allModules])
   const accounts = useMemo(() => matrixApi.data?.users ?? [], [matrixApi.data])
   const counts = useMemo(() => {
-    const c = { ADMIN: 0, MANAGER: 0 }
+    const c = { ADMIN: 0, MANAGER: 0, HOD: 0 }
     for (const u of accounts) if (u.isActive) c[u.role]++
     return c
   }, [accounts])
@@ -129,7 +132,7 @@ export const RolesPermissionsPage: React.FC = () => {
         icon={<ShieldCheck className="w-4.5 h-4.5" />}
         title="Roles & Permissions"
         description="What each role can view, create, edit, delete, approve and export"
-        info="Only the Super Admin sees this page. Each role has one set of permissions; one Admin or Manager can be given their own for some modules, replacing their role's. Anything not ticked is denied. Activating and deactivating records is always the Super Admin's alone and cannot be granted. The server checks the same permissions on every request, and changes apply on the user's next click. Promote or demote accounts on Workers & Users."
+        info="Only the Super Admin sees this page. Each role has one set of permissions; one Admin, Manager or HOD can be given their own for some modules, replacing their role's. Anything not ticked is denied. Activating and deactivating records is always the Super Admin's alone and cannot be granted. The server checks the same permissions on every request, and changes apply on the user's next click. Promote or demote accounts on Workers & Users."
       />
 
       <DataState
@@ -150,7 +153,7 @@ export const RolesPermissionsPage: React.FC = () => {
                 onChange={setTab}
                 options={ROLE_TABS.map((t) => ({
                   ...t,
-                  count: t.value === 'USER' ? accounts.filter((a) => a.overrides > 0).length : t.value === 'ADMIN' || t.value === 'MANAGER' ? counts[t.value] : undefined
+                  count: t.value === 'USER' ? accounts.filter((a) => a.overrides > 0).length : t.value === 'ADMIN' || t.value === 'MANAGER' || t.value === 'HOD' ? counts[t.value] : undefined
                 }))}
               />
               <p className="text-[13.5px] text-ink-muted">Super Admin: always every permission, and the only one who activates or deactivates records</p>
@@ -373,7 +376,7 @@ function useLeaveWarning(dirty: boolean) {
 }
 
 const SaveBar: React.FC<{ dirty: number; summary: string; saving: boolean; onUndo: () => void; onSave: () => void }> = ({ dirty, summary, saving, onUndo, onSave }) => (
-  <div className="sticky bottom-0 px-4 py-3 border-t border-line bg-surface/95 backdrop-blur flex flex-wrap items-center justify-between gap-2">
+  <div className="sticky bottom-0 px-4 py-3 border-t border-line bg-surface/95 flex flex-wrap items-center justify-between gap-2">
     <span className={`text-[13.5px] ${dirty ? 'font-medium text-accent-strong' : 'text-ink-muted'}`} aria-live="polite">
       {dirty ? `${dirty} unsaved ${dirty === 1 ? 'change' : 'changes'}` : summary}
     </span>
@@ -449,7 +452,7 @@ const RoleMatrix: React.FC<{
         subtitle={
           accountCount === null
             ? 'Applies to every worker in the worker app. Doing checks and reporting exceptions are always allowed.'
-            : `Applies to ${accountCount} active ${name.toLowerCase()}${accountCount === 1 ? '' : 's'}, except modules set for one user`
+            : `${role === 'HOD' ? 'Read-only by default. ' : ''}Applies to ${accountCount} active ${accountNoun(role, accountCount)}, except modules set for one user`
         }
         actions={<SetAll className="hidden sm:flex" onSet={setAll} disabled={saving} />}
       />
@@ -502,14 +505,14 @@ const UserPermissions: React.FC<{
   if (accounts.length === 0) {
     return (
       <Card>
-        <EmptyState icon={<UserCog className="w-5 h-5" />} title="No Admins or Managers yet" hint="Promote an account on Workers & Users first." />
+        <EmptyState icon={<UserCog className="w-5 h-5" />} title="No Admins, Managers or HODs yet" hint="Promote an account on Workers & Users first." />
       </Card>
     )
   }
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[300px_1fr] gap-4 items-start">
-      <Card className="overflow-hidden" aria-label="Admins and Managers">
-        <CardHeader icon={<Users className="w-4 h-4" />} title="Admins and Managers" subtitle="Choose whose permissions to set" />
+      <Card className="overflow-hidden" aria-label="Admins, Managers and HODs">
+        <CardHeader icon={<Users className="w-4 h-4" />} title="Admins, Managers and HODs" subtitle="Choose whose permissions to set" />
         <ul className="divide-y divide-line max-h-[560px] overflow-y-auto">
           {accounts.map((u) => (
             <li key={u.id}>
@@ -538,7 +541,7 @@ const UserPermissions: React.FC<{
         <UserMatrix key={userId} userId={userId} modules={modules} onSaved={onSaved} />
       ) : (
         <Card>
-          <EmptyState icon={<UserCog className="w-5 h-5" />} title="Choose an Admin or Manager" hint="Their role's permissions are shown, and you can set different ones for some modules." />
+          <EmptyState icon={<UserCog className="w-5 h-5" />} title="Choose an Admin, Manager or HOD" hint="Their role's permissions are shown, and you can set different ones for some modules." />
         </Card>
       )}
     </div>
@@ -594,7 +597,7 @@ const UserMatrix: React.FC<{ userId: string; modules: ModuleInfo[]; onSaved: () 
           <CardHeader
             icon={<UserCog className="w-4 h-4" />}
             title={data.user.name}
-            subtitle={`${data.user.employeeId} · ${data.user.role === 'ADMIN' ? 'Admin' : 'Manager'} role. A ticked change here applies to this user only.`}
+            subtitle={`${data.user.employeeId} · ${ROLE_NAME[data.user.role]} role. A ticked change here applies to this user only.`}
             actions={<RoleBadge role={data.user.role} />}
           />
           <PermissionMatrix

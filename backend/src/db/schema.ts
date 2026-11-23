@@ -17,7 +17,7 @@ import {
   type AnyPgColumn
 } from 'drizzle-orm/pg-core'
 
-export const roleEnum = pgEnum('role', ['WORKER', 'ADMIN', 'MANAGER', 'SUPER_ADMIN'])
+export const roleEnum = pgEnum('role', ['WORKER', 'ADMIN', 'MANAGER', 'SUPER_ADMIN', 'HOD'])
 export const qualityModuleEnum = pgEnum('quality_module', ['IPQC', 'QC'])
 export const parameterTypeEnum = pgEnum('parameter_type', ['NUMBER', 'TEXT', 'DROPDOWN', 'YES_NO', 'PASS_FAIL', 'PHOTO'])
 export const machineStatusEnum = pgEnum('machine_status', ['ACTIVE', 'MAINTENANCE', 'IDLE'])
@@ -728,8 +728,8 @@ export const managerPermissions = pgTable(
 )
 
 /**
- * What a role may do in each module, set by the Super Admin (lib/permissions.ts): the ADMIN and
- * MANAGER roles have rows for admin-panel modules, the WORKER role for its app features (app_*);
+ * What a role may do in each module, set by the Super Admin (lib/permissions.ts): the ADMIN, MANAGER
+ * and HOD roles have rows for admin-panel modules, the WORKER role for its app features (app_*);
  * a missing row means no access. The Super Admin is not listed (always
  * everything) and Workers use the worker app only. `can_manage` is kept equal to "any of create,
  * edit, delete" for older readers.
@@ -752,7 +752,7 @@ export const rolePermissions = pgTable(
 )
 
 /**
- * One Admin's or Manager's own permissions for a module, set by the Super Admin: the row replaces
+ * One Admin's, Manager's or HOD's own permissions for a module, set by the Super Admin: the row replaces
  * the role's for that module (lib/permissions.ts). Removed when the user's role changes.
  */
 export const userPermissions = pgTable(

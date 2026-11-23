@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { FormParameter } from '../types'
 import { FieldLabel } from './ui/FieldLabel'
 import { TextField } from './ui/TextField'

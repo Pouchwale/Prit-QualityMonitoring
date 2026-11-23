@@ -139,6 +139,16 @@ export function minutesOfDay(date: Date): number {
   return p.hour * 60 + p.minute
 }
 
+/**
+ * The date (YYYY-MM-DD) a shift occurrence running at `at` started on: after midnight, until its end
+ * time, an overnight shift still belongs to the day before.
+ */
+export function shiftDayOf(at: Date, shift: { startTime: string; endTime: string }) {
+  const { h, m } = parseHHMM(shift.endTime)
+  const afterMidnight = shift.endTime <= shift.startTime && minutesOfDay(at) < h * 60 + m
+  return dateKey(afterMidnight ? addDays(startOfDay(at), -1) : at)
+}
+
 /** Plant-local date, DD/MM/YYYY. */
 export function formatLocalDate(date: Date): string {
   const p = localParts(date)

@@ -108,7 +108,7 @@ export const CreateTestCheckModal: React.FC<Props> = ({ isOpen, onClose, onCreat
       notify(
         'success',
         `Test check ${check.code} created`,
-        status === 'DUE' ? `It shows now on ${who} under "Do now".` : `It shows on ${who} under "Later today" and opens 30 minutes before the start time.`
+        status === 'DUE' ? `It shows now on ${who} under "Do now".` : `It shows on ${who} under "Later today" and opens at the start time.`
       )
       onCreated(check)
       onClose()
@@ -167,11 +167,11 @@ export const CreateTestCheckModal: React.FC<Props> = ({ isOpen, onClose, onCreat
                 aria-checked={active}
                 onClick={() => setStatus(option.value)}
                 className={`flex items-start gap-2.5 text-left px-3 py-2.5 rounded-lg border transition-colors ${
-                  active ? 'border-accent bg-accent-soft ring-1 ring-accent' : 'border-line-strong bg-surface hover:bg-subtle'
+                  active ? 'border-accent bg-accent-soft ring-2 ring-accent' : 'border-line-strong bg-surface hover:bg-subtle'
                 }`}
               >
                 <span
-                  className={`mt-px w-7 h-7 shrink-0 rounded-md flex items-center justify-center ${active ? 'bg-surface text-accent ring-1 ring-accent-line' : 'bg-subtle text-ink-secondary'}`}
+                  className={`mt-px w-7 h-7 shrink-0 rounded-md flex items-center justify-center ${active ? 'bg-surface text-accent ring-2 ring-accent-line' : 'bg-subtle text-ink-secondary'}`}
                   aria-hidden
                 >
                   {option.icon}

@@ -13,11 +13,12 @@ import {
   users,
 } from '../db/schema'
 import { badRequest, conflict, forbidden, notFound } from '../lib/http'
-import { MINUTE, addDays, dateKey, startOfDay } from '../lib/time'
+import { MINUTE, addDays, atTime, dateKey, shiftDayOf, startOfDay } from '../lib/time'
 import { invalidateCheckGeneration, makeCheckCode } from './checkGenerator'
 import { checkTypeInDepartment, jobDepartmentOptions } from './checkTypeScope'
 import { normalizeItemCode, requireItemCodeDepartment, type ItemCodeDepartment } from './itemCodeDepartment'
 import { validItemCode } from '../lib/validate'
+import { checkLocked, nextDueAfter } from './checkLock'
 import { machineOffBetween } from './plantCalendar'
 import { shiftAt, shiftFor } from './shiftTime'
 import { loadBreaks, outsideBreak } from './workerBreaks'
@@ -516,7 +517,7 @@ interface IntervalCheck {
  */
 function parameterDue(p: JobParameter, activatedAt: Date, history: IntervalCheck[]) {
   const interval = p.intervalMinutes * MINUTE
-  let next = activatedAt.getTime() + interval
+  let next = nextDueAfter(activatedAt, interval).getTime()
   let lastAt = -Infinity
   for (const c of history) {
     if (!c.parameterIds?.includes(p.parameterId)) continue
@@ -525,7 +526,7 @@ function parameterDue(p: JobParameter, activatedAt: Date, history: IntervalCheck
     lastAt = at
     next =
       c.status === 'COMPLETED' && c.submittedAt
-        ? c.submittedAt.getTime() + interval
+        ? nextDueAfter(c.submittedAt, interval).getTime()
         : Math.max(c.scheduledAt.getTime() + interval, c.windowEndsAt.getTime())
   }
   return next
@@ -599,6 +600,15 @@ export async function intervalDueTimes(
   return result
 }
 
+/** Whether `at` is before the first shift of its date: the worker's own shift, or else any active shift. */
+function beforeFirstShift(at: Date, activeShifts: { id: string; startTime: string }[], workerShiftId: string | null | undefined) {
+  const own = activeShifts.find((s) => s.id === workerShiftId)
+  const list = own ? [own] : activeShifts
+  if (list.length === 0) return false
+  const day = startOfDay(at)
+  return at.getTime() < Math.min(...list.map((s) => atTime(day, s.startTime).getTime()))
+}
+
 /**
  * Creates the interval checks of every active job. Each job is planned in its own transaction with
  * the job row locked, so a job being ended, completed, force-closed or handed over at the same moment
@@ -607,12 +617,14 @@ export async function intervalDueTimes(
 export async function generateJobIntervalChecks(now: Date): Promise<number> {
   const active = await db.select({ id: jobs.id, machineId: jobs.machineId }).from(jobs).where(eq(jobs.status, 'ACTIVE'))
   if (active.length === 0) return 0
-  const [typesByMachine, shiftRows, machineOff, breaks] = await Promise.all([
+  const [typesByMachine, shiftRows, machineOff, breaks, workerShifts] = await Promise.all([
     jobCheckTypes([...new Set(active.map((j) => j.machineId))]),
     db.select().from(shifts).where(eq(shifts.isActive, true)),
     machineOffBetween(addDays(startOfDay(now), -1), addDays(startOfDay(now), 2)),
-    loadBreaks()
+    loadBreaks(),
+    db.select({ id: users.id, shiftId: users.shiftId }).from(users)
   ])
+  const shiftOfWorker = new Map(workerShifts.map((w) => [w.id, w.shiftId]))
 
   let created = 0
   for (const { id } of active) {
@@ -650,7 +662,13 @@ export async function generateJobIntervalChecks(now: Date): Promise<number> {
             .where(and(eq(qualityChecks.id, plan.addTo.id), eq(qualityChecks.status, 'PENDING'), isNull(qualityChecks.notifiedAt)))
           continue
         }
-        if (machineOff(job.machineId, dateKey(plan.at))) continue
+        // The worker's night shift from the day before runs into a Weekly Off until its own end.
+        const ownShift = shiftRows.find((s) => s.id === shiftOfWorker.get(job.assignedWorkerId ?? ''))
+        const ownShiftDay = ownShift ? shiftDayOf(plan.at, ownShift) : undefined
+        if (machineOff(job.machineId, dateKey(plan.at), ownShiftDay)) continue
+        // A job left running over a closed day picks up again at the first shift after it, not at midnight.
+        const dayBefore = dateKey(addDays(startOfDay(plan.at), -1))
+        if (machineOff(job.machineId, dayBefore) && beforeFirstShift(plan.at, shiftRows, shiftOfWorker.get(job.assignedWorkerId ?? ''))) continue
         const [row] = await tx
           .insert(qualityChecks)
           .values({
@@ -660,7 +678,7 @@ export async function generateJobIntervalChecks(now: Date): Promise<number> {
             module: type.module,
             workerId: job.assignedWorkerId,
             departmentId: job.departmentId,
-            shiftId: shiftFor(shiftRows, plan.at)?.id ?? null,
+            shiftId: (ownShiftDay && ownShiftDay !== dateKey(plan.at) ? ownShift?.id : shiftFor(shiftRows, plan.at)?.id) ?? null,
             scheduledAt: plan.at,
             windowEndsAt: new Date(plan.at.getTime() + type.graceMinutes * MINUTE),
             status: plan.at <= now ? 'DUE' : 'PENDING',
@@ -681,9 +699,9 @@ export async function generateJobIntervalChecks(now: Date): Promise<number> {
 }
 
 /**
- * The worker checks early ("Click Image" before a notification): the due interval check of this job
- * and check type when there is one; otherwise the planned (not yet notified) interval checks give way
- * to one check now with every interval parameter, and each parameter's frequency restarts from it.
+ * The worker opens the interval check of this job and check type. Only what is due can be opened:
+ * the due check when there is one, or one check now with the parameters that have reached their
+ * time. Before that it is refused with the time it opens (services/checkLock.ts).
  */
 export async function startIntervalCheckNow(jobId: string, activityId: string) {
   const [first] = await db.select({ machineId: jobs.machineId, departmentId: jobs.departmentId }).from(jobs).where(eq(jobs.id, jobId))
@@ -691,8 +709,7 @@ export async function startIntervalCheckNow(jobId: string, activityId: string) {
   const types = jobCheckTypesFor((await jobCheckTypes([first.machineId])).get(first.machineId) ?? [], first.departmentId)
   const type = types.find((t) => t.activityId === activityId)
   if (!type) throw badRequest('This check type is not job-based on this machine')
-  const ids = type.parameters.filter((p) => p.frequency === 'INTERVAL').map((p) => p.parameterId)
-  if (ids.length === 0) throw badRequest('This check type has no interval parameters')
+  if (!type.parameters.some((p) => p.frequency === 'INTERVAL')) throw badRequest('This check type has no interval parameters')
   const shiftId = (await shiftAt(new Date()))?.id ?? null
 
   return db.transaction(async (tx) => {
@@ -709,11 +726,14 @@ export async function startIntervalCheckNow(jobId: string, activityId: string) {
           inArray(qualityChecks.status, [...OPEN_STATUSES])
         )
       )
-    const due = open.filter((c) => c.status !== 'PENDING').sort((a, b) => +a.scheduledAt - +b.scheduledAt)[0]
-    if (due) return { id: due.id, created: false }
-    // Nothing is due yet: the planned checks are replaced by one check now.
-    if (open.length) await tx.delete(qualityChecks).where(inArray(qualityChecks.id, open.map((c) => c.id)))
     const now = new Date()
+    const due = open.filter((c) => c.status !== 'PENDING' || c.scheduledAt <= now).sort((a, b) => +a.scheduledAt - +b.scheduledAt)[0]
+    if (due) return { id: due.id, created: false }
+    if (open.length) throw checkLocked(new Date(Math.min(...open.map((c) => c.scheduledAt.getTime()))))
+    // No check is planned yet: only the parameters that have reached their time are asked for.
+    const dueTimes = await intervalDueTimes(job, [type], now)
+    const ids = [...dueTimes].filter(([, at]) => at <= now).map(([id]) => id)
+    if (ids.length === 0) throw checkLocked(new Date(Math.min(...[...dueTimes.values()].map((at) => at.getTime()))))
     const [row] = await tx
       .insert(qualityChecks)
       .values({

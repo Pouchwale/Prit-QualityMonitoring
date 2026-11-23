@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Modal, View, Text, Pressable } from 'react-native'
+import { Modal, View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { KeyboardAvoider, KeyboardAwareScrollView, dismissKeyboard } from '../utils/keyboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { NaReason } from '../types'
@@ -70,12 +71,12 @@ export const NaReasonSheet: React.FC<Props> = ({ visible, parameterName, reasons
 
           <KeyboardAwareScrollView>
             <Text className="mb-2 px-4 text-[15px] font-semibold text-ink-muted">Reason</Text>
-            <View className="overflow-hidden rounded-2xl bg-surface">
+            <View className="overflow-hidden rounded-2xl bg-surface stamp-card">
               {reasons.map((r, index) => {
                 const selected = r.id === reasonId
                 return (
                   <React.Fragment key={r.id}>
-                    {index > 0 ? <View className="ml-[52px] h-px bg-line" /> : null}
+                    {index > 0 ? <View className="ml-[52px] h-0.5 bg-line" /> : null}
                     <Pressable
                       onPress={() => {
                         setReasonId(r.id)

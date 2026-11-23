@@ -1,12 +1,12 @@
 import { and, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import { db } from '../db/client'
-import { activities, jobs, machines, moduleNotificationAssignments, parameters, pushTokens, qualityChecks, users } from '../db/schema'
+import { activities, jobs, machines, moduleNotificationAssignments, parameters, pushTokens, qualityChecks, shifts, users } from '../db/schema'
 import { notInReportedBreakdown } from './breakdownWindow'
 import { sendWebPush, type WebSubscription } from './webPush'
 import { fcmEnabled, sendFcmAlert } from './fcm'
 import { machineOffBetween } from './plantCalendar'
 import { alertableUsers } from './wifiRule'
-import { dateKey } from '../lib/time'
+import { dateKey, shiftDayOf } from '../lib/time'
 
 /**
  * "A check is due" push notifications, one system for every device:
@@ -329,6 +329,12 @@ export async function notifyDueChecks() {
   // run that day (machine day plans); a planned machine is alerted even on a closed date.
   const times = due.map((c) => c.scheduledAt.getTime())
   const machineOff = await machineOffBetween(new Date(Math.min(...times)), new Date(Math.max(...times)))
+  const shiftIds = [...new Set(due.flatMap((c) => (c.shiftId ? [c.shiftId] : [])))]
+  const shiftTimes = new Map(
+    shiftIds.length
+      ? (await db.select({ id: shifts.id, startTime: shifts.startTime, endTime: shifts.endTime }).from(shifts).where(inArray(shifts.id, shiftIds))).map((s) => [s.id, s])
+      : []
+  )
 
   // A job check names exactly the parameters that are due, e.g. "Viscosity, Printing quality".
   const parameterIds = [...new Set(due.flatMap((c) => c.parameterIds ?? []))]
@@ -362,8 +368,10 @@ export async function notifyDueChecks() {
   const browserSends: { targets: { token: string; subscription: WebSubscription }[]; title: string; body: string; checkId: string }[] = []
 
   for (const check of due) {
-    // A closed day (Week Off, holiday, shutdown) sends no alert, with or without a machine on the check.
-    if (machineOff(check.machineId ?? null, dateKey(check.scheduledAt))) continue
+    // A closed day (Week Off, holiday, shutdown) sends no alert, with or without a machine on the check,
+    // except a night shift from the day before that runs into a Week Off until its own end.
+    const checkShift = check.shiftId ? shiftTimes.get(check.shiftId) : undefined
+    if (machineOff(check.machineId ?? null, dateKey(check.scheduledAt), checkShift ? shiftDayOf(check.scheduledAt, checkShift) : undefined)) continue
     const module = (check.checkModule ?? check.activityModule ?? 'IPQC') as 'IPQC' | 'QC'
     const devices = await recipients({ ...check, module }, moduleUsers, gate?.seenSince)
     const browsers = devices.filter((d) => d.kind === 'web' && d.subscription)

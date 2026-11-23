@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Text, TextInput, View } from 'react-native'
+import { AppState, TextInput, View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { Department, Role, Shift, User, WorkerQualityRole } from '../types'
 import { api } from '../../services/api'
 import { useStaff } from '../nav'

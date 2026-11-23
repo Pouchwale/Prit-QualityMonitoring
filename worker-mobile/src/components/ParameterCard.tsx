@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, Text, Pressable, type LayoutChangeEvent } from 'react-native'
+import { View, Pressable, type LayoutChangeEvent } from 'react-native'
+import { Text } from './ui/Text'
 import { Capture, FormParameter } from '../types'
 import { Icon } from './ui/Icon'
 import { ParameterInput } from './ParameterField'
@@ -43,7 +44,7 @@ interface Props {
  * One parameter on the check form: name and limit, its reading, the evidence it needs and the
  * quiet Not applicable action. A small green tick shows once it is complete.
  */
-export const ParameterCard: React.FC<Props> = ({
+const Card: React.FC<Props> = ({
   parameter: p,
   value,
   na,
@@ -147,3 +148,21 @@ export const ParameterCard: React.FC<Props> = ({
     </View>
   )
 }
+
+/**
+ * Typing in one card redraws only that card. The handlers are left out of the comparison: the check
+ * form's handlers depend only on the parameter, which is compared.
+ */
+export const ParameterCard = React.memo(
+  Card,
+  (a, b) =>
+    a.parameter === b.parameter &&
+    a.index === b.index &&
+    a.value === b.value &&
+    a.na === b.na &&
+    a.photo === b.photo &&
+    a.video === b.video &&
+    a.done === b.done &&
+    a.missing === b.missing &&
+    a.highlight === b.highlight
+)

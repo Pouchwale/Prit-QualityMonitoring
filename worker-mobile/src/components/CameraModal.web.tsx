@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Modal, View, Text, Pressable } from 'react-native'
+import { Modal, View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { Capture } from '../types'
 import { CameraTopBar, ReviewBar, Shutter, ShutterCaption } from './CameraControls'
 import { Icon, ICON_COLOR } from './ui/Icon'

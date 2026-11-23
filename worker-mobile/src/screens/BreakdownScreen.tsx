@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { View, Text, Pressable, Image, RefreshControl, TextInput } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { cancelBreakdown, fileUrl, getMyBreakdowns, getMyMachines, reportBreakdown } from '../services/api'
+import { BackHandler, View, Pressable, Image, RefreshControl, TextInput } from 'react-native'
+import { Text } from '../components/ui/Text'
+import { cancelBreakdown, fileUrl, getMyBreakdowns, getMyMachines, reportBreakdown, thumbUrl } from '../services/api'
 import { friendlyMessage } from '../utils/friendlyError'
 import { showDialog, showError, showSuccess } from '../utils/dialog'
 import { resyncLocalAlerts } from '../services/notifications'
@@ -9,6 +9,7 @@ import { AssignedMachine, Breakdown, BreakdownStatus, Capture, MyBreakdowns } fr
 import { formatDate, formatDateTime, formatTime } from '../utils/datetime'
 import { KeyboardAwareScrollView } from '../utils/keyboard'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { NavBar } from '../components/ui/NavBar'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { ListGroup } from '../components/ui/ListGroup'
 import { Button } from '../components/ui/Button'
@@ -57,7 +58,7 @@ const ReportRow: React.FC<{ b: Breakdown; busy: boolean; onWithdraw: () => void;
             accessibilityLabel={`Breakdown photo of ${b.machineName}, tap to enlarge`}
             className="mr-3 active:opacity-70"
           >
-            <Image source={{ uri: photo }} className="h-12 w-12 rounded-[10px] bg-subtle" resizeMode="cover" />
+            <Image source={{ uri: thumbUrl(photo) }} className="h-12 w-12 rounded-[10px] bg-subtle" resizeMode="cover" resizeMethod="resize" />
           </Pressable>
         ) : null}
         <View className="flex-1 pr-3">
@@ -107,8 +108,16 @@ const ReportRow: React.FC<{ b: Breakdown; busy: boolean; onWithdraw: () => void;
  * approves or rejects it, and when approved the worker's checks on it until the end of the shift
  * do not count.
  */
-export const BreakdownScreen: React.FC<{ refreshKey: number }> = ({ refreshKey }) => {
-  const insets = useSafeAreaInsets()
+export const BreakdownScreen: React.FC<{ refreshKey: number; onBack: () => void }> = ({ refreshKey, onBack }) => {
+  // The phone's Back button returns to Today instead of leaving the app.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack()
+      return true
+    })
+    return () => sub.remove()
+  }, [onBack])
+
   const [data, setData] = useState<MyBreakdowns | null>(null)
   const [machines, setMachines] = useState<AssignedMachine[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -201,7 +210,7 @@ export const BreakdownScreen: React.FC<{ refreshKey: number }> = ({ refreshKey }
   const shift = data?.shift ?? null
 
   const form = !data || !machines ? null : !shift ? (
-    <View className="flex-row rounded-2xl bg-surface px-4 py-4" accessibilityRole="summary">
+    <View className="flex-row rounded-2xl bg-surface stamp-card px-4 py-4" accessibilityRole="summary">
       <View className="mr-3 h-10 w-10 items-center justify-center rounded-full bg-subtle">
         <Icon name="moon-outline" size={20} color="secondary" />
       </View>
@@ -309,7 +318,8 @@ export const BreakdownScreen: React.FC<{ refreshKey: number }> = ({ refreshKey }
   )
 
   return (
-    <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
+    <View className="flex-1 bg-canvas">
+      <NavBar leftLabel="Today" onLeftPress={onBack} title="Breakdown" />
       <KeyboardAwareScrollView
         className="flex-1"
         contentContainerClassName="px-5 pb-12"
@@ -324,14 +334,9 @@ export const BreakdownScreen: React.FC<{ refreshKey: number }> = ({ refreshKey }
           />
         }
       >
-        <View className="pb-6 pt-5">
-          <Text className="text-[32px] font-bold leading-[38px] tracking-[-0.6px] text-ink" accessibilityRole="header">
-            Breakdown
-          </Text>
-          <Text className="mt-1 text-[15px] text-ink-muted">
-            {shift ? `${shift.name} · until ${formatTime(shift.end)}` : 'Report a machine that broke down during your shift'}
-          </Text>
-        </View>
+        <Text className="pb-5 pt-4 text-[15px] text-ink-muted">
+          {shift ? `${shift.name} · until ${formatTime(shift.end)}` : 'Report a machine that broke down during your shift'}
+        </Text>
 
         {!data || !machines ? (
           error ? (

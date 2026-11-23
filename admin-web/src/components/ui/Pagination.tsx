@@ -72,7 +72,7 @@ export const Pagination: React.FC<{
           <button
             key={n}
             type="button"
-            className={`${btn} ${n === page ? 'bg-accent-soft text-accent-strong ring-1 ring-accent-line' : 'text-ink-secondary hover:bg-subtle'}`}
+            className={`${btn} ${n === page ? 'bg-accent-soft text-accent-strong ring-2 ring-accent-line' : 'text-ink-secondary hover:bg-subtle'}`}
             onClick={() => onPage(n)}
             aria-current={n === page ? 'page' : undefined}
             aria-label={`Page ${n}`}

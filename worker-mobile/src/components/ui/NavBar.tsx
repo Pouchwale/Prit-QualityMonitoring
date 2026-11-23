@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon } from './Icon'
 
@@ -28,7 +29,7 @@ export const NavBar: React.FC<Props> = ({
   const insets = useSafeAreaInsets()
 
   return (
-    <View className="border-b border-line bg-canvas" style={{ paddingTop: insets.top }}>
+    <View className="border-b-2 border-ink bg-pw-yellow" style={{ paddingTop: insets.top }}>
       <View className="h-12 flex-row items-center justify-between px-1.5">
         <Pressable
           onPress={onLeftPress}
@@ -36,12 +37,12 @@ export const NavBar: React.FC<Props> = ({
           accessibilityLabel={leftLabel}
           className="h-12 min-w-[96px] flex-row items-center pr-3 active:opacity-50"
         >
-          <Icon name="chevron-back" size={26} color="accent" />
-          <Text className="text-[17px] text-accent">{leftLabel}</Text>
+          <Icon name="chevron-back" size={26} color="ink" />
+          <Text className="text-[16px] font-extrabold text-ink">{leftLabel}</Text>
         </Pressable>
 
         {title ? (
-          <Text className="flex-1 text-center text-[17px] font-semibold text-ink" numberOfLines={1}>
+          <Text className="flex-1 text-center font-display text-[20px] uppercase text-ink" numberOfLines={1}>
             {title}
           </Text>
         ) : (
@@ -58,10 +59,10 @@ export const NavBar: React.FC<Props> = ({
             >
               {rightIcon ? (
                 <View className="mr-1.5">
-                  <Icon name={rightIcon} size={20} color={rightTone === 'exception' ? 'exception' : 'accent'} />
+                  <Icon name={rightIcon} size={20} color="ink" />
                 </View>
               ) : null}
-              <Text className={`text-[17px] ${rightTone === 'exception' ? 'text-exception' : 'text-accent'}`}>{rightLabel}</Text>
+              <Text className="text-[16px] font-extrabold text-ink">{rightLabel}</Text>
             </Pressable>
           ) : null}
         </View>

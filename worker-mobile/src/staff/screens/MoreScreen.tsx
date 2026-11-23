@@ -1,5 +1,5 @@
 import React from 'react'
-import { Text } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { ModuleKey } from '../types'
 import { useStaff, type TabKey } from '../nav'
 import { useQuery } from '../useQuery'

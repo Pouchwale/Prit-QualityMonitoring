@@ -8,7 +8,7 @@ import React, { useId } from 'react'
  * do not zoom into a focused field. From lg up they keep the compact desktop size.
  */
 export const inputClass =
-  'w-full min-w-0 h-[40px] lg:h-8 px-2.5 text-[17px] lg:text-[14.5px] border border-line-strong rounded-md bg-surface text-ink shadow-[0_1px_1px_rgb(15_23_42/0.03)] transition-[border-color,box-shadow] duration-150 hover:border-ink-faint/50 placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent disabled:bg-subtle disabled:text-ink-muted aria-[invalid=true]:border-missed'
+  'w-full min-w-0 h-[42px] lg:h-[34px] px-3 text-[17px] lg:text-[14.5px] font-medium border border-line-strong rounded-md bg-surface text-ink transition-[border-color,box-shadow] duration-[140ms] placeholder:text-ink-faint focus:outline-none focus:ring-[3px] focus:ring-pw-pink disabled:bg-subtle disabled:text-ink-muted aria-[invalid=true]:border-missed'
 
 interface FieldProps {
   label: string
@@ -34,7 +34,7 @@ export const Field: React.FC<FieldProps> = ({ label, required, hint, error, clas
     : children
   return (
     <label className={`block ${className}`}>
-      <span className="block text-[14.5px] lg:text-[14px] font-medium text-ink-secondary mb-1.5">
+      <span className="block text-[12.5px] lg:text-[12px] font-extrabold uppercase tracking-[0.05em] text-ink mb-1.5">
         {label}
         {required && (
           <>
@@ -72,7 +72,7 @@ export const Select: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = (
 
 export const TextArea: React.FC<React.TextareaHTMLAttributes<HTMLTextAreaElement>> = ({ className = '', ...props }) => (
   <textarea
-    className={`w-full px-2.5 py-2 text-[17px] lg:text-[14.5px] border border-line-strong rounded-md bg-surface text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent aria-[invalid=true]:border-missed ${className}`}
+    className={`w-full px-3 py-2 text-[17px] lg:text-[14.5px] font-medium border border-line-strong rounded-md bg-surface text-ink placeholder:text-ink-faint focus:outline-none focus:ring-[3px] focus:ring-pw-pink aria-[invalid=true]:border-missed ${className}`}
     rows={3}
     {...props}
   />

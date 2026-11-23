@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { Shift } from '../types'
 import { api } from '../../services/api'
 import { useStaff } from '../nav'

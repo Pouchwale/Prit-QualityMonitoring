@@ -15,7 +15,6 @@ import {
   Pencil,
   Plus,
   Search,
-  ShieldAlert,
   ShieldCheck,
   Trash2,
   Video,
@@ -158,12 +157,12 @@ const formFromActivity = (a: Activity): ActivityForm => ({
 })
 
 /** A small neutral chip, e.g. a check type code. */
-const chip = 'inline-flex items-center h-5 px-1.5 rounded bg-subtle ring-1 ring-inset ring-line text-[12.5px] text-ink-secondary whitespace-nowrap'
+const chip = 'inline-flex items-center h-5 px-1.5 rounded bg-subtle ring-2 ring-inset ring-line text-[12.5px] text-ink-secondary whitespace-nowrap'
 
 /** IPQC (in-process) or QC (finished goods): the label says which, the tint only groups them. */
 const ModulePill: React.FC<{ module: QualityModule }> = ({ module }) => (
   <span
-    className={`inline-flex items-center h-5 px-2 rounded-full text-[12.5px] font-semibold tracking-wide ring-1 ring-inset whitespace-nowrap ${
+    className={`inline-flex items-center h-5 px-2 rounded-full text-[12.5px] font-semibold tracking-wide ring-2 ring-inset whitespace-nowrap ${
       module === 'QC' ? 'bg-surface text-ink ring-line-strong' : 'bg-accent-soft text-accent-strong ring-accent-line'
     }`}
     title={module === 'QC' ? 'QC (Finished / Pouch Quality)' : 'IPQC (In-Process Quality)'}
@@ -174,7 +173,7 @@ const ModulePill: React.FC<{ module: QualityModule }> = ({ module }) => (
 
 /** How checks are created: from shift schedules or per job. */
 const ModePill: React.FC<{ mode: 'SHIFT' | 'JOB' }> = ({ mode }) => (
-  <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full bg-subtle text-ink-secondary ring-1 ring-inset ring-line text-[12.5px] font-medium whitespace-nowrap">
+  <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full bg-subtle text-ink-secondary ring-2 ring-inset ring-line text-[12.5px] font-medium whitespace-nowrap">
     {mode === 'JOB' ? <Briefcase className="w-3 h-3" aria-hidden /> : <Clock3 className="w-3 h-3" aria-hidden />}
     {mode === 'JOB' ? 'Job' : 'Shift'}
   </span>
@@ -182,7 +181,7 @@ const ModePill: React.FC<{ mode: 'SHIFT' | 'JOB' }> = ({ mode }) => (
 
 /** One required evidence item as an icon tile; the name is its tooltip and accessible text. */
 const EvidenceIcon: React.FC<{ icon: React.ReactNode; label: string }> = ({ icon, label }) => (
-  <span className="w-6 h-6 inline-flex items-center justify-center rounded-md bg-due-bg text-due ring-1 ring-inset ring-due-line" title={label}>
+  <span className="w-6 h-6 inline-flex items-center justify-center rounded-md bg-due-bg text-due ring-2 ring-inset ring-due-line" title={label}>
     <span aria-hidden>{icon}</span>
     <span className="sr-only">{label}</span>
   </span>
@@ -199,7 +198,7 @@ const Section: React.FC<{ step: number; title: string; description?: string; ico
   <section className="rounded-lg border border-line bg-surface" aria-labelledby={`check-type-step-${step}`}>
     <div className="flex items-center gap-2.5 px-3.5 py-2.5 border-b border-line bg-subtle/50 rounded-t-lg">
       <span
-        className="w-6 h-6 shrink-0 rounded-full bg-accent-soft text-accent-strong ring-1 ring-inset ring-accent-line text-[13px] font-semibold tabular-nums flex items-center justify-center"
+        className="w-6 h-6 shrink-0 rounded-full bg-accent-soft text-accent-strong ring-2 ring-inset ring-accent-line text-[13px] font-semibold tabular-nums flex items-center justify-center"
         aria-hidden
       >
         {step}
@@ -560,30 +559,16 @@ export const ActivitiesPage: React.FC = () => {
         </Card>
       </DataState>
 
-      {/* What a worker may pick when a parameter cannot be read, or a whole check cannot be done. */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
-        <ReasonsSection
-          title="N/A reasons"
-          icon={<CircleSlash className="w-4 h-4" />}
-          description="Why a parameter could not be read. A check with Not Applicable parameters still counts as Completed, never as a failure."
-          endpoint="/api/monitoring-reasons"
-          noun="N/A Reason"
-          dialogSubtitle="Workers choose one of these when a parameter cannot be read"
-          placeholder="e.g. No production"
-        />
-
-        <ReasonsSection
-          title="Exception reasons"
-          icon={<ShieldAlert className="w-4 h-4" />}
-          description="Why a whole check could not be done. The worker raises an exception with one of these, and the check is recorded as an Exception for review."
-          endpoint="/api/exception-reasons"
-          jobDetails
-          evidence
-          noun="Exception Reason"
-          dialogSubtitle="Workers choose one of these when a check cannot be done at all"
-          placeholder="e.g. Power cut"
-        />
-      </div>
+      {/* What a worker may pick when a parameter cannot be read. Exception reasons are on Exception Configuration. */}
+      <ReasonsSection
+        title="N/A reasons"
+        icon={<CircleSlash className="w-4 h-4" />}
+        description="Why a parameter could not be read. A check with Not Applicable parameters still counts as Completed, never as a failure."
+        endpoint="/api/monitoring-reasons"
+        noun="N/A Reason"
+        dialogSubtitle="Workers choose one of these when a parameter cannot be read"
+        placeholder="e.g. No production"
+      />
 
       {/* Create / edit */}
       <Modal
@@ -696,7 +681,7 @@ export const ActivitiesPage: React.FC = () => {
                 <label
                   key={o.value}
                   className={`flex items-start gap-2.5 rounded-md border px-3 py-2.5 cursor-pointer transition-colors ${
-                    form.monitoring === o.value ? 'border-accent bg-accent-soft ring-1 ring-accent-line' : 'border-line-strong hover:bg-subtle'
+                    form.monitoring === o.value ? 'border-accent bg-accent-soft ring-2 ring-accent-line' : 'border-line-strong hover:bg-subtle'
                   }`}
                 >
                   <input type="radio" name="monitoring" className="mt-0.5 accent-accent" checked={form.monitoring === o.value} onChange={() => update('monitoring', o.value)} />
@@ -766,7 +751,7 @@ export const ActivitiesPage: React.FC = () => {
                           {info?.unit ? ` · ${info.unit}` : ''}
                         </span>
                         {info && !info.isActive && (
-                          <span className="ml-1.5 px-1.5 py-px rounded-full ring-1 ring-inset ring-exception-line bg-exception-bg text-exception text-[12.5px] font-medium">
+                          <span className="ml-1.5 px-1.5 py-px rounded-full ring-2 ring-inset ring-exception-line bg-exception-bg text-exception text-[12.5px] font-medium">
                             Disabled globally
                           </span>
                         )}

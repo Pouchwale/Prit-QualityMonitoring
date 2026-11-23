@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { QualityCheck, TraceReport } from '../types'
 import { fileUrl } from '../../services/api'
 import { downloadAndShare, shareText } from '../../services/files'

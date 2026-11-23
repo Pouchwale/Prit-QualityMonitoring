@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { Activity, Machine, Schedule, ScheduleMode, Shift, User } from '../types'
 import { api } from '../../services/api'
 import { useStaff } from '../nav'

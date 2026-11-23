@@ -236,7 +236,7 @@ Label uses the **White Window Test** and Sleeve the **Nail Test**, in place of t
 
 **Not Applicable reasons** are configurable (**Check Types → N/A reasons**, in the admin panel and the mobile staff app alike; "Other" requires a remark). A parameter marked Not Applicable is recorded with its reason, never counted as Missed or Failed, and the check still counts as Completed.
 
-**Exception reasons** are configurable too (**Check Types → Exception reasons**). A worker picks one when a whole check cannot be done; the reason that needs an explanation ("Other") is marked *Requires remark*, and the worker app shows the active ones in their sort order. Deactivating a reason only takes it off that list: exceptions already recorded keep the text they were given.
+**Exception reasons** are configurable too (admin panel: **Quality Setup → Exception Configuration**; mobile staff app: **Check Types → Exception reasons**). A worker picks one when a whole check cannot be done; the reason that needs an explanation ("Other") is marked *Requires remark*, and the worker app shows the active ones in their sort order. Deactivating a reason only takes it off that list: exceptions already recorded keep the text they were given.
 
 Changing this configuration needs **Manage** on the module (Check Types, Schedules); Admins and the Super Admin always have it.
 
@@ -300,6 +300,8 @@ Admins follow every job, its worker, start/end check, pending, missed and overdu
 2. otherwise the weekly off days are closed;
 3. every other day is open.
 
+A night shift that starts on an open day runs into the weekly off until its own end (Wednesday **Shift B** to Thursday 08:30, **Shift E** to Thursday 06:00). A shift that starts on the weekly off is not worked. After the weekly off every worker continues on their previous shift; nobody is moved automatically. If a worker chooses another shift at sign-in, the Pending and Missed checks left from the shift they just worked move to the new shift and stay open for its whole length.
+
 So a Thursday marked as an Adjustment Working Day runs normally with checks and alerts, and all other Thursdays stay closed. Removing an Adjustment Working Day from a Thursday closes that date again and removes its open checks.
 
 **Adjustment Working Day** is a fourth entry type. It marks a date the plant works although it would otherwise be closed, such as a Thursday worked in place of a holiday. The plant runs normally on those dates: checks are scheduled, workers get alerts and Missed checks count as usual.
@@ -341,7 +343,7 @@ The code is in `backend/src/services/weeklyRules.ts`, `calendarYears.ts` (review
 | RMPO (e.g. RMPO56789) | Pouch |
 | RMSL (e.g. RMSL98765) | Sleeve |
 
-- The mapping is kept in **one place**: the admin panel's **Configuration → Department Configuration** page (`/department-configuration`, table `department_mappings`), and applied only by the backend (`services/itemCodeDepartment.ts`); the apps only show what it decided. A new prefix (e.g. RMXX → a new department added on the Departments page first) is added there, with no code change. Each mapping can be added, edited, activated / deactivated and deleted; a mapping already used by jobs cannot be deleted (deactivate it instead). Every change is written to the audit log (entity `DepartmentMapping`). The Departments page shows each department's active prefixes read only.
+- The mapping is kept in **one place**: the admin panel's **Workers & Departments → Department Configuration** page (`/department-configuration`, table `department_mappings`), and applied only by the backend (`services/itemCodeDepartment.ts`); the apps only show what it decided. A new prefix (e.g. RMXX → a new department added in the page's Departments list first) is added there, with no code change. Each mapping can be added, edited, activated / deactivated and deleted; a mapping already used by jobs cannot be deleted (deactivate it instead). Every change is written to the audit log (entity `DepartmentMapping`). The Departments list on the same page shows each department's active prefixes read only.
 - Prefixes are unique and may not overlap (RM would swallow RMLA), so an Item Code matches at most one mapping; the longest prefix would win anyway. An **inactive mapping**, or a mapping to an **inactive department**, is refused with a clear message (e.g. "Item Code prefix RMSL (Sleeve) is inactive in Department Configuration, so jobs with this Item Code cannot be planned or started.") — the Item Code is never passed on to another department. An inactive mapping keeps its prefix reserved.
 - A **new department** only gets its jobs' department from the mapping; its jobs cannot start until its check types and parameters are set up on the machines ("No quality checks are set up for … on this machine").
 - API (Departments module: view to read, manage to change; Admins and the Super Admin always manage, Managers only when the Super Admin grants Departments → Manage, workers never): `GET /api/department-mappings`, `POST /api/department-mappings`, `PATCH /api/department-mappings/:id` (prefix and/or department), `PATCH /api/department-mappings/:id/status` (`{ isActive }`), `DELETE /api/department-mappings/:id`.

@@ -336,6 +336,8 @@ export interface CheckForm {
   maxVideoSeconds: number
   captureFreshnessMinutes?: number
   machines?: { id: string; name: string; code?: string }[]
+  /** False for a check type with no machine (e.g. Lamination). Older servers leave it out. */
+  machineRequired?: boolean
 }
 
 /** A photo or video taken with the camera in this session. */

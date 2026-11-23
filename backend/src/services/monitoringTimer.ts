@@ -3,6 +3,7 @@ import { db, type Transaction } from '../db/client'
 import { qualityChecks, scheduleTimers, schedules } from '../db/schema'
 import { MINUTE } from '../lib/time'
 import { generateNextChecks, invalidateCheckGeneration } from './checkGenerator'
+import { nextDueAfter } from './checkLock'
 
 /**
  * The monitoring timer of a schedule (machine + check type + shift). Every submission restarts
@@ -27,7 +28,7 @@ export async function resetScheduleTimer(
   await tx.insert(scheduleTimers).values({ scheduleId }).onConflictDoNothing()
   await tx.select().from(scheduleTimers).where(eq(scheduleTimers.scheduleId, scheduleId)).for('update')
 
-  const nextDueAt = new Date(submittedAt.getTime() + Math.max(schedule.intervalMinutes, 5) * MINUTE)
+  const nextDueAt = nextDueAfter(submittedAt, Math.max(schedule.intervalMinutes, 5) * MINUTE)
   await tx
     .update(scheduleTimers)
     .set({ lastSubmittedAt: submittedAt, lastCheckId: checkId, nextDueAt, updatedAt: new Date() })

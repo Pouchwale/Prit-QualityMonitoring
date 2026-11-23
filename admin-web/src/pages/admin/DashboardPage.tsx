@@ -424,7 +424,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onViewCheck, onNav
               subtitle={`Last ${REPEAT_WINDOW_DAYS} days to ${formatDateKey(date)}`}
               actions={
                 attentionCount > 0 ? (
-                  <span className="h-5 min-w-5 px-1.5 inline-flex items-center justify-center rounded-full bg-missed-bg text-missed ring-1 ring-inset ring-missed-line text-[12.5px] font-semibold tabular-nums">
+                  <span className="h-5 min-w-5 px-1.5 inline-flex items-center justify-center rounded-full bg-missed-bg text-missed ring-2 ring-inset ring-missed-line text-[12.5px] font-semibold tabular-nums">
                     {attentionCount}
                   </span>
                 ) : null
@@ -538,7 +538,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onViewCheck, onNav
                               <span className="font-semibold">{m.machineName}</span>
                             )}
                             {repeatMachineIds.has(m.machineId) && (
-                              <span className="ml-2 inline-flex items-center h-[18px] px-1.5 rounded-full text-[12px] font-semibold bg-missed-bg text-missed ring-1 ring-inset ring-missed-line">
+                              <span className="ml-2 inline-flex items-center h-[18px] px-1.5 rounded-full text-[12px] font-semibold bg-missed-bg text-missed ring-2 ring-inset ring-missed-line">
                                 Repeat misses
                               </span>
                             )}
@@ -625,7 +625,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onViewCheck, onNav
           subtitle="Time window closed without a submission"
           actions={
             <span
-              className={`h-5 min-w-5 px-1.5 inline-flex items-center justify-center rounded-full text-[12.5px] font-semibold tabular-nums ring-1 ring-inset ${
+              className={`h-5 min-w-5 px-1.5 inline-flex items-center justify-center rounded-full text-[12.5px] font-semibold tabular-nums ring-2 ring-inset ${
                 missedOnDay.length > 0 ? 'bg-missed-bg text-missed ring-missed-line' : 'bg-subtle text-ink-muted ring-line'
               }`}
             >
@@ -743,7 +743,7 @@ const RepeatList: React.FC<{ title: string; rows: RepeatRow[] }> = ({ title, row
             {r.onDay > 0 && <span className="text-[12.5px] text-ink-muted whitespace-nowrap">{r.onDay} on day</span>}
             <span
               className={`h-5 px-1.5 inline-flex items-center rounded-full text-[12.5px] font-semibold tabular-nums ${
-                r.total >= 3 ? 'bg-[var(--color-chart-missed)] text-white' : 'bg-missed-bg text-missed ring-1 ring-inset ring-missed-line'
+                r.total >= 3 ? 'bg-[var(--color-chart-missed)] text-white' : 'bg-missed-bg text-missed ring-2 ring-inset ring-missed-line'
               }`}
             >
               {r.total}×

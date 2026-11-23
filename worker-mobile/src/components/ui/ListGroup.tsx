@@ -16,10 +16,10 @@ export const ListGroup: React.FC<Props> = ({ children, inset = 'default', classN
 
   return (
     <Rise>
-      <View className={`overflow-hidden rounded-2xl bg-surface ${className}`}>
+      <View className={`overflow-hidden rounded-2xl bg-surface stamp-card ${className}`}>
         {rows.map((row, index) => (
           <React.Fragment key={index}>
-            {index > 0 && <View className={`h-px bg-line ${divider}`} />}
+            {index > 0 && <View className={`h-0.5 bg-line ${divider}`} />}
             {row}
           </React.Fragment>
         ))}

@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/ibm-plex-sans'
+import '@fontsource-variable/mulish'
+import '@fontsource/mada/900.css'
 import './index.css'
 import App from './App.tsx'
 import { startResponsiveTables } from './lib/responsiveTables'

@@ -9,7 +9,7 @@ import { audit, snapshot } from '../lib/audit'
 import { passwordColumns, verifyPassword, type AuthUser } from '../lib/auth'
 import { decryptPassword } from '../lib/passwordVault'
 import { renderCredentialsPdf } from '../services/credentialsPdf'
-import { clearUserModules, isAdminRole, requireAnyView, requireModule, type Role } from '../lib/permissions'
+import { can, clearUserModules, isAdminRole, requireAnyView, requireModule, type Role } from '../lib/permissions'
 import { invalidateCheckGeneration } from '../services/checkGenerator'
 import { sendTestNotification } from '../services/notifications'
 import { recordShiftLogout, workerShiftStatuses } from '../services/workerShifts'
@@ -19,22 +19,22 @@ import { assertAccountInScope, assertWorkerInScope, departmentScope, scopedWorke
 
 export const usersRouter = Router()
 
-const ROLES = ['WORKER', 'MANAGER', 'ADMIN', 'SUPER_ADMIN'] as const
+const ROLES = ['WORKER', 'MANAGER', 'HOD', 'ADMIN', 'SUPER_ADMIN'] as const
 
-const ROLE_NAME: Record<Role, string> = { WORKER: 'Worker', MANAGER: 'Manager', ADMIN: 'Admin', SUPER_ADMIN: 'Super Admin' }
+const ROLE_NAME: Record<Role, string> = { WORKER: 'Worker', MANAGER: 'Manager', HOD: 'HOD', ADMIN: 'Admin', SUPER_ADMIN: 'Super Admin' }
 
 /**
  * Whose accounts the signed-in user may edit or disable, on top of the Employee Management action
  * (create / edit / delete in the permission matrix, checked by each route):
  *  - Super Admin: any account
  *  - Admin: Managers and Workers
- *  - Manager: Workers only
+ *  - Manager, or an HOD granted Employee Management: Workers only
  * Checked for both the account's current role and the role it is being given. Only the Super Admin
  * gives an account a role other than Worker (changeRole below).
  */
 function assertCanManageAccount(actor: AuthUser, ...roles: Role[]) {
   const allowed: Role[] =
-    actor.role === 'SUPER_ADMIN' ? [...ROLES] : actor.role === 'ADMIN' ? ['MANAGER', 'WORKER'] : actor.role === 'MANAGER' ? ['WORKER'] : []
+    actor.role === 'SUPER_ADMIN' ? [...ROLES] : actor.role === 'ADMIN' ? ['MANAGER', 'WORKER'] : actor.role === 'MANAGER' || actor.role === 'HOD' ? ['WORKER'] : []
   const blocked = roles.find((r) => !allowed.includes(r))
   if (blocked) {
     throw new HttpError(
@@ -171,7 +171,9 @@ usersRouter.get('/', requireAnyView('workers', 'schedules', 'checks', 'jobs', 'e
     .leftJoin(shifts, eq(users.shiftId, shifts.id))
     .where(and(role ? eq(users.role, role) : undefined, workerScopeWhere(scope)))
     .orderBy(asc(users.name))
-  res.json(rows)
+  // An HOD gets this list for names in filters; contact details need Employee Management view.
+  const hideContacts = req.user!.role === 'HOD' && !can(req.user!.actions, 'workers', 'view')
+  res.json(hideContacts ? rows.map((r) => ({ ...r, phone: null, email: null })) : rows)
 })
 
 usersRouter.post('/', createAccounts, async (req, res) => {

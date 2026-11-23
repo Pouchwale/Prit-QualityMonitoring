@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
+import { Text } from './ui/Text'
 import { getMyOverall } from '../services/api'
 import type { MyOverall } from '../types'
 import { friendlyMessage } from '../utils/friendlyError'
@@ -12,7 +13,7 @@ const longDate = (key: string) => `${key.slice(8, 10)}/${key.slice(5, 7)}/${key.
 const tone = (score: number) => (score === 0 ? 'text-success' : score >= -20 ? 'text-exception' : 'text-missed')
 
 /**
- * "Overall score" on the worker's Profile: this worker's own score over every check from their first
+ * "Overall score" on the worker's Score tab: this worker's own score over every check from their first
  * one up to today. Only their own figures (the backend answers for the signed-in worker only).
  */
 export const MyOverallCard: React.FC = () => {
@@ -41,8 +42,8 @@ export const MyOverallCard: React.FC = () => {
 
   return (
     <Rise>
-      <View className="rounded-2xl bg-surface p-4">
-        <Text className="text-[17px] font-semibold text-ink">Overall score</Text>
+      <View className="rounded-2xl bg-surface stamp-card p-4">
+        <Text className="font-display text-[22px] uppercase leading-[24px] text-ink">Overall score</Text>
         <Text className="mt-0.5 text-[13px] text-ink-muted">
           {data?.since ? `Since ${longDate(data.since)} (your first check) up to today` : 'From your first check up to today'}
         </Text>

@@ -6,13 +6,14 @@ import { config } from './config'
 import { createAdminWebApp, createApp } from './app'
 import { removeLegacyPlantLabel } from './db/cleanupLegacy'
 import { ensureSuperAdmin } from './db/ensureSuperAdmin'
+import { ensureHodPermissions } from './db/ensureHodPermissions'
 import { ensureNewParameters } from './db/ensureNewParameters'
 import { ensureCheckTypes } from './db/ensureCheckTypes'
 import { ensurePouchCheckTypes } from './db/ensurePouchCheckTypes'
 import path from 'node:path'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { db } from './db/client'
-import { prepareChecks } from './services/checkGenerator'
+import { hasChecksComingDue, prepareChecks, refreshStatuses } from './services/checkGenerator'
 import { fixHolidayCalendar2026Adjustments, importHolidayCalendar2026 } from './db/holidayCalendar2026'
 import { ensureWeeklyOffSetting, purgeAllClosedDays } from './services/plantCalendar'
 import { ensureDefaultWeeklyRules } from './services/weeklyRules'
@@ -36,6 +37,8 @@ try {
   console.error('Database migration failed; the backend cannot start safely.', err)
   process.exit(1)
 }
+// If this fails the HOD role simply has no access until the next start.
+await ensureHodPermissions().catch((err) => console.error('HOD default permissions failed', err))
 
 const app = createApp()
 
@@ -74,6 +77,31 @@ async function tick() {
     console.error('Scheduler tick failed', err)
   } finally {
     ticking = false
+  }
+}
+
+/** How often the server looks for a check that has reached its time. */
+const DUE_WATCH_MS = 5_000
+let watchingDue = false
+
+/**
+ * A locked check opens and its alert goes out within seconds of its time, not at the next minute's
+ * tick. It has its own guard, so a slow tick (a report being emailed) never holds an alert back;
+ * opening and alerting are safe to run alongside the tick.
+ */
+async function watchDueChecks() {
+  if (watchingDue || isMaintenance()) return
+  watchingDue = true
+  try {
+    if (await hasChecksComingDue()) {
+      await refreshStatuses()
+      const sent = await notifyDueChecks()
+      if (sent.messages) console.log(`Notified ${sent.messages} device(s) about ${sent.checks} due check(s)`)
+    }
+  } catch (err) {
+    console.error('Watching for due checks failed', err)
+  } finally {
+    watchingDue = false
   }
 }
 
@@ -142,5 +170,6 @@ http.createServer(app).listen(config.port, '0.0.0.0', () => {
     .finally(() => {
       tick()
       setInterval(tick, TICK_MS)
+      setInterval(watchDueChecks, DUE_WATCH_MS)
     })
 })

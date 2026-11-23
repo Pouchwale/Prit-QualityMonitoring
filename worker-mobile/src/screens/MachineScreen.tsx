@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { View, Text, ScrollView, RefreshControl } from 'react-native'
-import { cancelBreakdown, endJob, getMyBreakdowns, getMyMachines, getTodayChecks, startJob, startManualCheck } from '../services/api'
+import { View, ScrollView, RefreshControl } from 'react-native'
+import { Text } from '../components/ui/Text'
+import { cancelBreakdown, endJob, getMyBreakdowns, getMyMachines, getTodayChecks, startJob } from '../services/api'
 import { friendlyMessage } from '../utils/friendlyError'
 import { showDialog, showError, showSuccess } from '../utils/dialog'
 import { resyncLocalAlerts } from '../services/notifications'
 import { AssignedMachine, Breakdown, CheckSummary, Job, MachineCheckType, MyBreakdowns } from '../types'
 import { formatTime } from '../utils/format'
-import { useAutoRefresh } from '../hooks/useAutoRefresh'
+import { useAutoRefresh, useRefreshAt } from '../hooks/useAutoRefresh'
 import { NavBar } from '../components/ui/NavBar'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { ListGroup } from '../components/ui/ListGroup'
@@ -35,10 +36,9 @@ function statusLine(type: MachineCheckType, jobRunning: boolean): string {
   // A job check names the parameters it asks for: only what is due.
   const names = open?.parameterNames?.length ? `: ${open.parameterNames.join(', ')}` : ''
   if (open?.canSubmit) return `Due now${names}`
-  if (open) return `Next check at ${formatTime(open.scheduledAt)}${names}`
+  if (open) return `Locked until ${formatTime(open.scheduledAt)}${names}`
   if (type.mode === 'JOB' && !jobRunning) return 'Only during a job'
   if (type.nextDueAt) return `Next check at ${formatTime(type.nextDueAt)}`
-  if (type.mode === 'MANUAL') return 'Manual submission'
   return 'Nothing due right now'
 }
 
@@ -54,7 +54,7 @@ function currentReport(items: Breakdown[], machineId: string): Breakdown | null 
   return new Date(latest.endsAt).getTime() > now ? latest : null
 }
 
-/** Step 2: the check types of this machine, each with Click Image (and Exception when due), and its job. */
+/** Step 2: the check types of this machine, with Click Image and Exception when due, and its job. */
 export const MachineScreen: React.FC<Props> = ({ machine, meId, refreshKey, onBack, onStart, onOpenJob }) => {
   const [current, setCurrent] = useState<AssignedMachine>(machine)
   const [checks, setChecks] = useState<CheckSummary[] | null>(null)
@@ -103,20 +103,6 @@ export const MachineScreen: React.FC<Props> = ({ machine, meId, refreshKey, onBa
   }
 
   const job = current.runningJob
-
-  const openOrStart = async (type: MachineCheckType) => {
-    if (type.openCheck?.canSubmit) return onStart(type.openCheck.id)
-    setBusy(type.activityId)
-    try {
-      const started = await startManualCheck(current.id, type.activityId)
-      onStart(started.id)
-    } catch (err) {
-      showError(err, { title: 'Could not start this check' })
-      await load()
-    } finally {
-      setBusy(null)
-    }
-  }
 
   /**
    * Start Job: the server works out the job's department from its Item Code, and the Job Start check
@@ -202,10 +188,16 @@ export const MachineScreen: React.FC<Props> = ({ machine, meId, refreshKey, onBa
 
   const later = checks?.filter((c) => !c.canSubmit && c.status === 'PENDING') ?? []
   const done = checks?.filter((c) => !c.canSubmit && c.status !== 'PENDING').reverse() ?? []
-  /** When something is due, only the due check types get the filled button. */
-  const anyDue = current.checkTypes.some((t) => t.openCheck?.canSubmit)
-  /** Due first, then the ones that can be started now, then the rest (stable within each group). */
-  const rank = (t: MachineCheckType) => (t.openCheck?.canSubmit ? 0 : t.canStart ? 1 : 2)
+  // A locked check opens here at its time.
+  useRefreshAt(
+    [
+      ...later.map((c) => c.scheduledAt),
+      ...current.checkTypes.flatMap((t) => (t.openCheck && !t.openCheck.canSubmit ? [t.openCheck.scheduledAt] : []))
+    ],
+    load
+  )
+  /** Due check types first (stable within each group). */
+  const rank = (t: MachineCheckType) => (t.openCheck?.canSubmit ? 0 : 1)
   const orderedTypes = [...current.checkTypes].sort((a, b) => rank(a) - rank(b))
   /** Why this machine does not run today (plant closed, or left out of today's machine plan); null when it runs. */
   const offToday = current.runsToday === false ? current.notRunning ?? null : null
@@ -234,7 +226,7 @@ export const MachineScreen: React.FC<Props> = ({ machine, meId, refreshKey, onBa
         ) : (
           <View className="gap-8">
             {notRunning ? (
-              <View className="flex-row rounded-2xl bg-surface px-4 py-4" accessibilityRole="summary">
+              <View className="flex-row rounded-2xl bg-surface stamp-card px-4 py-4" accessibilityRole="summary">
                 <View className="mr-3 h-10 w-10 items-center justify-center rounded-full bg-subtle">
                   <Icon name="moon-outline" size={20} color="secondary" />
                 </View>
@@ -267,9 +259,8 @@ export const MachineScreen: React.FC<Props> = ({ machine, meId, refreshKey, onBa
                   {orderedTypes.map((type) => {
                     const open = type.openCheck
                     const dueNow = !notRunning && !!open?.canSubmit
-                    const canAct = dueNow || (!notRunning && type.canStart)
                     return (
-                      <View key={type.activityId} className="rounded-2xl bg-surface p-4">
+                      <View key={type.activityId} className="rounded-2xl bg-surface stamp-card p-4">
                         <View className="flex-row items-center">
                           <View className={`mr-2 h-2 w-2 rounded-full ${dueNow ? 'bg-due' : 'bg-line-strong'}`} />
                           <Text className={`text-[15px] font-semibold ${dueNow ? 'text-due' : 'text-ink-muted'}`}>
@@ -289,32 +280,28 @@ export const MachineScreen: React.FC<Props> = ({ machine, meId, refreshKey, onBa
                           </Text>
                         ) : null}
 
-                        {canAct ? (
+                        {dueNow && open ? (
                           <View className="mt-4 gap-2.5">
                             <Button
                               label="Click Image"
                               icon="camera-outline"
-                              variant={dueNow || !anyDue ? 'primary' : 'tinted'}
                               accessibilityLabel={`Click Image: ${type.activityName}`}
-                              loading={busy === type.activityId}
-                              onPress={() => openOrStart(type)}
+                              onPress={() => onStart(open.id)}
                             />
-                            {dueNow && open ? (
-                              <Button
-                                label="Exception"
-                                icon="alert-circle-outline"
-                                variant="warning"
-                                size="compact"
-                                accessibilityLabel={`Exception: ${type.activityName}`}
-                                onPress={() => onStart(open.id, 'exception')}
-                              />
-                            ) : null}
+                            <Button
+                              label="Exception"
+                              icon="alert-circle-outline"
+                              variant="warning"
+                              size="compact"
+                              accessibilityLabel={`Exception: ${type.activityName}`}
+                              onPress={() => onStart(open.id, 'exception')}
+                            />
                           </View>
                         ) : notRunning ? null : (
                           <View className="mt-3 flex-row items-start border-t border-line pt-3">
-                            <Icon name="information-circle-outline" size={18} color="muted" />
+                            <Icon name={open ? 'lock-closed-outline' : 'information-circle-outline'} size={18} color="muted" />
                             <Text className="ml-2 flex-1 text-[15px] leading-[20px] text-ink-muted">
-                              {type.startMessage ?? 'This check can only be done when it is due.'}
+                              {open ? `You can submit this at ${formatTime(open.scheduledAt)}. You will get a notification then.` : type.startMessage ?? 'This check can only be done when it is due.'}
                             </Text>
                           </View>
                         )}
@@ -415,7 +402,7 @@ const BreakdownStatusCard: React.FC<{ report: Breakdown; busy: boolean; onWithdr
             text: `${(decision ?? report.reason).replace(/[.\s]+$/, '')}. Missed checks on this machine count as usual.`
           }
   return (
-    <View className="rounded-2xl bg-surface px-4 py-4" accessibilityRole="summary">
+    <View className="rounded-2xl bg-surface stamp-card px-4 py-4" accessibilityRole="summary">
       <View className="flex-row">
         <View className={`mr-3 h-10 w-10 items-center justify-center rounded-full ${look.circle}`}>
           <Icon name={look.icon} size={20} color={look.color} />

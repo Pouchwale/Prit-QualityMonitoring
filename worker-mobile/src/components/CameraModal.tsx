@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Modal, View, Text, Pressable, Image, Platform } from 'react-native'
+import { ActivityIndicator, Modal, View, Pressable, Image, Platform } from 'react-native'
+import { Text } from './ui/Text'
 import { StatusBar } from 'expo-status-bar'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { VideoView, useVideoPlayer } from 'expo-video'
@@ -9,6 +10,8 @@ import { Capture } from '../types'
 import { Button } from './ui/Button'
 import { CameraTopBar, ReviewBar, Shutter, ShutterCaption } from './CameraControls'
 import { compressPhoto } from '../services/photoCompress'
+import { isLowMemoryDevice } from '../utils/lowMemory'
+import { stopVideos } from './LazyVideo'
 
 /**
  * Video bitrate while recording (720p): clear enough for inspection, a third of what phones
@@ -16,6 +19,28 @@ import { compressPhoto } from '../services/photoCompress'
  * storage").
  */
 const VIDEO_BITRATE = 3_500_000
+
+/**
+ * Camera setups, tried in order until one opens: budget phones cannot run every combination of
+ * preview and recording size. Photos: the size asked for (the camera takes the closest it has).
+ * About 8 MP is still above the 3072 px that is stored and needs far less memory than a full sensor.
+ */
+const PHOTO_SETUPS: (string | undefined)[] = [undefined, '3264x2448', '1920x1440']
+const VIDEO_SETUPS = [
+  { quality: '720p', preview: undefined, bitrate: VIDEO_BITRATE },
+  { quality: '720p', preview: '1280x720', bitrate: VIDEO_BITRATE },
+  { quality: '480p', preview: '640x480', bitrate: undefined }
+] as const
+
+/** Low-RAM phones start with the smaller frames. */
+const FIRST_SETUP = isLowMemoryDevice ? 1 : 0
+/** The setup that last opened on this phone: the next opening starts there. */
+const workingSetup = { photo: FIRST_SETUP, video: FIRST_SETUP }
+
+/** A camera that has not opened by then moves on to the next setup. */
+const CAMERA_START_TIMEOUT_MS = 10_000
+/** Closing a camera stops every camera in the app, so the next one starts only after this pause. */
+const CAMERA_RESTART_GAP_MS = 600
 
 cssInterop(CameraView, { className: 'style' })
 cssInterop(VideoView, { className: 'style' })
@@ -51,12 +76,29 @@ export const CameraModal: React.FC<Props> = ({ visible, mode, maxVideoSeconds, o
   const [result, setResult] = useState<Capture | null>(null)
   /** Why the last photo or video failed, shown over the camera until the next try. */
   const [failure, setFailure] = useState<string | null>(null)
+  /** The setup being tried after a failure; null: the one that last worked. */
+  const [setup, setSetup] = useState<number | null>(null)
+  /** The old camera is being closed before the next setup starts. */
+  const [restarting, setRestarting] = useState(false)
+  /** No setup opened. */
+  const [cameraError, setCameraError] = useState(false)
+  /** The phone's own reason, shown small so a screenshot tells what went wrong. */
+  const [cameraDetail, setCameraDetail] = useState<string | null>(null)
   const startedAt = useRef(0)
+  const activeSetup = setup ?? workingSetup[mode]
+  const video = VIDEO_SETUPS[activeSetup]
 
   useEffect(() => {
     // A failure from the last time the camera was open is not shown again.
     setFailure(null)
-    if (!visible) {
+    setCameraError(false)
+    setCameraDetail(null)
+    setRestarting(false)
+    setSetup(null)
+    if (visible) {
+      // A video left playing holds a decoder that a low-end phone's camera may need.
+      stopVideos()
+    } else {
       setResult(null)
       setRecording(false)
       setElapsed(0)
@@ -66,9 +108,43 @@ export const CameraModal: React.FC<Props> = ({ visible, mode, maxVideoSeconds, o
 
   useEffect(() => {
     if (!recording) return
-    const timer = setInterval(() => setElapsed((Date.now() - startedAt.current) / 1000), 250)
+    const timer = setInterval(() => setElapsed((Date.now() - startedAt.current) / 1000), 500)
     return () => clearInterval(timer)
   }, [recording])
+
+  const restartCamera = (next: number) => {
+    setReady(false)
+    setSetup(next)
+    setRestarting(true)
+  }
+
+  useEffect(() => {
+    if (!restarting) return
+    const timer = setTimeout(() => setRestarting(false), CAMERA_RESTART_GAP_MS)
+    return () => clearTimeout(timer)
+  }, [restarting])
+
+  const cameraFailed = (reason: string) => {
+    setReady(false)
+    setCameraDetail(reason.replace(/^Camera could not be started.*?: /, ''))
+    const count = mode === 'photo' ? PHOTO_SETUPS.length : VIDEO_SETUPS.length
+    if (activeSetup + 1 < count) restartCamera(activeSetup + 1)
+    else setCameraError(true)
+  }
+
+  const retryCamera = () => {
+    setCameraError(false)
+    setFailure(null)
+    workingSetup[mode] = FIRST_SETUP
+    restartCamera(FIRST_SETUP)
+  }
+
+  // Some phones never report an error: a camera still not open after a while counts as failed.
+  useEffect(() => {
+    if (!visible || !permission?.granted || result || ready || cameraError || restarting) return
+    const timer = setTimeout(() => cameraFailed('The camera did not respond in time.'), CAMERA_START_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [visible, permission?.granted, result, ready, cameraError, restarting, activeSetup])
 
   const takePhoto = async () => {
     if (!cameraRef.current || busy) return
@@ -139,28 +215,72 @@ export const CameraModal: React.FC<Props> = ({ visible, mode, maxVideoSeconds, o
     content = (
       <View className="flex-1 bg-black" style={{ paddingTop: insets.top }}>
         {isPhoto ? (
-          <Image source={{ uri: result.uri }} className="flex-1" resizeMode="contain" />
+          <Image source={{ uri: result.uri }} className="flex-1" resizeMode="contain" resizeMethod="resize" />
         ) : (
           <VideoReview uri={result.uri} />
         )}
         <View style={{ paddingBottom: insets.bottom + 16 }}>
-          <ReviewBar isPhoto={isPhoto} onRetake={() => setResult(null)} onUse={() => onDone(result)} />
+          <ReviewBar
+            isPhoto={isPhoto}
+            onRetake={() => {
+              // The camera opens again from the start: the shutter waits until it is ready.
+              setReady(false)
+              setResult(null)
+            }}
+            onUse={() => onDone(result)}
+          />
         </View>
       </View>
     )
   } else {
     content = (
       <View className="flex-1 bg-black">
-        <CameraView
-          ref={cameraRef}
-          className="flex-1"
-          facing="back"
-          mode={isPhoto ? 'picture' : 'video'}
-          videoQuality="720p"
-          videoBitrate={VIDEO_BITRATE}
-          mute
-          onCameraReady={() => setReady(true)}
-        />
+        {cameraError || restarting ? (
+          <View className="flex-1" />
+        ) : (
+          <CameraView
+            ref={cameraRef}
+            className="flex-1"
+            facing="back"
+            mode={isPhoto ? 'picture' : 'video'}
+            pictureSize={Platform.OS !== 'android' ? undefined : isPhoto ? PHOTO_SETUPS[activeSetup] : video.preview}
+            videoQuality={video.quality}
+            videoBitrate={video.bitrate}
+            mute
+            onCameraReady={() => {
+              workingSetup[mode] = activeSetup
+              setCameraDetail(null)
+              setReady(true)
+            }}
+            onMountError={(event) => cameraFailed(event.message)}
+          />
+        )}
+
+        {!ready ? (
+          <View className="absolute bottom-0 left-0 right-0 top-0 items-center justify-center px-8" accessibilityLiveRegion="polite">
+            {cameraError ? (
+              <>
+                <Text className="text-center text-[20px] font-semibold text-white">The camera could not open</Text>
+                <Text className="mt-2 text-center text-[16px] leading-[22px] text-white">
+                  Close other apps that may be using the camera, then try again.
+                </Text>
+                {cameraDetail ? (
+                  <Text className="mt-2 text-center text-[12px] leading-[16px] text-white/70" numberOfLines={3}>
+                    {cameraDetail}
+                  </Text>
+                ) : null}
+                <View className="mt-5 self-stretch">
+                  <Button label="Try Again" onPress={retryCamera} />
+                </View>
+              </>
+            ) : (
+              <>
+                <ActivityIndicator size="large" color="#fff" />
+                <Text className="mt-3 text-[16px] text-white">Starting camera…</Text>
+              </>
+            )}
+          </View>
+        ) : null}
 
         {/* Top bar over the preview */}
         <View className="absolute left-0 right-0 top-0 bg-black/40" style={{ paddingTop: insets.top }}>
@@ -180,23 +300,27 @@ export const CameraModal: React.FC<Props> = ({ visible, mode, maxVideoSeconds, o
               <Text className="text-center text-[15px] leading-[20px] text-white">{failure}</Text>
             </View>
           ) : null}
-          {isPhoto ? (
-            <Shutter kind="photo" label="Capture Photo" onPress={takePhoto} disabled={!ready || busy} />
-          ) : recording ? (
-            <Shutter kind="stop" label="Stop" onPress={stopRecording} />
-          ) : (
-            <Shutter kind="record" label="Record Video" onPress={startRecording} disabled={!ready} />
+          {cameraError ? null : (
+            <>
+              {isPhoto ? (
+                <Shutter kind="photo" label="Capture Photo" onPress={takePhoto} disabled={!ready || busy} />
+              ) : recording ? (
+                <Shutter kind="stop" label="Stop" onPress={stopRecording} />
+              ) : (
+                <Shutter kind="record" label="Record Video" onPress={startRecording} disabled={!ready} />
+              )}
+              <ShutterCaption
+                text={isPhoto ? (busy ? 'Saving photo…' : 'Photo') : recording ? 'Tap to stop' : `Up to ${maxVideoSeconds} seconds`}
+              />
+            </>
           )}
-          <ShutterCaption
-            text={isPhoto ? (busy ? 'Saving photo…' : 'Photo') : recording ? 'Tap to stop' : `Up to ${maxVideoSeconds} seconds`}
-          />
         </View>
       </View>
     )
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={cancel}>
+    <Modal visible={visible} animationType={isLowMemoryDevice ? 'none' : 'slide'} presentationStyle="fullScreen" onRequestClose={cancel}>
       <StatusBar style={permission?.granted ? 'light' : 'dark'} />
       {content}
     </Modal>

@@ -45,7 +45,7 @@ export const EvidenceViewer: React.FC<EvidenceViewerProps> = ({ media, workerNam
             key={p.id}
             type="button"
             onClick={() => setPreview(p)}
-            className="w-[44px] h-[44px] lg:w-9 lg:h-9 shrink-0 rounded-md overflow-hidden ring-1 ring-line-strong hover:ring-accent transition-shadow"
+            className="w-[44px] h-[44px] lg:w-9 lg:h-9 shrink-0 rounded-md overflow-hidden ring-2 ring-line-strong hover:ring-accent transition-shadow"
             aria-label={`Open evidence photo${p.capturedAt ? ` captured ${formatDateTime(p.capturedAt)}` : ''}`}
             title="Open photo"
           >
@@ -56,7 +56,7 @@ export const EvidenceViewer: React.FC<EvidenceViewerProps> = ({ media, workerNam
           <button
             type="button"
             onClick={() => setPreview(videos[0])}
-            className="w-[44px] h-[44px] lg:w-9 lg:h-9 shrink-0 rounded-md ring-1 ring-line-strong bg-media text-white flex items-center justify-center hover:ring-accent"
+            className="w-[44px] h-[44px] lg:w-9 lg:h-9 shrink-0 rounded-md ring-2 ring-line-strong bg-media text-white flex items-center justify-center hover:ring-accent"
             title="Play video"
             aria-label="Play evidence video"
           >

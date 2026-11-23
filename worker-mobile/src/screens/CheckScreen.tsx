@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkerFeatures } from '../worker/features'
-import { View, Text, ScrollView, Pressable, BackHandler, Platform, TextInput, Modal, useWindowDimensions } from 'react-native'
+import { View, ScrollView, Pressable, BackHandler, Platform, TextInput, Modal, useWindowDimensions } from 'react-native'
+import { Text } from '../components/ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { KeyboardAvoider, KeyboardAwareScrollView, useRevealInput, type KeyboardAwareScrollViewHandle } from '../utils/keyboard'
 import { ApiError, endJob, getCheckForm, getCheckRecord, getTodayChecks, submitCheck, submitException } from '../services/api'
@@ -8,6 +9,7 @@ import { draftStorage } from '../services/storage'
 import { showDialog, showError, showMissingItems, showSuccess } from '../utils/dialog'
 import type { DialogItem } from '../components/ui/AppDialog'
 import { describeError } from '../utils/friendlyError'
+import { useRefreshAt } from '../hooks/useAutoRefresh'
 import { syncLocalAlerts } from '../services/notifications'
 import { Capture, CheckForm, EvidenceUpload, ExceptionReasonRule, FormParameter, SubmitResult, SubmitValue } from '../types'
 import { formatTime } from '../utils/format'
@@ -199,6 +201,9 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     load()
   }, [load])
 
+  // A locked check opens on this screen at its time.
+  useRefreshAt(form && !form.check.canSubmit && form.check.status === 'PENDING' ? [form.check.scheduledAt] : [], load)
+
   // Keeps the typed readings and Not Applicable choices on the phone while the worker works
   // (shortly after the last change), so they are back if the app is closed or the check left.
   useEffect(() => {
@@ -219,11 +224,15 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     draftStorage.remove(checkId)
   }
 
+  /** QC checks ask for the PO No. only; IPQC checks ask for the Item Code as well. */
+  const asksItemCode = form?.check.module !== 'QC'
+  const poLabel = asksItemCode ? 'PO No. / Item Code' : 'PO No.'
+
   const hasInput = !!(
     Object.keys(media).length ||
     Object.keys(na).length ||
     Object.values(values).some(Boolean) ||
-    itemCode ||
+    (asksItemCode && itemCode) ||
     jobNo ||
     selectedMachineId ||
     reason ||
@@ -311,9 +320,9 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     const overall: string[] = []
     // Same rule as the server: a manually started check does not ask for the PO No.
     if (form.activity.requireJobNo && form.check.submissionType !== 'MANUAL' && !jobNo.trim()) overall.push('PO No.')
-    if (!form.check.machineId && !selectedMachineId) overall.push('Machine')
+    if (form.machineRequired !== false && !form.check.machineId && !selectedMachineId) overall.push('Machine')
     // A typed Item Code must have the standard format (a job's own Item Code is not typed here).
-    if (!form.job && !(form.check.jobId && form.check.jobNo) && itemCodeError(itemCode)) overall.push('Item Code')
+    if (asksItemCode && !form.job && !(form.check.jobId && form.check.jobNo) && itemCodeError(itemCode)) overall.push('Item Code')
     if (form.activity.requirePhoto && !media.photo) overall.push('Check photo')
     if (form.activity.requireVideo && !media.video) overall.push('Check video')
 
@@ -350,7 +359,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
       const submitted = await submitCheck(
         checkId,
         {
-          itemCode: itemCode.trim(),
+          itemCode: asksItemCode ? itemCode.trim() : '',
           jobNo: jobNo.trim(),
           // Only a check without a machine of its own takes the machine the worker picked.
           machineId: form.check.machineId ? undefined : selectedMachineId,
@@ -475,17 +484,17 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     if (needPhoto) items.push('Photo')
     if (needVideo) items.push('Video')
     // Same rule and wording as the server (backend lib/validate.ts exceptionDetailsError).
-    const needMachine = !form?.check.machineId && !selectedMachineId
+    const needMachine = form?.machineRequired !== false && !form?.check.machineId && !selectedMachineId
     const machineProblem = isMachineReason(reason, form?.exceptionReasonRules)
-    const needPoItem = !machineProblem && !jobNo.trim() && !itemCode.trim()
-    const badItemCode = !machineProblem && !form?.job && !(form?.check.jobId && form?.check.jobNo) && !!itemCodeError(itemCode)
+    const needPoItem = !machineProblem && !jobNo.trim() && (!asksItemCode || !itemCode.trim())
+    const badItemCode = asksItemCode && !machineProblem && !form?.job && !(form?.check.jobId && form?.check.jobNo) && !!itemCodeError(itemCode)
     const detailsMessage =
       needMachine && needPoItem
-        ? 'Machine Name and PO No. / Item Code are required for an Exception.'
+        ? `Machine Name and ${poLabel} are required for an Exception.`
         : needMachine
         ? 'Machine Name is required for an Exception.'
         : needPoItem
-        ? 'PO No. / Item Code is required for an Exception.'
+        ? `${poLabel} is required for an Exception.`
         : badItemCode
         ? ITEM_CODE_ERROR
         : null
@@ -501,7 +510,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
         message: detailsMessage ?? 'An exception needs a reason and the evidence this reason asks for before it can be sent.',
         items: [
           ...(needMachine ? [{ label: 'Machine', detail: 'Select the machine', icon: 'construct-outline' as const }] : []),
-          ...(needPoItem ? [{ label: 'PO No. / Item Code', detail: 'Enter the PO No. or Item Code', icon: 'create-outline' as const }] : []),
+          ...(needPoItem ? [{ label: poLabel, detail: asksItemCode ? 'Enter the PO No. or Item Code' : 'Enter the PO No.', icon: 'create-outline' as const }] : []),
           ...(badItemCode ? [{ label: 'Item Code', detail: ITEM_CODE_ERROR, icon: 'create-outline' as const }] : []),
           ...(!reason ? [{ label: 'Reason', detail: 'Choose why the check could not be done', icon: 'list-outline' as const }] : []),
           ...(rule.remark && !remark.trim() ? [{ label: 'Remark', detail: 'Describe the problem', icon: 'create-outline' as const }] : []),
@@ -533,7 +542,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
           photo: rule.photo !== 'OFF' ? exceptionPhoto : null,
           video: rule.video !== 'OFF' ? exceptionVideo : null,
           // Not asked for a machine problem, so nothing typed earlier is sent with it.
-          itemCode: machineProblem ? '' : itemCode.trim(),
+          itemCode: machineProblem || !asksItemCode ? '' : itemCode.trim(),
           jobNo: machineProblem ? '' : jobNo.trim(),
           machineId: form?.check.machineId ? undefined : selectedMachineId
         },
@@ -641,6 +650,8 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   }
   const jobNoMissing = missingOverall.includes('PO No.')
   const machineMissing = missingOverall.includes('Machine')
+  /** A check type with no machine (e.g. Lamination): the machine row is left out. */
+  const noMachine = form.machineRequired === false
   const machineDisplayText = selectedMachine
     ? `${selectedMachine.name}${selectedMachine.code ? ` (${selectedMachine.code})` : ''}`
     : ''
@@ -656,11 +667,11 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     : null
   const detailsHelp = jobFixed
     ? ownMachineText
-      ? 'The Item Code, PO No. and machine come from the job.'
-      : 'The Item Code and PO No. come from the job. Select the machine for this quality check.'
-    : ownMachineText
-    ? 'Enter the Item Code and PO No. for this quality check.'
-    : 'Enter Item Code, PO No. and select Machine for this quality check.'
+      ? asksItemCode ? 'The Item Code, PO No. and machine come from the job.' : 'The PO No. and machine come from the job.'
+      : asksItemCode ? 'The Item Code and PO No. come from the job. Select the machine for this quality check.' : 'The PO No. comes from the job. Select the machine for this quality check.'
+    : ownMachineText || noMachine
+    ? asksItemCode ? 'Enter the Item Code and PO No. for this quality check.' : 'Enter the PO No. for this quality check.'
+    : asksItemCode ? 'Enter Item Code, PO No. and select Machine for this quality check.' : 'Enter PO No. and select Machine for this quality check.'
   /** Exceptions need the PO No. or the Item Code: either one clears the mark on both. */
   const poItemMissing = missingOverall.includes('PO No. / Item Code')
   const clearPoItem = (key: string) => setMissingOverall((prev) => prev.filter((m) => m !== key && m !== 'PO No. / Item Code'))
@@ -673,7 +684,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
    * The department the check will be saved with: a typed Item Code's (FGSL -> Sleeve, from Department
    * Configuration), as the server decides on submit; otherwise the check's own. Never chosen by hand.
    */
-  const typedCodes = !jobFixed && !machineOnly ? splitItemCodes(itemCode) : []
+  const typedCodes = asksItemCode && !jobFixed && !machineOnly ? splitItemCodes(itemCode) : []
   const departmentOf = (code: string) =>
     (form.itemCodeDepartments ?? []).filter((m) => code.startsWith(m.prefix.toUpperCase())).sort((a, b) => b.prefix.length - a.prefix.length)[0]
   // Several Item Codes must be of one department (the server refuses a mix): a mix is shown as such.
@@ -684,7 +695,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   const detailsGroup = (
     <>
     <ListGroup>
-      {machineOnly ? null : jobFixed ? (
+      {machineOnly || !asksItemCode ? null : jobFixed ? (
         <LockedRow key="item" label="Item Code" value={jobFixed.itemCode || '—'} note="fixed by the job" />
       ) : (
         <InlineField
@@ -716,7 +727,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
           maxLength={60}
         />
       )}
-      {ownMachineText ? (
+      {noMachine ? null : ownMachineText ? (
         <LockedRow key="machine" label="Machine" value={ownMachineText} note="the machine of this check" />
       ) : (
         <SelectRow
@@ -732,13 +743,13 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
         <LockedRow key="department" label="Department" value={departmentShown} note={typedDepartments.length ? 'set from the Item Code' : 'set by the check type'} />
       ) : null}
     </ListGroup>
-    {itemCodeBad && !machineOnly ? <Text className="mt-2 px-4 text-[13px] font-medium text-missed">{ITEM_CODE_ERROR}</Text> : null}
+    {itemCodeBad && !machineOnly && asksItemCode ? <Text className="mt-2 px-4 text-[13px] font-medium text-missed">{ITEM_CODE_ERROR}</Text> : null}
     </>
   )
 
   return (
     <View className="flex-1 bg-canvas">
-      {mode === 'check' ? (
+      {mode === 'check' || !check.canSubmit ? (
         <>
           <NavBar
             leftLabel="Back"
@@ -781,7 +792,11 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
               ) : null}
 
               {!check.canSubmit ? (
-                <EmptyState icon="lock-closed-outline" title="This check is closed" message={check.message ?? undefined} />
+                <EmptyState
+                  icon="lock-closed-outline"
+                  title={check.status === 'PENDING' ? `Locked until ${formatTime(check.scheduledAt)}` : 'This check is closed'}
+                  message={check.message ?? undefined}
+                />
               ) : (
                 <View className="gap-7">
                   <View>
@@ -888,7 +903,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
             <KeyboardAwareScrollView className="flex-1" contentContainerClassName="px-5 pb-10">
               <View className="pb-6 pt-4">
                 <Text className="text-[15px] font-medium text-ink-muted">
-                  {check.machineName} · {activity.name}
+                  {[check.machineName, activity.name].filter(Boolean).join(' · ')}
                 </Text>
                 <Text className="mt-0.5 text-[28px] font-bold leading-[34px] tracking-[-0.5px] text-ink" accessibilityRole="header">
                   Can&apos;t do this check?
@@ -920,14 +935,16 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                 </View>
 
                 <View>
-                  <SectionHeader title={machineOnly ? 'Machine' : 'Check details'} detail="Required" />
+                  <SectionHeader title={machineOnly && !noMachine ? 'Machine' : 'Check details'} detail={machineOnly && noMachine ? undefined : 'Required'} />
                   {detailsGroup}
                   <Text className="mt-2 px-4 text-[13px] text-ink-muted">
                     {machineOnly
-                      ? 'A machine problem: only the machine is needed.'
+                      ? noMachine ? 'No other details are needed for this reason.' : 'A machine problem: only the machine is needed.'
                       : jobFixed && ownMachineText
                       ? detailsHelp
-                      : 'Machine and PO No. or Item Code are required for an exception.'}
+                      : noMachine
+                      ? asksItemCode ? 'PO No. or Item Code is required for an exception.' : 'PO No. is required for an exception.'
+                      : asksItemCode ? 'Machine and PO No. or Item Code are required for an exception.' : 'Machine and PO No. are required for an exception.'}
                   </Text>
                 </View>
 
@@ -1187,7 +1204,7 @@ export const MachinePickerModal: React.FC<{
                   clearButtonMode="while-editing"
                   cursorColor={ACCENT}
                   selectionColor={ACCENT}
-                  className="ml-2.5 flex-1 py-0 text-[16px] text-ink"
+                  className="font-body ml-2.5 flex-1 py-0 text-[16px] text-ink"
                   style={Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : undefined}
                 />
               </View>

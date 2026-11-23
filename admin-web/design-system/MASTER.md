@@ -1,3 +1,7 @@
+> **Theme update (November 2026):** the panel and the mobile app now use the PouchWale theme. Colors, fonts, borders and shadows below are superseded by the tokens in `admin-web/src/index.css` and `worker-mobile/tailwind.config.js`. Layout and accessibility rules here still apply.
+>
+> **Admin colour roles:** ink for navigation and structure, neutrals for surfaces, pink for actions and the current place. Yellow is only for the logo, the sign-in brand panel and things that need attention (Exception and warning states). Do not use it for table headers, dividers, icon tiles or default buttons.
+
 # Admin Web Design System (MASTER)
 
 The single source of truth for how every admin page looks and behaves. The Dashboard

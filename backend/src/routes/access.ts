@@ -28,8 +28,8 @@ import { DELETE_PERMISSIONS, DELETE_PERMISSION_LABEL, loadDeletePermissions, typ
 
 /**
  * Roles & Permissions. Only the Super Admin may see or change them (everyone else gets 403):
- *  - each role's permissions (Admin, Manager): per module, view / create / edit / delete
- *  - one Admin's or Manager's own permissions for some modules, replacing their role's
+ *  - each role's permissions (Admin, Manager, HOD, Worker): per module, view / create / edit / delete
+ *  - one Admin's, Manager's or HOD's own permissions for some modules, replacing their role's
  * Every change is saved in one transaction and written to the audit log with what changed.
  * Roles themselves are changed on Employee Management (PUT /api/users/:id/role).
  *
@@ -51,7 +51,7 @@ const superAdminOnly: RequestHandler = (req, res, next) =>
     }
     next(err)
   })
-const ROLE_NAME: Record<MatrixRole, string> = { ADMIN: 'Admin', MANAGER: 'Manager', WORKER: 'Worker' }
+const ROLE_NAME: Record<MatrixRole, string> = { ADMIN: 'Admin', MANAGER: 'Manager', HOD: 'HOD', WORKER: 'Worker' }
 
 /**
  * Audit actions about roles and permissions: the Super Admin's history (GET /history). The audit log
@@ -72,7 +72,7 @@ export const PERMISSION_AUDIT_ACTIONS = [
 const actionSet = z.object(Object.fromEntries(ACTIONS.map((a) => [a, z.boolean()])) as Record<(typeof ACTIONS)[number], z.ZodBoolean>).partial()
 const roleParam = (value: unknown): MatrixRole => {
   const parsed = z.enum(MATRIX_ROLES).safeParse(String(value ?? '').toUpperCase())
-  if (!parsed.success) throw badRequest('Permissions are set for the Admin and Manager roles only')
+  if (!parsed.success) throw badRequest('Permissions are set for the Admin, Manager, HOD and Worker roles only')
   return parsed.data
 }
 
@@ -101,18 +101,19 @@ const accountsOf = (roles: MatrixRole[]) =>
 
 // ---------------------------------------------------------------------------- Role permissions
 
-/** Both roles' permissions, the number of accounts of each, and how many have their own permissions. */
+/** Every role's permissions, the accounts they apply to, and how many have their own permissions. */
 accessRouter.get('/matrix', superAdminOnly, async (_req, res) => {
-  const [admin, manager, worker, accounts, own] = await Promise.all([
+  const [admin, manager, hod, worker, accounts, own] = await Promise.all([
     loadRoleMatrix('ADMIN'),
     loadRoleMatrix('MANAGER'),
+    loadRoleMatrix('HOD'),
     loadRoleMatrix('WORKER'),
-    accountsOf(['ADMIN', 'MANAGER']),
+    accountsOf(['ADMIN', 'MANAGER', 'HOD']),
     db.select({ userId: userPermissions.userId, n: sql<number>`count(*)::int` }).from(userPermissions).groupBy(userPermissions.userId)
   ])
   const ownCount = new Map(own.map((o) => [o.userId, o.n]))
   res.json({
-    roles: { ADMIN: admin, MANAGER: manager, WORKER: worker },
+    roles: { ADMIN: admin, MANAGER: manager, HOD: hod, WORKER: worker },
     users: accounts.map((u) => ({ ...u, overrides: ownCount.get(u.id) ?? 0 }))
   })
 })
@@ -171,18 +172,18 @@ accessRouter.get('/history', superAdminOnly, async (req, res) => {
 
 // ---------------------------------------------------------------------------- One user's own permissions
 
-/** An Admin or Manager account, or 404 / 400. */
+/** An Admin, Manager or HOD account, or 404 / 400. */
 async function matrixUser(id: string, tx: Pick<typeof db, 'select'> = db, lock = false) {
   const query = tx.select({ id: users.id, name: users.name, employeeId: users.employeeId, role: users.role, isActive: users.isActive }).from(users).where(eq(users.id, id))
   const [user] = lock ? await query.for('update') : await query
   if (!user) throw notFound('User')
-  if (user.role !== 'ADMIN' && user.role !== 'MANAGER') {
+  if (user.role !== 'ADMIN' && user.role !== 'MANAGER' && user.role !== 'HOD') {
     throw badRequest(user.role === 'SUPER_ADMIN' ? 'The Super Admin always has every permission' : 'Workers use the worker app only: they have no panel permissions')
   }
   return user as typeof user & { role: MatrixRole }
 }
 
-/** One Admin's or Manager's permissions: their role's, their own rows, and the result. */
+/** One Admin's, Manager's or HOD's permissions: their role's, their own rows, and the result. */
 accessRouter.get('/users/:id', superAdminOnly, async (req, res) => {
   const user = await matrixUser(idParam(req))
   const [role, overrides, effective] = await Promise.all([loadRoleMatrix(user.role), loadUserOverrides(user.id), loadActions(user.id, user.role)])

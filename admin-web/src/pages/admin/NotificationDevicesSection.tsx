@@ -112,7 +112,7 @@ export const NotificationDevicesSection: React.FC = () => {
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-3.5 pt-3.5">
           <div className="min-w-0 flex-1 basis-56">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center h-5 px-1.5 rounded bg-accent-soft text-accent-strong ring-1 ring-inset ring-accent-line font-mono text-[13px] font-semibold tracking-wide">
+              <span className="inline-flex items-center h-5 px-1.5 rounded bg-accent-soft text-accent-strong ring-2 ring-inset ring-accent-line font-mono text-[13px] font-semibold tracking-wide">
                 {assignment.module}
               </span>
               <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
@@ -121,11 +121,11 @@ export const NotificationDevicesSection: React.FC = () => {
           </div>
 
           {isAssigned ? (
-            <span className="shrink-0 inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-success-bg text-success ring-1 ring-inset ring-success-line text-[13px] font-medium">
+            <span className="shrink-0 inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-success-bg text-success ring-2 ring-inset ring-success-line text-[13px] font-medium">
               <CheckCircle2 className="w-3.5 h-3.5" aria-hidden /> Configured
             </span>
           ) : (
-            <span className="shrink-0 inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-exception-bg text-exception ring-1 ring-inset ring-exception-line text-[13px] font-medium">
+            <span className="shrink-0 inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-exception-bg text-exception ring-2 ring-inset ring-exception-line text-[13px] font-medium">
               <AlertCircle className="w-3.5 h-3.5" aria-hidden /> No Phone Assigned
             </span>
           )}
@@ -135,7 +135,7 @@ export const NotificationDevicesSection: React.FC = () => {
           <div className="text-[12.5px] text-ink-muted uppercase font-semibold tracking-[0.05em] mb-1.5">Dedicated Notification Phone / User</div>
           {isAssigned ? (
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 shrink-0 rounded-full bg-surface ring-1 ring-line text-ink-secondary flex items-center justify-center" aria-hidden>
+              <span className="w-8 h-8 shrink-0 rounded-full bg-surface ring-2 ring-line text-ink-secondary flex items-center justify-center" aria-hidden>
                 <User className="w-4 h-4" />
               </span>
               <div className="min-w-0">

@@ -59,7 +59,7 @@ const QUALITY_ROLE_BADGE: Record<WorkerQualityRole, string> = {
   BOTH: 'bg-subtle text-ink-secondary ring-line'
 }
 
-const pill = 'inline-flex items-center gap-1 h-5 px-2 rounded-full ring-1 ring-inset text-[12.5px] font-semibold whitespace-nowrap'
+const pill = 'inline-flex items-center gap-1 h-5 px-2 rounded-full ring-2 ring-inset text-[12.5px] font-semibold whitespace-nowrap'
 
 const QUALITY_ROLE_LABEL: Record<WorkerQualityRole, string> = {
   IPQC: 'IPQC',
@@ -758,7 +758,7 @@ export const SchedulesPage: React.FC = () => {
                         .map((p, idx) => (
                           <span
                             key={p.parameterId}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface ring-1 ring-inset ring-line text-ink text-[12.5px] font-medium"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface ring-2 ring-inset ring-line text-ink text-[12.5px] font-medium"
                           >
                             <span className="text-[12.5px] text-accent font-semibold tabular-nums">{idx + 1}.</span>
                             {p.name}
@@ -819,7 +819,7 @@ export const SchedulesPage: React.FC = () => {
                   </span>
                 </div>
                 {selectedShift && (
-                  <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[12.5px] font-semibold bg-success-bg text-success ring-1 ring-inset ring-success-line">
+                  <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[12.5px] font-semibold bg-success-bg text-success ring-2 ring-inset ring-success-line">
                     Source: Shift Timings
                   </span>
                 )}

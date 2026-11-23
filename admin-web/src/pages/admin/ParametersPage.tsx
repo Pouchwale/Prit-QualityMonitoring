@@ -33,7 +33,7 @@ import { PageHeader } from '../../components/common/PageHeader'
 import { DataState } from '../../components/common/DataState'
 import { StatusBadge } from '../../components/common/StatusBadge'
 import { useToast } from '../../components/common/Toast'
-import { Field, FormError, MultiSelectList, Select, TextArea, TextInput, Toggle } from '../../components/common/Form'
+import { Field, FormError, MultiSelectList, Select, TextInput, Toggle } from '../../components/common/Form'
 import { Card, EmptyState, InfoTip } from '../../components/ui/Card'
 import { IconButton, ResultCount, SearchInput, Toolbar, ToolbarSpacer } from '../../components/ui/Toolbar'
 
@@ -50,7 +50,7 @@ const TYPE_ICON: Record<ParameterType, React.ReactNode> = {
 }
 
 /** A small neutral chip: codes, input types, departments. */
-const chip = 'inline-flex items-center h-5 px-1.5 rounded bg-subtle ring-1 ring-inset ring-line text-[12.5px] text-ink-secondary whitespace-nowrap'
+const chip = 'inline-flex items-center h-5 px-1.5 rounded bg-subtle ring-2 ring-inset ring-line text-[12.5px] text-ink-secondary whitespace-nowrap'
 
 /** Request body for POST / PUT /api/parameters. */
 interface ParameterBody {
@@ -159,7 +159,7 @@ const MeasurementsSwitch: React.FC<{ parameter: Parameter; canSwitch: boolean; b
   const on = p.measureEnabled ?? true
   const names = (p.measureFields ?? []).join(', ')
   const look = on ? 'bg-success-bg text-success ring-success-line' : 'bg-subtle text-ink-muted ring-line'
-  const base = `mt-1 inline-flex items-center gap-1.5 h-5 px-2 rounded-full ring-1 ring-inset text-[12.5px] font-semibold whitespace-nowrap ${look}`
+  const base = `mt-1 inline-flex items-center gap-1.5 h-5 px-2 rounded-full ring-2 ring-inset text-[12.5px] font-semibold whitespace-nowrap ${look}`
   const content = (
     <>
       {busy ? (
@@ -425,7 +425,7 @@ export const ParametersPage: React.FC = () => {
             </button>
             <ToolbarSpacer />
             {canEdit && filtersActive && (
-              <span className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-exception-bg text-exception ring-1 ring-inset ring-exception-line text-[12.5px] font-medium">
+              <span className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-exception-bg text-exception ring-2 ring-inset ring-exception-line text-[12.5px] font-medium">
                 <Filter className="w-3 h-3" aria-hidden />
                 Filtered: a row moves past the next visible row
               </span>
@@ -503,7 +503,7 @@ export const ParametersPage: React.FC = () => {
                       </td>
                       <td className="min-w-[170px] max-w-[260px]">
                         {p.rule ? (
-                          <code className="w-fit max-w-full px-1.5 py-0.5 rounded bg-subtle ring-1 ring-inset ring-line font-mono text-[13px] text-ink leading-snug line-clamp-2" title={p.rule}>
+                          <code className="w-fit max-w-full px-1.5 py-0.5 rounded bg-subtle ring-2 ring-inset ring-line font-mono text-[13px] text-ink leading-snug line-clamp-2" title={p.rule}>
                             {p.rule}
                           </code>
                         ) : (
@@ -854,15 +854,7 @@ export const ParametersPage: React.FC = () => {
             </div>
           )}
 
-          <Field label="Description / SOP note" hint="Shown to workers as guidance for this field.">
-            <TextArea
-              rows={2}
-              value={form.description}
-              onChange={(e) => update('description', e.target.value)}
-              placeholder="How to measure, instrument to use, SOP reference…"
-            />
-          </Field>
-
+          {/* The SOP note is no longer edited here; an existing note stays in form.description and is saved unchanged. */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <Toggle
               checked={form.isRequired}

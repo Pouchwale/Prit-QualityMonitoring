@@ -95,5 +95,12 @@ export const config = {
    */
   httpsPort: Number(process.env.HTTPS_PORT ?? 4443),
   httpsKeyFile: process.env.HTTPS_KEY_FILE ? path.resolve(process.cwd(), process.env.HTTPS_KEY_FILE) : null,
-  httpsCertFile: process.env.HTTPS_CERT_FILE ? path.resolve(process.cwd(), process.env.HTTPS_CERT_FILE) : null
+  httpsCertFile: process.env.HTTPS_CERT_FILE ? path.resolve(process.cwd(), process.env.HTTPS_CERT_FILE) : null,
+  /** GP3 Home (GPP User Master) sign-in for the accounts in MASTER_LOGIN_ACCOUNTS (services/masterLogin.ts). */
+  masterLogin: {
+    url: process.env.MASTER_URL ?? '',
+    apiKey: process.env.MASTER_API_KEY ?? '',
+    appCode: process.env.MASTER_APP_CODE ?? '',
+    accounts: process.env.MASTER_LOGIN_ACCOUNTS ?? ''
+  }
 }

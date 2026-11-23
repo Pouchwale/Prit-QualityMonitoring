@@ -1,12 +1,10 @@
 import React from 'react'
-import { View, Text, Pressable, Image } from 'react-native'
-import { VideoView, useVideoPlayer } from 'expo-video'
-import { cssInterop } from 'nativewind'
+import { View, Pressable, Image } from 'react-native'
+import { Text } from './ui/Text'
 import { Capture } from '../types'
 import { formatDuration, formatTime } from '../utils/format'
 import { Icon } from './ui/Icon'
-
-cssInterop(VideoView, { className: 'style' })
+import { LazyVideo } from './LazyVideo'
 
 interface Props {
   kind: 'photo' | 'video'
@@ -17,24 +15,17 @@ interface Props {
   highlight?: boolean
 }
 
-const VideoPreview: React.FC<{ uri: string }> = ({ uri }) => {
-  const player = useVideoPlayer(uri, (p) => {
-    p.loop = false
-  })
-  return <VideoView player={player} nativeControls contentFit="cover" className="h-52 w-full bg-black" />
-}
-
 /** "Click Image" / "Record Video" action, or the captured preview with a retake option. */
 export const EvidenceField: React.FC<Props> = ({ kind, capture, required, onOpenCamera, highlight = true }) => {
   const isPhoto = kind === 'photo'
 
   if (capture) {
     return (
-      <View className="overflow-hidden rounded-2xl bg-surface">
+      <View className="overflow-hidden rounded-2xl bg-surface stamp-card">
         {isPhoto ? (
-          <Image source={{ uri: capture.uri }} className="h-52 w-full bg-subtle" resizeMode="cover" />
+          <Image source={{ uri: capture.uri }} className="h-52 w-full bg-subtle" resizeMode="cover" resizeMethod="resize" />
         ) : (
-          <VideoPreview uri={capture.uri} />
+          <LazyVideo uri={capture.uri} contentFit="cover" className="h-52 w-full bg-black" />
         )}
         <View className="min-h-[56px] flex-row items-center py-1 pl-4">
           <Icon name="checkmark-circle" size={18} color="success" />

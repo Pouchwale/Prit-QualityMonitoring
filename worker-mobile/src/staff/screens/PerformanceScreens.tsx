@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import { useStaff } from '../nav'
 import { useQuery } from '../useQuery'
 import { addDaysKey, dateKey, formatKey } from '../format'

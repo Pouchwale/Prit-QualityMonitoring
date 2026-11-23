@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, Text } from 'react-native'
+import { View } from 'react-native'
+import { Text } from './Text'
 import { QualityCheckStatus } from '../../types'
 
 /** The only statuses shown. A check that is not finished yet has no status label. */
@@ -21,7 +22,7 @@ export const StatusLabel: React.FC<{ status: QualityCheckStatus }> = ({ status }
   return (
     <View className="flex-row items-center">
       <View className={`mr-1.5 h-2 w-2 rounded-full ${s.dot}`} />
-      <Text className={`text-[14px] font-medium ${s.text}`}>{s.label}</Text>
+      <Text className={`text-[13px] font-extrabold uppercase ${s.text}`}>{s.label}</Text>
     </View>
   )
 }

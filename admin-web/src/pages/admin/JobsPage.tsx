@@ -75,7 +75,7 @@ const FILTERS: { key: string; label: string; statuses: JobStatus[] }[] = [
 ]
 
 const StatusPill: React.FC<{ status: JobStatus; forced?: boolean }> = ({ status, forced }) => (
-  <span className={`inline-flex items-center gap-1.5 h-5 px-1.5 rounded-full ring-1 ring-inset text-[12.5px] font-medium whitespace-nowrap leading-none ${STATUS[status].cls}`}>
+  <span className={`inline-flex items-center gap-1.5 h-5 px-1.5 rounded-full ring-2 ring-inset text-[12.5px] font-medium whitespace-nowrap leading-none ${STATUS[status].cls}`}>
     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${STATUS[status].dot}`} aria-hidden />
     {STATUS[status].label}
     {forced ? ' · force closed' : ''}
@@ -564,7 +564,7 @@ export const JobsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?: Reac
                               {c.result ? (
                                 <StatusBadge status={c.result} size="sm" />
                               ) : (
-                                <span className="inline-flex items-center gap-1.5 h-5 px-1.5 rounded-full ring-1 ring-inset ring-due-line bg-due-bg text-due text-[12.5px] font-medium">
+                                <span className="inline-flex items-center gap-1.5 h-5 px-1.5 rounded-full ring-2 ring-inset ring-due-line bg-due-bg text-due text-[12.5px] font-medium">
                                   <Clock3 className="w-3 h-3" aria-hidden />
                                   {c.status === 'PENDING' ? 'Upcoming' : 'Due'}
                                 </span>
@@ -584,7 +584,7 @@ export const JobsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?: Reac
                               {c.values.map((v, i) => (
                                 <span
                                   key={i}
-                                  className={`px-1.5 py-0.5 rounded-md text-[13px] ring-1 ring-inset ${v.result === 'FAIL' ? 'ring-missed-line bg-missed-bg text-missed' : 'ring-line bg-subtle text-ink-secondary'}`}
+                                  className={`px-1.5 py-0.5 rounded-md text-[13px] ring-2 ring-inset ${v.result === 'FAIL' ? 'ring-missed-line bg-missed-bg text-missed' : 'ring-line bg-subtle text-ink-secondary'}`}
                                   title={v.result === 'FAIL' ? 'Outside limits' : undefined}
                                 >
                                   {v.parameterName}:{' '}
@@ -757,7 +757,7 @@ export const JobsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?: Reac
 /** A job's check counts as compact pills: done, pending, overdue, missed, exception (zeros left out). */
 const CheckCounts: React.FC<{ counts: JobRow['counts'] }> = ({ counts }) => {
   const pending = counts.due + counts.pending
-  const pill = 'inline-flex items-center h-5 px-1.5 rounded-full ring-1 ring-inset text-[12.5px] font-medium tabular-nums whitespace-nowrap'
+  const pill = 'inline-flex items-center h-5 px-1.5 rounded-full ring-2 ring-inset text-[12.5px] font-medium tabular-nums whitespace-nowrap'
   return (
     <span className="inline-flex flex-wrap items-center gap-1">
       <span className={`${pill} bg-success-bg text-success ring-success-line`}>{counts.completed} done</span>

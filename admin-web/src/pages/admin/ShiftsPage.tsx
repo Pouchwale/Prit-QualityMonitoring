@@ -98,7 +98,7 @@ const DayBar: React.FC<{ start: string; end: string }> = ({ start, end }) => {
   const to = (toMinutes(end) / 1440) * 100
   const parts = (isOvernight({ startTime: start, endTime: end }) ? [[from, 100], [0, to]] : [[from, to]]).filter(([x, y]) => y > x)
   return (
-    <span className="relative block w-28 h-1.5 rounded-full bg-subtle ring-1 ring-inset ring-line overflow-hidden" aria-hidden>
+    <span className="relative block w-28 h-1.5 rounded-full bg-subtle ring-2 ring-inset ring-line overflow-hidden" aria-hidden>
       {parts.map(([a, b]) => (
         <span key={a} className="absolute inset-y-0 bg-[var(--color-chart-primary)] rounded-full" style={{ left: `${a}%`, width: `${b - a}%` }} />
       ))}
@@ -356,7 +356,7 @@ export const ShiftsPage: React.FC = () => {
                           <span className="tabular-nums text-ink">{formatClockRange(s.startTime, s.endTime)}</span>
                           {isOvernight(s) && (
                             <span
-                              className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-due-bg text-due ring-1 ring-inset ring-due-line text-[12.5px] font-medium"
+                              className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-due-bg text-due ring-2 ring-inset ring-due-line text-[12.5px] font-medium"
                               title="Ends the next day"
                             >
                               <Moon className="w-3 h-3" aria-hidden />

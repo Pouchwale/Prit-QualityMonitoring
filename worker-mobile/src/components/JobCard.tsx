@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useWorkerFeatures } from '../worker/features'
-import { View, Text, Pressable } from 'react-native'
+import { View, Pressable } from 'react-native'
+import { Text } from './ui/Text'
 import { AssignedMachine, Job, JobCheck, JobPlanPreview } from '../types'
 import { getJobPlan } from '../services/api'
 import { formatTime } from '../utils/format'
@@ -86,7 +87,7 @@ export const JobCard: React.FC<Props> = ({ machine, meId, busy, onStartPlanned, 
     // Starting jobs is switched off for workers (Roles & Permissions).
     return (
       <Rise>
-        <View className="rounded-2xl bg-surface p-4">
+        <View className="rounded-2xl bg-surface stamp-card p-4">
           <Text className="text-[17px] font-semibold text-ink">No job running</Text>
           <Text className="mt-0.5 text-[15px] leading-[20px] text-ink-muted">Your supervisor starts the jobs on this machine.</Text>
         </View>
@@ -188,7 +189,7 @@ export const JobCard: React.FC<Props> = ({ machine, meId, busy, onStartPlanned, 
     )
     return (
       <Rise>
-        <View className="rounded-2xl bg-surface p-4">
+        <View className="rounded-2xl bg-surface stamp-card p-4">
           <Text className="text-[17px] font-semibold text-ink">No job running</Text>
           <Text className="mt-0.5 text-[15px] leading-[20px] text-ink-muted">
             {planned.length > 0
@@ -268,7 +269,7 @@ export const JobCard: React.FC<Props> = ({ machine, meId, busy, onStartPlanned, 
 
   return (
     <Rise>
-      <View className="rounded-2xl bg-surface p-4">
+      <View className="rounded-2xl bg-surface stamp-card p-4">
         <View className="flex-row items-center">
           <View className={`mr-2 h-2 w-2 rounded-full ${head.dot}`} />
           <Text className="flex-1 text-[17px] font-semibold text-ink" accessibilityRole="header">
@@ -333,9 +334,9 @@ export const JobCard: React.FC<Props> = ({ machine, meId, busy, onStartPlanned, 
           <View className="mt-3">
             {nextCheck ? (
               <View className="flex-row items-start rounded-xl bg-subtle px-3 py-2.5">
-                <Icon name="time-outline" size={18} color={nextCheck.canSubmit ? 'due' : 'muted'} />
+                <Icon name={nextCheck.canSubmit ? 'time-outline' : 'lock-closed-outline'} size={18} color={nextCheck.canSubmit ? 'due' : 'muted'} />
                 <Text className="ml-2 flex-1 text-[15px] leading-[20px] text-ink-secondary">
-                  {nextCheck.canSubmit ? 'Due now' : `Next check at ${formatTime(nextCheck.scheduledAt)}`}: {nextCheck.parameterNames.join(', ')}
+                  {nextCheck.canSubmit ? 'Due now' : `Locked until ${formatTime(nextCheck.scheduledAt)}`}: {nextCheck.parameterNames.join(', ')}
                 </Text>
               </View>
             ) : null}

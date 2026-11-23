@@ -1,90 +1,123 @@
 @import "tailwindcss";
 
 /*
- * Design tokens (design-system/MASTER.md). Light enterprise palette: slate neutrals, one blue for
- * actions and selection, and four status colours used only for meaning (Completed, Missed,
- * Exception, Due). Every text colour here meets WCAG AA (4.5:1) on white and on the canvas.
+ * PouchWale theme for a data-heavy panel. Ink carries navigation and structure, quiet neutrals carry
+ * surfaces, pink carries actions and the current place. Yellow is kept for the logo and for what
+ * needs attention, so it still means something. Status colours keep their meaning: blue Due, orange
+ * Missed, yellow Exception, green Completed.
+ * Every text colour meets WCAG AA (4.5:1) on white and on its own -bg tint.
  */
 @theme {
-  /* IBM Plex Sans, bundled with the panel (@fontsource-variable, main.tsx) so it works offline: open,
-     distinct letter shapes (1 l I, 0 O) that stay readable at table sizes. */
-  --font-sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Mada and Mulish are bundled with the panel (main.tsx), so they work on the plant network. */
+  --font-sans: 'Mulish Variable', 'Mulish', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Mada', 'Mulish Variable', system-ui, sans-serif;
+
+  /* Brand */
+  --color-pw-yellow: #F3E33F;
+  --color-pw-yellow-tint: #FAF1A6;
+  --color-pw-yellow-shade: #D9C92A;
+  --color-pw-pink: #FE4587;
+  --color-pw-pink-tint: #FFB5D1;
+  --color-pw-pink-shade: #D52A6C;
+  --color-pw-blue: #149EDA;
+  --color-pw-blue-tint: #9CD9EE;
+  --color-pw-blue-shade: #0E7BAB;
+  --color-pw-orange: #FF561D;
+  --color-pw-orange-tint: #FFB59A;
+  --color-pw-orange-shade: #DB3E0B;
+  --color-pw-ink: #111111;
+
+  /* Chunky borders everywhere: a plain `border` is 2px */
+  --default-border-width: 2px;
+
+  /* Radii: fields and cards 12px, large surfaces 20px, pills for controls */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 12px;
+  --radius-xl: 20px;
 
   /* Surfaces */
-  --color-canvas: #F5F7FA;
+  --color-canvas: #F6F6F7;
   --color-surface: #FFFFFF;
-  --color-subtle: #F1F4F8;
+  --color-subtle: #F1F1F3;
   /* Footer strip of modals, drawers and dialogs */
-  --color-panel: #FAFBFC;
-  --color-line: #E4E8EE;
-  --color-line-strong: #CFD6E0;
+  --color-panel: #F7F7F8;
+  --color-line: #DEDEE3;
+  --color-line-strong: #111111;
 
   /* Text */
-  --color-ink: #0F172A;
-  --color-ink-secondary: #3D4A5C;
-  --color-ink-muted: #566578;
-  --color-ink-faint: #5E6D82;
+  --color-ink: #111111;
+  --color-ink-secondary: #2E2E2E;
+  --color-ink-muted: #4A4A4A;
+  --color-ink-faint: #5F5F5F;
 
   /* Brand / actions */
-  --color-accent: #2563EB;
-  --color-accent-strong: #1D4ED8;
-  --color-accent-soft: #EEF4FF;
-  --color-accent-line: #C9D9FD;
-  /* Solid fills behind white text (primary/danger buttons, "today" markers). Same values as accent
-     and failed/missed in light mode; kept deep in dark mode so white text stays readable. */
-  --color-accent-fill: #2563EB;
-  --color-accent-fill-hover: #1D4ED8;
-  --color-danger-fill: #DC2626;
-  --color-danger-fill-hover: #B91C1C;
+  --color-accent: #D52A6C;
+  --color-accent-strong: #B31F58;
+  --color-accent-soft: #FFEFF5;
+  --color-accent-line: #FFB5D1;
+  /* Solid fills behind white text: the darker brand shades, which pass AA with white. */
+  --color-accent-fill: #D52A6C;
+  --color-accent-fill-hover: #B31F58;
+  --color-danger-fill: #C23408;
+  --color-danger-fill-hover: #A32B06;
 
   /* Dark chips and tooltips with white text, and the backdrop behind photos and videos */
-  --color-inverse: #0F172A;
-  --color-inverse-secondary: #3D4A5C;
-  --color-media: #0F172A;
+  --color-inverse: #111111;
+  --color-inverse-secondary: #4A4A4A;
+  --color-media: #111111;
 
-  /* App chrome (sidebar, header) and the dimmed backdrop behind dialogs and drawers */
+  /* App chrome: the ink sidebar, the white header, and the backdrop behind dialogs */
   --color-chrome: #FFFFFF;
-  --color-scrim: #0F172A;
+  --color-sidebar: #111111;
+  --color-sidebar-ink: #FFFFFF;
+  --color-sidebar-muted: #B8B8B8;
+  --color-sidebar-hover: #2A2A2A;
+  --color-sidebar-line: #3A3A3A;
+  --color-sidebar-active: #FFFFFF;
+  --color-sidebar-active-ink: #111111;
+  --color-sidebar-active-icon: #D52A6C;
+  --color-scrim: #111111;
 
-  /* Table header strip and row hover */
-  --color-table-head: #F8FAFC;
-  --color-row-hover: #F8FAFD;
+  /* Table header strip, dialog header band and row hover */
+  --color-table-head: #ECECEF;
+  --color-row-hover: #F7F7F8;
 
   /* Status (text on white or on the matching -bg passes 4.5:1) */
   --color-success: #047857;
-  --color-success-bg: #ECFDF5;
-  --color-success-line: #A7F3D0;
+  --color-success-bg: #E6F7EF;
+  --color-success-line: #9FE3C3;
 
-  --color-due: #0369A1;
-  --color-due-bg: #F0F9FF;
-  --color-due-line: #BAE6FD;
+  --color-due: #0B6A94;
+  --color-due-bg: #E6F5FB;
+  --color-due-line: #9CD9EE;
 
-  --color-missed: #B91C1C;
-  --color-missed-bg: #FEF2F2;
-  --color-missed-line: #FECACA;
+  --color-missed: #B92F06;
+  --color-missed-bg: #FFF0EA;
+  --color-missed-line: #FFB59A;
 
-  --color-exception: #B45309;
-  --color-exception-bg: #FFFBEB;
-  --color-exception-line: #FDE68A;
+  --color-exception: #6B5F00;
+  --color-exception-bg: #FEFAD9;
+  --color-exception-line: #D9C92A;
 
-  --color-failed: #DC2626;
-  --color-failed-bg: #FEF2F2;
-  --color-failed-line: #FCA5A5;
+  --color-failed: #B92F06;
+  --color-failed-bg: #FFF0EA;
+  --color-failed-line: #FFB59A;
 
-  /* Chart marks (3:1 or more against white) */
+  /* Chart marks. Every chart also names its series and values in text. */
   --color-chart-completed: #059669;
-  --color-chart-missed: #DC2626;
-  --color-chart-exception: #D97706;
-  --color-chart-open: #7B8AA0;
-  --color-chart-primary: #2563EB;
-  --color-chart-grid: #EDF0F4;
+  --color-chart-missed: #FF561D;
+  --color-chart-exception: #D9C92A;
+  --color-chart-open: #7A7A7A;
+  --color-chart-primary: #D52A6C;
+  --color-chart-grid: #E6E6EA;
 
   /* Type: the smallest caption size (badges, chart axes) */
   --text-2xs: 12px;
   --text-2xs--line-height: 1.35;
 
   /* Motion: one short entrance for first-screen content (turned off by reduced motion) */
-  --animate-enter: enter 360ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  --animate-enter: enter 360ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
   @keyframes enter {
     from {
       opacity: 0;
@@ -136,9 +169,9 @@
     to { opacity: 1; transform: none; }
   }
 
-  /* Elevation: one card shadow, one overlay shadow */
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.05);
-  --shadow-pop: 0 10px 30px -8px rgb(15 23 42 / 0.18), 0 4px 10px -4px rgb(15 23 42 / 0.08);
+  /* Elevation: hard offset shadows with no blur */
+  --shadow-card: 4px 4px 0 0 #111111;
+  --shadow-pop: 6px 6px 0 0 #111111;
 }
 
 @layer base {
@@ -170,9 +203,9 @@
    * the outline with focus:outline-none; everything else (links, menu items, row actions) gets this.
    */
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 3px solid var(--color-pw-pink);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: 6px;
   }
 
   /* Tailwind 4 leaves buttons with the default arrow; clickable controls show the hand. */
@@ -204,27 +237,28 @@
 
   /* Scrollbar pseudo-elements cannot be styled with utilities */
   ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track {
     background: var(--color-subtle);
   }
   ::-webkit-scrollbar-thumb {
     background: var(--color-line-strong);
-    border-radius: 3px;
+    border-radius: 999px;
+    border: 2px solid var(--color-subtle);
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-ink-faint);
+    background: var(--color-pw-pink);
   }
 }
 
 @layer components {
-  /* A surface card: white, hairline border, one soft shadow. */
+  /* A PouchWale stamp card: white, chunky ink border, hard offset shadow. */
   .card {
     background-color: var(--color-surface);
-    border: 1px solid var(--color-line);
-    border-radius: 10px;
+    border: 2px solid var(--color-line-strong);
+    border-radius: 12px;
     box-shadow: var(--shadow-card);
   }
 
@@ -244,18 +278,18 @@
     top: 0;
     z-index: 2;
     background-color: var(--color-table-head);
-    color: var(--color-ink-muted);
-    font-size: 12.5px;
-    font-weight: 600;
+    color: var(--color-ink);
+    font-size: 12px;
+    font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     white-space: nowrap;
-    padding: 9px 12px;
-    border-bottom: 1px solid var(--color-line);
+    padding: 10px 12px;
+    border-bottom: 2px solid var(--color-line-strong);
   }
   .data-table tbody td {
     padding: 9px 12px;
-    border-bottom: 1px solid var(--color-line);
+    border-bottom: 2px solid var(--color-line);
     vertical-align: middle;
     color: var(--color-ink);
   }
@@ -289,73 +323,74 @@
   :root[data-theme='dark'] {
     color-scheme: dark;
 
-    --color-canvas: #0C0D10;
-    --color-chrome: #0F1013;
-    --color-surface: #16181C;
-    --color-subtle: #1E2126;
-    --color-panel: #131519;
-    --color-line: #25282E;
-    --color-line-strong: #363A42;
+    --color-canvas: #111111;
+    --color-chrome: #111111;
+    --color-sidebar: #111111;
+    --color-surface: #1C1C1C;
+    --color-subtle: #2A2A2A;
+    --color-panel: #1C1C1C;
+    --color-line: #333333;
+    --color-line-strong: #767676;
+    --color-sidebar-hover: #2A2A2A;
+    --color-sidebar-line: #333333;
     --color-scrim: #000000;
 
-    --color-ink: #ECEDEF;
-    --color-ink-secondary: #C5C8CE;
-    --color-ink-muted: #9DA2AB;
-    --color-ink-faint: #8A909A;
+    --color-ink: #FFFFFF;
+    --color-ink-secondary: #E6E6E6;
+    --color-ink-muted: #C9C9C9;
+    --color-ink-faint: #A8A8A8;
 
-    --color-accent: #7BA4F7;
-    --color-accent-strong: #A9C3FA;
-    --color-accent-soft: #18213A;
-    --color-accent-line: #2B3C62;
+    --color-accent: #FF7BAA;
+    --color-accent-strong: #FFB5D1;
+    --color-accent-soft: #3A1626;
+    --color-accent-line: #7A2A4C;
 
     --color-success: #5CC593;
     --color-success-bg: #13241C;
     --color-success-line: #224232;
 
-    --color-due: #6DB9E6;
-    --color-due-bg: #11212D;
-    --color-due-line: #1F3C52;
+    --color-due: #9CD9EE;
+    --color-due-bg: #11262F;
+    --color-due-line: #1F4B5E;
 
-    --color-missed: #EF7B7D;
-    --color-missed-bg: #2B1718;
-    --color-missed-line: #4E2729;
+    --color-missed: #FFB59A;
+    --color-missed-bg: #33180E;
+    --color-missed-line: #6B2F19;
 
-    --color-exception: #E2B25A;
-    --color-exception-bg: #271F11;
-    --color-exception-line: #4A3B1E;
+    --color-exception: #FAF1A6;
+    --color-exception-bg: #2E2A0C;
+    --color-exception-line: #6B5F00;
 
-    --color-failed: #EF7B7D;
-    --color-failed-bg: #2B1718;
-    --color-failed-line: #5A2C2E;
+    --color-failed: #FFB59A;
+    --color-failed-bg: #33180E;
+    --color-failed-line: #6B2F19;
 
-    /* Muted, harmonious marks: sage, ochre, brick and a neutral grey */
     --color-chart-completed: #3FA97B;
-    --color-chart-missed: #C44D4B;
-    --color-chart-exception: #D59F3D;
-    --color-chart-open: #6E7480;
-    --color-chart-primary: #5B8DEF;
-    --color-chart-grid: #22252B;
+    --color-chart-missed: #FF561D;
+    --color-chart-exception: #F3E33F;
+    --color-chart-open: #8A8A8A;
+    --color-chart-primary: #FE4587;
+    --color-chart-grid: #2A2A2A;
 
-    --color-accent-fill: #2563EB;
-    --color-accent-fill-hover: #3069EC;
-    --color-danger-fill: #D13B3B;
-    --color-danger-fill-hover: #B83232;
+    --color-accent-fill: #D52A6C;
+    --color-accent-fill-hover: #B31F58;
+    --color-danger-fill: #C23408;
+    --color-danger-fill-hover: #A32B06;
 
-    --color-inverse: #2A2D34;
-    --color-inverse-secondary: #3A3E46;
-    --color-media: #060708;
+    --color-inverse: #2A2A2A;
+    --color-inverse-secondary: #4A4A4A;
+    --color-media: #060606;
 
-    --color-table-head: #191B20;
-    --color-row-hover: #1B1E23;
+    --color-table-head: #2A2A2A;
+    --color-row-hover: #242424;
 
-    /* Cards: a faint top highlight and a tight dark shadow. Overlays: a hairline edge so menus and
-       tooltips stay distinct from the cards beneath them. */
-    --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.035), 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.07), 0 16px 40px -12px rgb(0 0 0 / 0.75), 0 4px 12px -4px rgb(0 0 0 / 0.5);
+    /* Hard offset shadows in a quiet graphite on the dark canvas. */
+    --shadow-card: 4px 4px 0 0 #3A3A3A;
+    --shadow-pop: 6px 6px 0 0 #4A4A4A;
   }
 
   :root[data-theme='dark'] ::selection {
-    background-color: #2B3C62;
+    background-color: #D52A6C;
     color: #FFFFFF;
   }
 
@@ -367,8 +402,17 @@
     background: var(--color-line-strong);
   }
   :root[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
-    background: #4A4F59;
+    background: var(--color-pw-pink);
   }
+}
+
+/* The sidebar is ink in both themes, so its scrollbar is too. */
+.sidebar-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-nav::-webkit-scrollbar-thumb {
+  background: var(--color-sidebar-line);
+  border-color: var(--color-sidebar);
 }
 
 /* Focus-ring gaps (ring-offset) default to white; in dark mode they take the card colour. Kept in the
@@ -408,7 +452,7 @@
   table.stack-sm tr {
     display: block;
     padding: 10px 12px;
-    border-bottom: 1px solid var(--color-line);
+    border-bottom: 2px solid var(--color-line);
   }
   table.stack-sm tr:last-child {
     border-bottom: 0;
@@ -437,10 +481,10 @@
     margin-right: 10px;
     padding-top: 1px;
     text-align: left;
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 800;
     line-height: 1.35;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
     white-space: normal;
     overflow-wrap: normal;
@@ -493,7 +537,7 @@
     left: 0;
     z-index: 1;
     background-color: var(--color-surface);
-    box-shadow: inset -1px 0 0 var(--color-line);
+    box-shadow: inset -2px 0 0 var(--color-line-strong);
   }
 }
 
@@ -566,6 +610,10 @@
 .page-enter > * > .fixed {
   animation: none;
 }
+/* A module's tabs stay still while its views change below them. */
+.page-enter > nav > * {
+  animation: none;
+}
 
 /* Cards that open something lift slightly under the pointer. */
 @media (hover: hover) {
@@ -573,11 +621,17 @@
     transition: transform 160ms ease-out, box-shadow 160ms ease-out, border-color 160ms ease-out;
   }
   .card-lift:hover {
-    transform: translateY(-2px);
+    transform: translate(-2px, -2px);
+    box-shadow: var(--shadow-pop);
+  }
+  .card-lift:active {
+    transform: translate(3px, 3px);
+    box-shadow: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .card-lift:hover {
+  .card-lift:hover,
+  .card-lift:active {
     transform: none;
   }
 }
@@ -629,38 +683,45 @@
 }
 
 /*
- * Sign-in page print motif (pages/LoginPage.tsx): printer's crop marks around the product statement,
- * the trim marks found on every press sheet.
+ * PouchWale type on screen: headings are ALL CAPS Mada Black. Unlayered so it wins over the older
+ * weight utilities on individual headings. Printed sheets keep their plain type.
  */
-@layer components {
-  .crop-mark {
-    position: absolute;
-    width: 0;
-    height: 0;
-    pointer-events: none;
+@media screen {
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: -0.01em;
+    line-height: 1.05;
   }
-  .crop-mark::before,
-  .crop-mark::after {
-    content: '';
-    position: absolute;
-    background-color: var(--color-ink-faint);
-    opacity: 0.7;
+  .font-display {
+    font-family: var(--font-display);
+    font-weight: 900;
+    letter-spacing: -0.01em;
   }
-  /* Top-left as drawn; the other corners are mirror images around the corner point. */
-  .crop-mark::before {
-    right: 7px;
-    top: 0;
-    width: 14px;
-    height: 1px;
+  ::selection {
+    background-color: var(--color-pw-pink);
+    color: var(--color-pw-ink);
   }
-  .crop-mark::after {
-    bottom: 7px;
-    left: 0;
-    width: 1px;
-    height: 14px;
+  /* The PouchWale wordmark on the sign-in page: pink in light mode, yellow in dark mode. */
+  .pw-logo-dark { display: none; }
+  :root[data-theme='dark'] .pw-logo-light { display: none; }
+  :root[data-theme='dark'] .pw-logo-dark { display: block; }
+}
+
+/* Paper stays plain: no brand fills or hard shadows on printed inspection sheets. */
+@media print {
+  :root {
+    --color-table-head: #F2F2F2;
+    --color-subtle: #F7F7F7;
+    --color-panel: #F7F7F7;
+    --color-line: #BBBBBB;
+    --color-line-strong: #000000;
+    --shadow-card: none;
+    --shadow-pop: none;
   }
-  .crop-mark-tl { left: 0; top: 0; }
-  .crop-mark-tr { right: 0; top: 0; transform: scaleX(-1); }
-  .crop-mark-bl { left: 0; bottom: 0; transform: scaleY(-1); }
-  .crop-mark-br { right: 0; bottom: 0; transform: scale(-1); }
+  .card {
+    border-width: 1px;
+    box-shadow: none;
+  }
 }

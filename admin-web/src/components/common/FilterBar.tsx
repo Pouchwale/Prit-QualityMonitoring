@@ -98,7 +98,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({ value, onChange, onReset, 
                     aria-pressed={active}
                     onClick={() => set({ from: p.from, to: p.to })}
                     className={`px-2.5 h-full rounded text-[13.5px] lg:text-[13.5px] font-medium whitespace-nowrap transition-colors ${
-                      active ? 'bg-surface text-ink shadow-[var(--shadow-card)] ring-1 ring-line' : 'text-ink-secondary hover:text-ink'
+                      active ? 'bg-surface text-ink shadow-[var(--shadow-card)] ring-2 ring-line' : 'text-ink-secondary hover:text-ink'
                     }`}
                   >
                     {p.label}

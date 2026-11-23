@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, BackHandler, Modal, Platform, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, AppState, BackHandler, Modal, Platform, Pressable, View } from 'react-native'
+import { Text } from './ui/Text'
 import * as Updates from 'expo-updates'
 import { Icon } from './ui/Icon'
 

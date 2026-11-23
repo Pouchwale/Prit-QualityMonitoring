@@ -28,7 +28,12 @@
     "db:setup": "npm run db:create && npm run db:migrate && npm run db:seed",
     "notify:once": "tsx src/scripts/notify-once.ts",
     "test:breakdowns": "tsx tests/breakdowns.mts",
-    "test:late-entry": "tsx tests/late-entry-early-exit.mts"
+    "test:shift-choice": "tsx tests/shift-choice.mts",
+    "test:exception-config": "tsx tests/exception-config.mts",
+    "test:late-entry": "tsx tests/late-entry-early-exit.mts",
+    "test:closed-day": "tsx tests/closed-day-shifts.mts",
+    "test:media-thumbnails": "tsx tests/media-thumbnails.mts",
+    "test:check-time-lock": "tsx tests/check-time-lock.mts"
   },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.80",

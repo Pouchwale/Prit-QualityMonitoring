@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native'
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native'
+import { Text } from '../components/ui/Text'
 import { api } from '../services/api'
 import { useQuery, errorText } from './useQuery'
 import { formatBytes, formatDateTime, plural } from './format'

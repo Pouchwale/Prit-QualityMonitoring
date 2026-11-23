@@ -14,8 +14,8 @@ export const NAV_PATH: Record<NavTab, string> = {
   schedules: '/schedules',
   calendar: '/plant-calendar',
   workers: '/workers',
-  departments: '/departments',
   'department-config': '/department-configuration',
+  'exception-config': '/exception-configuration',
   shifts: '/shifts',
   breakdowns: '/machine-breakdowns',
   'leave-approval': '/leave/approval',
@@ -28,46 +28,73 @@ export const NAV_PATH: Record<NavTab, string> = {
   account: '/account'
 }
 
-/**
- * Quality Monitoring is one module with three views. Each keeps its own address, so old links
- * and bookmarks (/dashboard, /quality-checks, /jobs) still open the right tab.
- */
-export const MONITORING_TABS = ['dashboard', 'checks', 'jobs'] as const
+export type ModuleId = 'monitoring' | 'machines' | 'reports' | 'people' | 'leave' | 'setup' | 'admin'
 
-export type MonitoringTab = (typeof MONITORING_TABS)[number]
-
-export const MONITORING_LABEL = 'Quality Monitoring'
-
-export const MONITORING_TAB_LABEL: Record<MonitoringTab, string> = {
-  dashboard: 'Overview',
-  checks: 'Checks',
-  jobs: 'Jobs'
+export interface AppModule {
+  label: string
+  /** Its pages, shown as tabs in this order. The sidebar entry opens the first one the account may see. */
+  views: readonly NavTab[]
+  viewLabel: Partial<Record<NavTab, string>>
+  /** Keep the module's name for an account with only one view; otherwise that view's own name is shown. */
+  keepName?: boolean
 }
 
-export const isMonitoringTab = (tab: NavTab | null): tab is MonitoringTab =>
-  !!tab && (MONITORING_TABS as readonly NavTab[]).includes(tab)
-
 /**
- * Leave Management is one sidebar entry with these views as tabs: the leave pages and the Plant
- * Calendar. Each keeps its own address (and its own permission module).
+ * The sidebar's modules. Each page keeps its own address and its own permission, so old links and
+ * bookmarks still open the right tab and an account only gets the views it may open.
  */
-export const LEAVE_TABS = ['leave-approval', 'leave-requests', 'calendar', 'leave-reports', 'leave-settings'] as const
-
-export type LeaveTab = (typeof LEAVE_TABS)[number]
-
-export const LEAVE_LABEL = 'Leave Management'
-
-export const LEAVE_TAB_LABEL: Record<LeaveTab, string> = {
-  // Leave and shift change requests together.
-  'leave-approval': 'Approvals',
-  'leave-requests': 'All Requests',
-  // Also shows who is on leave (the separate Leave Calendar was merged into it).
-  calendar: 'Plant Calendar',
-  'leave-reports': 'Reports',
-  'leave-settings': 'Settings'
+export const MODULES: Record<ModuleId, AppModule> = {
+  monitoring: {
+    label: 'Quality Monitoring',
+    keepName: true,
+    views: ['dashboard', 'checks', 'jobs', 'exceptions'],
+    viewLabel: { dashboard: 'Overview', checks: 'Checks', jobs: 'Jobs', exceptions: 'Exceptions' }
+  },
+  machines: {
+    label: 'Machines',
+    // Breakdowns first: the sidebar badge counts them, so the entry opens where the work is.
+    views: ['breakdowns', 'machines'],
+    viewLabel: { breakdowns: 'Breakdowns', machines: 'All Machines' }
+  },
+  reports: {
+    label: 'Reports',
+    views: ['reports', 'performance'],
+    viewLabel: { reports: 'Quality Reports', performance: 'Worker Performance' }
+  },
+  people: {
+    label: 'Workers & Departments',
+    views: ['workers', 'department-config', 'shifts'],
+    viewLabel: { workers: 'Workers & Users', 'department-config': 'Department Configuration', shifts: 'Shifts' }
+  },
+  leave: {
+    label: 'Leave Management',
+    keepName: true,
+    views: ['leave-approval', 'leave-requests', 'calendar', 'leave-reports', 'leave-settings'],
+    viewLabel: {
+      // Leave and shift change requests together.
+      'leave-approval': 'Approvals',
+      'leave-requests': 'All Requests',
+      // Also shows who is on leave (the separate Leave Calendar was merged into it).
+      calendar: 'Plant Calendar',
+      'leave-reports': 'Reports',
+      'leave-settings': 'Settings'
+    }
+  },
+  setup: {
+    label: 'Quality Setup',
+    views: ['parameters', 'activities', 'schedules', 'exception-config'],
+    viewLabel: { parameters: 'Parameters', activities: 'Check Types', schedules: 'Schedules', 'exception-config': 'Exception Configuration' }
+  },
+  admin: {
+    label: 'Administration',
+    views: ['access', 'audit-logs', 'backup'],
+    viewLabel: { access: 'Roles & Permissions', 'audit-logs': 'Audit Logs', backup: 'Backup & Restore' }
+  }
 }
 
-export const isLeaveTab = (tab: NavTab | null): tab is LeaveTab => !!tab && (LEAVE_TABS as readonly NavTab[]).includes(tab)
+/** The module a page belongs to (My Account belongs to none). */
+export const moduleOf = (tab: NavTab | null): AppModule | undefined =>
+  tab ? Object.values(MODULES).find((module) => module.views.includes(tab)) : undefined
 
 /** One quality check's detail page. */
 export const checkPath = (checkId: string) => `${NAV_PATH.checks}/${encodeURIComponent(checkId)}`

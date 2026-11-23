@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Image, Platform, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Image, Platform, Pressable, View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import * as DocumentPicker from 'expo-document-picker'
 import type { CalendarIssue, CalendarYearDetail, CalendarYearItem, CalendarYearSummary, ClosureType } from '../types'
 import { getApiUrl, ApiError, api, authHeaders, readError, uploadFile, withQuery } from '../../services/api'

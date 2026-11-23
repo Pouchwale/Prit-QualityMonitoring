@@ -1,20 +1,17 @@
 import React, { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowRight, Building2, Pencil, Plus, Tags, Trash2 } from 'lucide-react'
+import { Building2, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Department } from '../../types'
 import { api, errorText } from '../../lib/api'
-import { useApi } from '../../lib/useApi'
+import type { useApi } from '../../lib/useApi'
 import { useModuleActions, useCanActivate, ACTIVATION_HINT } from '../../lib/auth'
 import { Button } from '../../components/common/Button'
 import { ConfirmModal } from '../../components/common/ConfirmModal'
 import { DataState } from '../../components/common/DataState'
 import { Field, FormError, MultiSelectList, TextInput, Toggle } from '../../components/common/Form'
 import { Modal } from '../../components/common/Modal'
-import { PageHeader } from '../../components/common/PageHeader'
 import { StatusBadge } from '../../components/common/StatusBadge'
 import { useToast } from '../../components/common/Toast'
-import { NAV_PATH } from '../../lib/routes'
-import { Card, EmptyState } from '../../components/ui/Card'
+import { Card, CardHeader, EmptyState } from '../../components/ui/Card'
 import { IconButton, ResultCount, SearchInput, Segmented, Toolbar, ToolbarSpacer } from '../../components/ui/Toolbar'
 import { CodeChip, matchesStatus, type StatusTab } from '../../components/ui/Chips'
 
@@ -27,15 +24,22 @@ interface FormState {
 
 const emptyForm: FormState = { name: '', code: '', isActive: true, coversDepartmentIds: [] }
 
+interface DepartmentsSectionProps {
+  /** The list, loaded by the page because its Item Code prefixes section uses it too. */
+  departmentsApi: ReturnType<typeof useApi<Department[]>>
+  /** A department was added, edited or deleted. */
+  onChanged: () => void
+}
+
 /**
- * Departments. The Item Code prefixes that decide which department a job belongs to are shown here
- * read only; they are set on the Department Configuration page.
+ * The Departments list on Department Configuration. The Item Code prefixes that decide which
+ * department a job belongs to are shown here read only; they are set in the section below it.
  */
-export const DepartmentsPage: React.FC = () => {
+export const DepartmentsSection: React.FC<DepartmentsSectionProps> = ({ departmentsApi, onChanged }) => {
   const canActivate = useCanActivate()
   const { canCreate, canEdit, canDelete, canWrite } = useModuleActions('departments')
   const notify = useToast()
-  const { data, error, loading, reload } = useApi<Department[]>('/api/departments')
+  const { data, error, loading, reload } = departmentsApi
 
   const [editing, setEditing] = useState<Department | 'new' | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
@@ -89,7 +93,7 @@ export const DepartmentsPage: React.FC = () => {
         notify('success', 'Department updated', body.name)
       }
       setEditing(null)
-      reload()
+      onChanged()
     } catch (err) {
       setFormError(errorText(err))
     } finally {
@@ -106,40 +110,29 @@ export const DepartmentsPage: React.FC = () => {
       } else {
         notify('success', 'Department deleted', deleting.name)
       }
-      reload()
+      onChanged()
     } catch (err) {
       notify('error', 'Could not delete department', errorText(err))
     }
   }
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        icon={<Building2 className="w-4.5 h-4.5" />}
-        title="Departments"
-        description={data ? `${departments.length} ${departments.length === 1 ? 'department' : 'departments'} · ${activeCount} active` : 'Plant departments'}
-        info="Plant departments used to group machines, check types and workers. The Item Code prefixes that decide a job's department are set in Department Configuration."
-        actions={
-          <>
-            <Link
-              to={NAV_PATH['department-config']}
-              className="inline-flex items-center gap-1.5 h-[36px] lg:h-[30px] px-3 lg:px-2.5 rounded-md text-[14.5px] lg:text-[14px] font-medium text-ink-secondary hover:bg-subtle hover:text-ink"
-            >
-              <Tags className="w-3.5 h-3.5" aria-hidden />
-              Item Code prefixes
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden />
-            </Link>
-            {canCreate && (
-              <Button size="sm" variant="primary" onClick={openNew} icon={<Plus className="w-3.5 h-3.5" />}>
+    <>
+      <Card className="overflow-hidden">
+        <CardHeader
+          icon={<Building2 className="w-4 h-4" />}
+          title="Departments"
+          subtitle={data ? `${departments.length} ${departments.length === 1 ? 'department' : 'departments'} · ${activeCount} active` : undefined}
+          info="Plant departments used to group machines, check types and workers. The Item Code prefixes that decide a job's department are set in the section below."
+          actions={
+            canCreate && (
+              <Button size="sm" variant="outline" onClick={openNew} icon={<Plus className="w-3.5 h-3.5" />}>
                 Add Department
               </Button>
-            )}
-          </>
-        }
-      />
-
-      <DataState loading={loading} error={error} onRetry={reload} empty={data ? false : undefined}>
-        <Card className="overflow-hidden">
+            )
+          }
+        />
+        <DataState flush loading={loading} error={error} onRetry={reload} empty={data ? false : undefined}>
           <Toolbar>
             <SearchInput value={search} onChange={setSearch} label="Search departments" placeholder="Name, code or prefix…" />
             <Segmented<StatusTab>
@@ -236,8 +229,8 @@ export const DepartmentsPage: React.FC = () => {
               </table>
             </div>
           )}
-        </Card>
-      </DataState>
+        </DataState>
+      </Card>
 
       <Modal
         isOpen={editing !== null}
@@ -295,6 +288,6 @@ export const DepartmentsPage: React.FC = () => {
         onConfirm={remove}
         onClose={() => setDeleting(null)}
       />
-    </div>
+    </>
   )
 }

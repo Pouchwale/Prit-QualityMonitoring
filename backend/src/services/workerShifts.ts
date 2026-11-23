@@ -1,6 +1,7 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm'
 import { db } from '../db/client'
 import { auditLogs, pushTokens, schedules, settings, shifts, users, workerShiftLogins } from '../db/schema'
+import { byShiftName } from '../lib/shiftOrder'
 import { addDays, atTime, dateKey, formatLocalTime, startOfDay } from '../lib/time'
 import { closureOn } from './plantCalendar'
 import { applyDayPlan, workerDayPlans, type DayPlan } from './leave'
@@ -16,6 +17,8 @@ import { sendShiftLoginReminder } from './notifications'
  *    session ends when that shift ends (lib/auth.ts `sx` claim), and the backend refuses the
  *    worker's requests from then on. Back-to-back shifts count as one, so nobody is logged out
  *    between two shifts that follow each other.
+ *  - A worker who picks a shift on the sign-in screen may pick any active shift at any time: the
+ *    session lasts until that shift's current or next occurrence ends.
  *  - When a shift starts and the worker has not signed in, the phone gets a notification and a voice
  *    alert (services/notifications.ts), repeated every `reminderIntervalMinutes` up to `maxReminders`
  *    times, and never on a plant-closed day. Signing in stops them.
@@ -185,6 +188,77 @@ export async function signInWindow(workerId: string, at = new Date(), settingsNo
   if (current) return { kind: 'on', block: current }
   if (next && next.start.getTime() - at.getTime() <= config.earlyLoginMinutes * 60_000) return { kind: 'on', block: next }
   return { kind: 'off', next, earlyLoginMinutes: config.earlyLoginMinutes }
+}
+
+/** A shift a worker can choose when signing in. */
+export interface ShiftChoice {
+  id: string
+  name: string
+  startTime: string
+  endTime: string
+  /** Always true: every active shift can be chosen. Installed apps enable a row from this field. */
+  isOpen: boolean
+  /** `earlyLoginMinutes` before this shift's current or next occurrence. */
+  opensAt: Date
+}
+
+/**
+ * The shifts shown at sign-in: every active shift, by name, all selectable. Null when there is
+ * nothing to ask: no active shift, or approved leave or an approved shift change already decides
+ * this worker's shift for now.
+ */
+export async function shiftChoices(workerId: string, at = new Date()) {
+  const [config, own, plans, rows, [user]] = await Promise.all([
+    getShiftLoginSettings(),
+    workerShiftList(workerId),
+    plansAround([workerId], at),
+    db
+      .select({ id: shifts.id, name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime })
+      .from(shifts)
+      .where(eq(shifts.isActive, true)),
+    db.select({ shiftId: users.shiftId }).from(users).where(eq(users.id, workerId))
+  ])
+  const today = startOfDay(at)
+  const plan = plans.get(workerId)
+  if (plan?.get(dateKey(today))) return null
+  // Yesterday's leave or shift change still applies while an overnight shift from yesterday runs.
+  const yesterday = plan?.get(dateKey(addDays(today, -1)))
+  const runsFromYesterday = (s: ShiftRow) => s.endTime <= s.startTime && at < atTime(today, s.endTime)
+  if (yesterday && [...own, ...(yesterday.shift ? [yesterday.shift] : [])].some(runsFromYesterday)) return null
+
+  const earlyMs = config.earlyLoginMinutes * 60_000
+  const all = rows.flatMap((shift) => {
+    const { current, next } = shiftBlocksAt([shift], at)
+    const block = current ?? next
+    if (!block) return []
+    return [{ shift, opensAt: new Date(block.start.getTime() - earlyMs) }]
+  })
+  if (!all.length) return null
+  all.sort((a, b) => byShiftName(a.shift, b.shift))
+  return {
+    currentShiftId: user?.shiftId ?? null,
+    shifts: all.map((o): ShiftChoice => ({ ...o.shift, isOpen: true, opensAt: o.opensAt }))
+  }
+}
+
+/**
+ * The sign-in window for a shift the worker picked: its occurrence running now, or else its next
+ * one, whenever that starts. Null when the shift is inactive or approved leave removes its days.
+ */
+export async function chosenShiftWindow(workerId: string, shiftId: string, at = new Date()): Promise<SignInWindow | null> {
+  const [config, [shift], plans] = await Promise.all([
+    getShiftLoginSettings(),
+    db
+      .select({ id: shifts.id, name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime })
+      .from(shifts)
+      .where(and(eq(shifts.id, shiftId), eq(shifts.isActive, true))),
+    plansAround([workerId], at)
+  ])
+  if (!shift) return null
+  const { current, next } = shiftBlocksAt([shift], at, plans.get(workerId))
+  const block = current ?? next
+  if (!block) return null
+  return config.autoLogout ? { kind: 'on', block } : { kind: 'none' }
 }
 
 /** "Your shift (Shift A, 9:00 AM – 6:00 PM) has not started yet. You can sign in from 8:00 AM." */

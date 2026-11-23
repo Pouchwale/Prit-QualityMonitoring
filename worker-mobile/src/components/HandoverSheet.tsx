@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Modal, View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { Modal, View, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from './ui/Text'
 import { KeyboardAvoider, KeyboardAwareScrollView, dismissKeyboard } from '../utils/keyboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getHandoverOptions, handoverJob } from '../services/api'
@@ -73,7 +74,7 @@ export const HandoverSheet: React.FC<Props> = ({ visible, job, onCancel, onDone 
 
   const row = (key: string, label: string, detail: string | null, selected: boolean, onPress: () => void, index: number) => (
     <React.Fragment key={key}>
-      {index > 0 ? <View className="ml-[52px] h-px bg-line" /> : null}
+      {index > 0 ? <View className="ml-[52px] h-0.5 bg-line" /> : null}
       <Pressable
         onPress={onPress}
         accessibilityRole="radio"
@@ -116,7 +117,7 @@ export const HandoverSheet: React.FC<Props> = ({ visible, job, onCancel, onDone 
           ) : (
             <KeyboardAwareScrollView>
               <Text className="mb-2 px-4 text-[15px] font-semibold text-ink-muted">Next shift</Text>
-              <View className="overflow-hidden rounded-2xl bg-surface">
+              <View className="overflow-hidden rounded-2xl bg-surface stamp-card">
                 {options.shifts.map((s, i) =>
                   row(s.id, s.name, formatClockRange(s.startTime, s.endTime), s.id === shiftId, () => {
                     setShiftId(s.id)
@@ -131,7 +132,7 @@ export const HandoverSheet: React.FC<Props> = ({ visible, job, onCancel, onDone 
                   There is no other worker with app access to hand this job to.
                 </Text>
               ) : (
-                <View className="overflow-hidden rounded-2xl bg-surface">
+                <View className="overflow-hidden rounded-2xl bg-surface stamp-card">
                   {workers.map((w, i) =>
                     row(
                       w.id,

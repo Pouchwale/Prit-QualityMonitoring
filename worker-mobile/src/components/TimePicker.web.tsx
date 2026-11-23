@@ -15,10 +15,10 @@ const selectStyle: React.CSSProperties = {
   height: 52,
   fontSize: 17,
   padding: '0 10px',
-  border: '1px solid #E3E3E8',
+  border: '2px solid #111111',
   borderRadius: 12,
-  background: '#F0F0F3',
-  color: '#1D1D1F',
+  background: '#FFFFFF',
+  color: '#111111',
   flex: 1,
   minWidth: 0
 }

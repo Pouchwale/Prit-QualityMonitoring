@@ -202,7 +202,7 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
           setFilters(defaultFilters())
           setSearch('')
         }}
-        fields={['module', 'worker', 'department', 'activity', 'status', 'shift', 'machine']}
+        fields={['module', 'worker', 'activity', 'status', 'shift', 'machine']}
         statusOptions={statusOptions}
       >
         {/* Search by PO No. or Item Code, on the filter panel with the other filters. */}
@@ -401,7 +401,7 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
 /** IPQC / QC tag in front of the check type: accent for IPQC, neutral for QC, always with its text. */
 const ModulePill: React.FC<{ module: 'IPQC' | 'QC' }> = ({ module }) => (
   <span
-    className={`inline-flex items-center h-[18px] px-1.5 rounded text-[12px] font-semibold tracking-wide ring-1 ring-inset ${
+    className={`inline-flex items-center h-[18px] px-1.5 rounded text-[12px] font-semibold tracking-wide ring-2 ring-inset ${
       module === 'QC' ? 'bg-subtle text-ink-secondary ring-line-strong' : 'bg-accent-soft text-accent-strong ring-accent-line'
     }`}
   >

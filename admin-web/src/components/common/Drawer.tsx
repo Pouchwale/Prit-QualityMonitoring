@@ -35,7 +35,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-scrim/45 backdrop-blur-[2px] animate-fade-in">
+    <div className="fixed inset-0 z-50 flex justify-end bg-scrim/45 animate-fade-in">
       <div
         className={`outline-none bg-surface h-full w-full ${widthClasses[width]} shadow-[var(--shadow-pop)] border-l border-line flex flex-col animate-slide-in-right`}
         role="dialog"

@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, Text } from 'react-native'
+import { View } from 'react-native'
+import { Text } from './Text'
 
 interface Props {
   title: string
@@ -13,7 +14,7 @@ interface Props {
 export const SectionHeader: React.FC<Props> = ({ title, detail, className = '', size = 'default' }) => (
   <View className={`mb-2 flex-row items-baseline justify-between ${size === 'large' ? 'px-1' : 'px-4'} ${className}`}>
     <Text
-      className={size === 'large' ? 'text-[20px] font-semibold tracking-[-0.2px] text-ink' : 'text-[15px] font-semibold text-ink-muted'}
+      className={size === 'large' ? 'font-display text-[24px] uppercase leading-[26px] text-ink' : 'text-[13px] font-extrabold uppercase tracking-[0.5px] text-ink'}
       accessibilityRole="header"
     >
       {title}

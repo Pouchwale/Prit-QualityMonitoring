@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Modal, View, Text, Pressable, Platform } from 'react-native'
+import { Modal, View, Pressable, Platform } from 'react-native'
+import { Text } from './ui/Text'
 import { KeyboardAvoider, KeyboardAwareScrollView } from '../utils/keyboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HistoryFilterOptions, HistoryQuery } from '../types'
@@ -201,7 +202,7 @@ export const HistoryFilters: React.FC<Props> = ({ visible, query, options, onApp
                       onDismiss={() => setPicker(null)}
                     />
                   ) : picker ? (
-                    <View className="mt-3 rounded-2xl bg-surface px-4 py-3">
+                    <View className="mt-3 rounded-2xl bg-surface stamp-card px-4 py-3">
                       <Text className="mb-2 text-[15px] font-semibold text-ink-muted">{picker === 'from' ? 'Start date' : 'End date'}</Text>
                       <DatePicker
                         key={picker}

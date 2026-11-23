@@ -1019,7 +1019,7 @@ async function approverEmails(workerId?: string) {
   const staff = await db
     .select({ id: users.id, role: users.role, email: users.email })
     .from(users)
-    .where(and(inArray(users.role, ['SUPER_ADMIN', 'ADMIN', 'MANAGER']), eq(users.isActive, true)))
+    .where(and(inArray(users.role, ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'HOD']), eq(users.isActive, true)))
   const result: string[] = []
   for (const u of staff) {
     if (!u.email) continue

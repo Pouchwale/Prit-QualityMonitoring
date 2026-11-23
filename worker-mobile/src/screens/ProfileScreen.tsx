@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { useWorkerFeatures } from '../worker/features'
-import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native'
+import { View, ScrollView, Pressable, ActivityIndicator } from 'react-native'
+import { Text } from '../components/ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AssignedMachine, Profile, VoiceLanguage } from '../types'
 import { getMyMachines, setVoiceLanguage } from '../services/api'
 import { showDialog } from '../utils/dialog'
 import { alertHelp, notificationsAllowed, registerForPush, requestNotificationPermission, usesServerPush } from '../services/notifications'
+import { LargeHeader } from '../components/ui/LargeHeader'
 import { SectionHeader } from '../components/ui/SectionHeader'
 import { ListGroup } from '../components/ui/ListGroup'
 import { Button } from '../components/ui/Button'
@@ -20,9 +21,6 @@ import {
   type VoiceAlertResult,
   type VoiceTraceEntry
 } from '../services/voiceAlerts'
-import { MyPerformanceCard } from '../components/MyPerformanceCard'
-import { MyWeekCard } from '../components/MyWeekCard'
-import { MyOverallCard } from '../components/MyOverallCard'
 
 interface Props {
   profile: Profile
@@ -61,7 +59,6 @@ const VOICE_LANGUAGES: { key: VoiceLanguage; label: string }[] = [
 ]
 
 export const ProfileScreen: React.FC<Props> = ({ profile, onLogout }) => {
-  const features = useWorkerFeatures()
   const insets = useSafeAreaInsets()
   const [machines, setMachines] = useState<AssignedMachine[] | null>(null)
   const [alertsOn, setAlertsOn] = useState<boolean | null>(null)
@@ -161,18 +158,14 @@ export const ProfileScreen: React.FC<Props> = ({ profile, onLogout }) => {
       : 'Turn on alerts to know when a check is due.'
 
   return (
-    <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
-      <ScrollView className="flex-1" contentContainerClassName="px-5 pb-12">
-        <View className="pb-6 pt-5">
-          <Text className="text-[32px] font-bold leading-[38px] tracking-[-0.6px] text-ink" accessibilityRole="header">
-            Profile
-          </Text>
-        </View>
+    <View className="flex-1 bg-pw-yellow" style={{ paddingTop: insets.top }}>
+      <ScrollView className="flex-1 bg-canvas" contentContainerClassName="px-5 pb-12">
+        <LargeHeader title="Profile" />
 
         <View className="gap-8">
-          <View className="flex-row items-center rounded-2xl bg-surface p-4">
-            <View className="h-14 w-14 items-center justify-center rounded-full bg-accent-soft">
-              <Text className="text-[20px] font-semibold text-accent">{initials(profile.name)}</Text>
+          <View className="flex-row items-center rounded-2xl bg-surface stamp-card p-4">
+            <View className="h-14 w-14 items-center justify-center rounded-full border-2 border-ink bg-pw-pink">
+              <Text className="font-display text-[22px] text-ink">{initials(profile.name)}</Text>
             </View>
             <View className="ml-3.5 flex-1">
               <Text className="text-[20px] font-semibold text-ink" numberOfLines={1}>
@@ -183,17 +176,6 @@ export const ProfileScreen: React.FC<Props> = ({ profile, onLogout }) => {
               </Text>
             </View>
           </View>
-
-          {/* The worker's own scores: when the Super Admin allows it for workers. */}
-          {features.performance ? (
-            <>
-              <MyPerformanceCard />
-
-              <MyOverallCard />
-
-              <MyWeekCard />
-            </>
-          ) : null}
 
           <ListGroup>
             <Row label="Employee ID" value={profile.employeeId} />
@@ -207,7 +189,7 @@ export const ProfileScreen: React.FC<Props> = ({ profile, onLogout }) => {
           <View>
             <SectionHeader title="My machines" />
             {machines === null ? (
-              <View className="items-center rounded-2xl bg-surface py-6">
+              <View className="items-center rounded-2xl bg-surface stamp-card py-6">
                 <ActivityIndicator color={ICON_COLOR.muted} />
               </View>
             ) : machines.length === 0 ? (
@@ -232,7 +214,7 @@ export const ProfileScreen: React.FC<Props> = ({ profile, onLogout }) => {
 
           <View>
             <SectionHeader title="Alerts" />
-            <View className="rounded-2xl bg-surface p-4">
+            <View className="rounded-2xl bg-surface stamp-card p-4">
               <View className="flex-row items-center">
                 <View
                   className={`h-9 w-9 items-center justify-center rounded-full ${alertsWorking ? 'bg-success-bg' : 'bg-subtle'}`}

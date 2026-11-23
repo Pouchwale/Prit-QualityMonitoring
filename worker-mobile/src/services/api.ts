@@ -361,7 +361,14 @@ async function upload<T>(path: string, buildForm: () => FormData, onProgress?: U
 
 // ---- Auth ----
 
-export async function login(employeeId: string, password: string): Promise<Profile> {
+/** The password was right and the worker now chooses a shift (no sign-in yet). */
+export interface ShiftPrompt {
+  needsShift: true
+  currentShiftId: string | null
+  shifts: { id: string; name: string; startTime: string; endTime: string; isOpen: boolean; opensAt: string }[]
+}
+
+export async function login(employeeId: string, password: string, shiftId?: string): Promise<Profile | ShiftPrompt> {
   // An earlier sign-out that could not reach the server is finished first, so it can never remove
   // this sign-in's alert registration afterwards.
   await finishPendingSignOut()
@@ -369,7 +376,7 @@ export async function login(employeeId: string, password: string): Promise<Profi
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // One app for every role: the backend decides what this account may use.
-    body: JSON.stringify({ employeeId, password, app: 'mobile' })
+    body: JSON.stringify({ employeeId, password, app: 'mobile', askShift: true, ...(shiftId ? { shiftId } : {}) })
   })
   if (res.status === 429) {
     // Too many wrong passwords: the server's message says to wait.
@@ -379,6 +386,7 @@ export async function login(employeeId: string, password: string): Promise<Profi
   // The server's reason stays with the error (SHIFT_NOT_STARTED: outside the worker's shift).
   if (!res.ok) throw await errorFrom(res)
   const data = await res.json()
+  if (data.needsShift) return data as ShiftPrompt
   await saveTokens(data)
   return data.user
 }
@@ -582,6 +590,12 @@ export const getPlantStatus = () => request<PlantStatus>('GET', '/api/worker/pla
 /** Full address of a photo or video returned by the API. */
 export const fileUrl = (url: string) => (/^https?:\/\//.test(url) ? url : `${apiUrl}${url}`)
 
+/** A small version of a stored photo, for lists. A server that does not know it sends the full photo. */
+export const thumbUrl = (url: string) => {
+  const full = fileUrl(url)
+  return `${full}${full.includes('?') ? '&' : '?'}thumb=1`
+}
+
 export function getHistory(query: HistoryQuery = {}) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
@@ -598,13 +612,6 @@ export const getHistoryFilters = () => request<HistoryFilterOptions>('GET', '/ap
  * type, the mode, the open check and when the next check is due.
  */
 export const getMyMachines = () => request<AssignedMachine[]>('GET', '/api/worker/machines')
-
-/**
- * Starts a check on the machine without waiting for an alert. The schedule's open check is
- * reused when there is one, so a machine never ends up with two open checks of the same type.
- */
-export const startManualCheck = (machineId: string, activityId: string) =>
-  request<CheckSummary & { created: boolean }>('POST', `/api/worker/machines/${machineId}/checks`, { activityId })
 
 /**
  * Start Job: a planned job, or a new one with its PO No. and Item Code. The server works out the job's

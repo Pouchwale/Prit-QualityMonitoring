@@ -6,17 +6,17 @@ export type IconName = React.ComponentProps<typeof Ionicons>['name']
 
 /** Icon colours, matching the worker tokens in tailwind.config.js. */
 export const ICON_COLOR = {
-  ink: '#1D1D1F',
-  secondary: '#48484A',
-  muted: '#6E6E73',
-  faint: '#8E8E93',
-  accent: '#7F3D40',
+  ink: '#111111',
+  secondary: '#2E2E2E',
+  muted: '#4A4A4A',
+  faint: '#5F5F5F',
+  accent: '#D52A6C',
   white: '#FFFFFF',
-  success: '#1E7B34',
-  due: '#0B64B8',
-  missed: '#C1271D',
-  exception: '#A85200',
-  failed: '#C1271D'
+  success: '#047857',
+  due: '#0B6A94',
+  missed: '#B92F06',
+  exception: '#6B5F00',
+  failed: '#B92F06'
 } as const
 
 export type IconColor = keyof typeof ICON_COLOR

@@ -18,21 +18,23 @@ import {
   pushTokens,
   qualityCheckValues,
   qualityChecks,
+  scheduleTimers,
   schedules,
   shifts,
   users,
 } from '../db/schema'
+import { byShiftName } from '../lib/shiftOrder'
 import { exceptionDetailsError, idParam, readingText, validItemCode, validReading } from '../lib/validate'
 import { badRequest, conflict, forbidden, notFound } from '../lib/http'
 import { requireModule } from '../lib/permissions'
 import { audit } from '../lib/audit'
 import { MINUTE, addDays, dateKey, parseDateKey, startOfDay } from '../lib/time'
+import { checkLocked, checkLockedMessage } from '../services/checkLock'
 import { countChecks, listChecks, type CheckDto } from '../services/checks'
 import {
   MIN_MANUAL_WINDOW_MINUTES,
   currentSchedule,
   makeCheckCode,
-  openCheckOfSchedule,
   prepareChecks,
   prepareChecksForRead,
   refreshStatuses,
@@ -60,7 +62,7 @@ import { normalizeItemCode, requireItemCodeDepartment } from '../services/itemCo
 import { checkTypeInDepartment, checkTypeInScope, jobDepartmentOptions, userDepartmentId, userDepartmentScope } from '../services/checkTypeScope'
 import { VOICE_LANGUAGES, sendToUser } from '../services/notifications'
 import { resetScheduleTimer, settleNextDue } from '../services/monitoringTimer'
-import { activeExceptionReasons } from '../services/monitoringConfig'
+import { exceptionReasonsForWorker } from '../services/exceptionConfig'
 import {
   checkEvidenceUpload,
   cleanupTemp,
@@ -84,9 +86,6 @@ import { webPushPublicKey } from '../services/webPush'
 import { machineClosureOn, machineClosuresOn, type MachineClosure } from '../services/machineDays'
 
 export const workerRouter = Router()
-
-/** A check can be started this many minutes before its scheduled time. */
-const EARLY_START_MINUTES = 30
 
 /**
  * Checks a worker may see and submit: the checks assigned to them. The quality role (IPQC, QC or
@@ -134,6 +133,30 @@ async function assertRoleMachine(userId: string, machineId: string) {
   }
 }
 
+/**
+ * Refuses a machine picked for a check that has none: it must be one of the worker's machines and
+ * linked to this check's type in Check Types, so Lamination work cannot be saved on a Pouch machine.
+ */
+export async function assertCheckMachine(userId: string, machineId: string, activityId: string) {
+  await assertRoleMachine(userId, machineId)
+  const [link] = await db
+    .select({ machineId: machineActivities.machineId })
+    .from(machineActivities)
+    .where(and(eq(machineActivities.machineId, machineId), eq(machineActivities.activityId, activityId)))
+    .limit(1)
+  if (!link) throw badRequest('This machine is not set up for this check type. Select another machine.')
+}
+
+/** A check type linked to no machine in Check Types is done without one. */
+async function checkTypeUsesMachine(activityId: string) {
+  const [link] = await db
+    .select({ machineId: machineActivities.machineId })
+    .from(machineActivities)
+    .where(eq(machineActivities.activityId, activityId))
+    .limit(1)
+  return !!link
+}
+
 /** Every machine a worker may pick from: their IPQC / QC machines that are running today. */
 export async function workableMachineIds(userId: string): Promise<string[]> {
   const mine = await roleMachineIds(userId)
@@ -151,10 +174,11 @@ function openState(check: { status: CheckDto['status']; scheduledAt: Date; leave
     case 'IN_PROGRESS':
       return { canSubmit: true, message: null }
     case 'PENDING': {
-      const opensAt = new Date(check.scheduledAt).getTime() - EARLY_START_MINUTES * MINUTE
-      return Date.now() >= opensAt
+      // Time lock (services/checkLock.ts): a check opens at its scheduled time, never before.
+      const opensAt = new Date(check.scheduledAt)
+      return Date.now() >= opensAt.getTime()
         ? { canSubmit: true, message: null }
-        : { canSubmit: false, message: 'This check is not open yet.' }
+        : { canSubmit: false, message: checkLockedMessage(opensAt) }
     }
     case 'COMPLETED':
       return { canSubmit: false, message: 'This check is already submitted.' }
@@ -381,9 +405,19 @@ const notRunningMessage = (closure: MachineClosure) =>
  * plant is closed, or a machine day plan leaves the machine out. A machine the plan runs can be
  * started even on a closed day.
  */
-async function assertMachineRuns(machineId: string, at: Date) {
-  const closure = await machineClosureOn(machineId, at)
+async function assertMachineRuns(machineId: string, at: Date, userId: string) {
+  const closure = await machineClosureOn(machineId, at, await workerShiftTimes(userId))
   if (closure) throw badRequest(notRunningMessage(closure))
+}
+
+/** The times of the worker's shift: a night shift keeps running into a Weekly Off until it ends. */
+async function workerShiftTimes(userId: string) {
+  const [row] = await db
+    .select({ startTime: shifts.startTime, endTime: shifts.endTime })
+    .from(users)
+    .innerJoin(shifts, eq(users.shiftId, shifts.id))
+    .where(eq(users.id, userId))
+  return row ?? null
 }
 
 /**
@@ -453,7 +487,7 @@ workerRouter.get('/machines', async (req, res) => {
       .where(and(inArray(qualityChecks.machineId, ids), eq(qualityChecks.status, 'COMPLETED')))
       .groupBy(qualityChecks.machineId, qualityChecks.activityId),
     runningJobs(ids),
-    machineClosuresOn(ids, new Date()),
+    workerShiftTimes(req.user!.id).then((shift) => machineClosuresOn(ids, new Date(), shift)),
     plannedJobs(ids),
     jobCheckTypes(ids),
     jobDepartmentOptions(ids)
@@ -527,7 +561,9 @@ workerRouter.get('/machines', async (req, res) => {
           const last = lastDone.find((l) => l.machineId === machine.id && l.activityId === link.activityId)?.at ?? null
           const mode = jobBased ? 'JOB' : forType.length === 0 ? 'MANUAL' : forType.some((s) => s.schedule.mode === 'JOB') ? 'JOB' : 'INTERVAL'
           const jobActiveForMe = !!job && job.status === 'ACTIVE' && job.assignedWorkerId === me
-          const canStart = mine && link.allowManual && !closure && machine.isActive && machine.status === 'ACTIVE' && (!jobBased || jobActiveForMe)
+          // The next check is planned and its time has not come: it stays locked until then.
+          const lockedUntil = open && !openState(open).canSubmit ? open.scheduledAt : null
+          const canStart = mine && link.allowManual && !closure && !lockedUntil && machine.isActive && machine.status === 'ACTIVE' && (!jobBased || jobActiveForMe)
           return {
             activityId: link.activityId,
             activityName: link.name,
@@ -571,17 +607,19 @@ workerRouter.get('/machines', async (req, res) => {
                 ? closure.planned
                   ? notRunningMessage(closure)
                   : `The plant is closed today (${closure.label}).`
-                : !link.allowManual
-                  ? 'This check can only be done when it is due.'
-                  : jobBased && !jobActiveForMe
-                    ? job
-                      ? job.assignedWorkerId !== me
-                        ? `The job is with ${job.assignedWorkerName ?? 'another worker'}.`
-                        : job.status === 'STARTING'
-                          ? PRE_START_INCOMPLETE
-                          : 'The job is ending.'
-                      : 'Start a job to check this.'
-                    : 'This machine is not running.'
+                : lockedUntil
+                  ? checkLockedMessage(lockedUntil)
+                  : !link.allowManual
+                    ? 'This check can only be done when it is due.'
+                    : jobBased && !jobActiveForMe
+                      ? job
+                        ? job.assignedWorkerId !== me
+                          ? `The job is with ${job.assignedWorkerName ?? 'another worker'}.`
+                          : job.status === 'STARTING'
+                            ? PRE_START_INCOMPLETE
+                            : 'The job is ending.'
+                        : 'Start a job to check this.'
+                      : 'This machine is not running.'
           }
         })
       return {
@@ -649,7 +687,7 @@ workerRouter.get('/machines/:machineId/job-plan', async (req, res) => {
   const machineId = idParam(req, 'machineId')
   const q = z.object({ itemCode: z.string().trim().max(60).optional(), plannedJobId: z.uuid().optional() }).parse(req.query)
   await assertMachineUsable(machineId, req.user!.id)
-  await assertMachineRuns(machineId, new Date())
+  await assertMachineRuns(machineId, new Date(), req.user!.id)
   if (await runningJob(machineId)) throw conflict('A job is already running on this machine. End it before starting a new one.')
   let itemCode = q.itemCode ?? ''
   if (q.plannedJobId) {
@@ -712,7 +750,7 @@ workerRouter.post('/machines/:machineId/jobs', jobStart, async (req, res) => {
   if (!machine) throw notFound('Machine')
   if (!machine.isActive || machine.status !== 'ACTIVE') throw badRequest('This machine is not running.')
   await assertRoleMachine(req.user!.id, machineId)
-  await assertMachineRuns(machineId, new Date())
+  await assertMachineRuns(machineId, new Date(), req.user!.id)
 
   const { job, startCheckIds, department } = await startJob({
     machineId,
@@ -773,9 +811,8 @@ workerRouter.get('/jobs/:id/handover-options', jobChange, async (req, res) => {
       .select({ id: shifts.id, name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime })
       .from(shifts)
       .where(eq(shifts.isActive, true))
-      .orderBy(asc(shifts.startTime))
   ])
-  res.json({ shifts: shiftRows, workers: workers.filter((w) => w.id !== req.user!.id) })
+  res.json({ shifts: shiftRows.sort(byShiftName), workers: workers.filter((w) => w.id !== req.user!.id) })
 })
 
 /** Handover Job: the running job and its open checks move to the chosen worker, who is notified. */
@@ -860,8 +897,38 @@ workerRouter.get('/jobs/:id', async (req, res) => {
 
 
 /**
- * The worker starts a check without waiting for a notification. The schedule's open check is
- * reused when there is one, so a schedule never ends up with two open checks.
+ * The time lock on starting a check by hand. A check type on a schedule for this worker or machine
+ * is done only at its scheduled times: returns the check open now, refuses with the time the next
+ * one opens, and returns null when it has no schedule or nothing is planned.
+ */
+async function openScheduledCheck(userId: string, machineId: string, activityId: string, now: Date) {
+  const rows = await db
+    .select({ id: schedules.id })
+    .from(schedules)
+    .where(and(eq(schedules.activityId, activityId), eq(schedules.isActive, true), or(eq(schedules.workerId, userId), eq(schedules.machineId, machineId))))
+  if (rows.length === 0) return null
+  const ids = rows.map((r) => r.id)
+  const [open, timers] = await Promise.all([
+    db
+      .select()
+      .from(qualityChecks)
+      .where(and(inArray(qualityChecks.scheduleId, ids), inArray(qualityChecks.status, ['PENDING', 'DUE', 'IN_PROGRESS'])))
+      .orderBy(asc(qualityChecks.scheduledAt)),
+    db.select({ nextDueAt: scheduleTimers.nextDueAt }).from(scheduleTimers).where(inArray(scheduleTimers.scheduleId, ids))
+  ])
+  // A check already given to another worker stays theirs.
+  const mine = open.filter((c) => !c.workerId || c.workerId === userId)
+  if (open.length && !mine.length) throw conflict('This check is assigned to another worker.')
+  const due = mine.find((c) => c.status !== 'PENDING' || c.scheduledAt <= now)
+  if (due) return due
+  const next = [...mine.map((c) => c.scheduledAt), ...timers.flatMap((t) => (t.nextDueAt && t.nextDueAt > now ? [t.nextDueAt] : []))]
+  if (next.length) throw checkLocked(new Date(Math.min(...next.map((at) => at.getTime()))))
+  return null
+}
+
+/**
+ * The worker starts a check from the machine screen. A scheduled check type opens only when it is
+ * due (openScheduledCheck), so a schedule never ends up with two open checks or an early one.
  */
 workerRouter.post('/machines/:machineId/checks', async (req, res) => {
   const machineId = idParam(req, 'machineId')
@@ -898,14 +965,13 @@ workerRouter.post('/machines/:machineId/checks', async (req, res) => {
   if (!link) throw badRequest(`${activity.name} is not set up for ${machine.name}.`)
 
   const now = new Date()
-  await assertMachineRuns(machineId, now)
+  await assertMachineRuns(machineId, now, req.user!.id)
   await refreshStatuses()
   // The department of the work: the running job's, the check type's, else the worker's own.
   const myDepartment = await userDepartmentId(req.user!.id)
 
   if (activity.monitoring === 'JOB') {
-    // Job-based: checked within the job, by the worker responsible for it. Checking early brings the
-    // next interval check forward with every interval parameter (their intervals restart from it).
+    // Job-based: checked within the job, by the worker responsible for it, when an interval is due.
     const running = await runningJob(machineId)
     if (!running) throw conflict('Start a job on this machine first.')
     if (running.assignedWorkerId !== req.user!.id) throw forbidden(`The job is with ${running.assignedWorkerName ?? 'another worker'}.`)
@@ -917,6 +983,7 @@ workerRouter.post('/machines/:machineId/checks', async (req, res) => {
     return res.status(started.created ? 201 : 200).json({ ...summary(jobCheck), created: started.created })
   }
 
+  const scheduled = await openScheduledCheck(req.user!.id, machineId, activity.id, now)
   const current = await currentSchedule(machineId, activity.id, now)
   const shift = current?.shift ?? (await shiftAt(now))
   const windowMinutes = Math.max(shift?.graceMinutes ?? 0, MIN_MANUAL_WINDOW_MINUTES)
@@ -925,38 +992,19 @@ workerRouter.post('/machines/:machineId/checks', async (req, res) => {
 
   let checkId: string | null = null
   let created = false
-  if (current) {
-    const open = await openCheckOfSchedule(current.schedule.id)
-    // A check already given to another worker stays theirs.
-    if (open?.workerId && open.workerId !== req.user!.id) {
-      throw conflict('This check is assigned to another worker.')
-    }
-    if (open && (open.status !== 'PENDING' || open.scheduledAt <= new Date(now.getTime() + EARLY_START_MINUTES * MINUTE))) {
-      // A check is already open for this schedule: the worker fills that one in.
-      await db
-        .update(qualityChecks)
-        .set({ submissionType: 'MANUAL', workerId: req.user!.id, jobId: job?.id ?? open.jobId, departmentId: open.departmentId ?? job?.departmentId ?? activity.departmentId ?? myDepartment })
-        .where(eq(qualityChecks.id, open.id))
-      checkId = open.id
-    } else if (open) {
-      // The next check is further away: it becomes this manual check, so the schedule keeps
-      // exactly one open check and the old slot is never notified.
-      await db
-        .update(qualityChecks)
-        .set({
-          scheduledAt: now,
-          windowEndsAt,
-          status: 'DUE',
-          submissionType: 'MANUAL',
-          notifiedAt: now,
-          workerId: req.user!.id,
-          jobId: job?.id ?? null,
-          departmentId: open.departmentId ?? job?.departmentId ?? activity.departmentId ?? myDepartment
-        })
-        .where(eq(qualityChecks.id, open.id))
-      checkId = open.id
-      created = true
-    }
+  if (scheduled) {
+    // A check is due for this schedule: the worker fills that one in.
+    await db
+      .update(qualityChecks)
+      .set({
+        machineId: scheduled.machineId ?? machineId,
+        submissionType: 'MANUAL',
+        workerId: req.user!.id,
+        jobId: job?.id ?? scheduled.jobId,
+        departmentId: scheduled.departmentId ?? job?.departmentId ?? activity.departmentId ?? myDepartment
+      })
+      .where(eq(qualityChecks.id, scheduled.id))
+    checkId = scheduled.id
   }
 
   if (!checkId) {
@@ -1026,7 +1074,7 @@ workerRouter.post('/machines/:machineId/checks', async (req, res) => {
  */
 workerRouter.get('/plant-status', async (req, res) => {
   const ids = await workableMachineIds(req.user!.id)
-  const { plan, closure } = await machineClosuresOn(ids, new Date())
+  const { plan, closure } = await machineClosuresOn(ids, new Date(), await workerShiftTimes(req.user!.id))
   const plantClosed = closure
     ? { closed: true, date: closure.date, type: closure.type, label: closure.label, reason: closure.reason, weeklyOff: closure.weeklyOff }
     : null
@@ -1226,15 +1274,19 @@ workerRouter.get('/checks/:id', async (req, res) => {
   const [params, naReasons, exceptionReasonRows, job, machineRows] = await Promise.all([
     formParameters(activity.id, check.parameterIds),
     activeNaReasons(),
-    activeExceptionReasons(),
+    // The reasons this worker's department may use (Exception Configuration).
+    exceptionReasonsForWorker(req.user!.id),
     // A job check belongs to its own job; any other check to the job running now.
     check.jobId && check.kind !== 'SCHEDULED' ? jobDtoById(check.jobId) : (check.machineId ? runningJob(check.machineId) : Promise.resolve(null)),
-    roleMachineRows(req.user!.id)
+    checkMachineRows(req.user!.id, check.activityId, check.machineId)
   ])
 
+  const machineRequired = !!check.machineId || (await checkTypeUsesMachine(check.activityId))
   res.json({
     check: summary(check),
     machines: machineRows,
+    /** False for a check type with no machine: the form does not ask for one. */
+    machineRequired,
     /** Job Start / Job End checks cannot be skipped with an exception: the job waits for them. */
     allowException: check.kind === 'SCHEDULED' || check.kind === 'JOB_INTERVAL',
     activity: {
@@ -1285,6 +1337,25 @@ workerRouter.get('/checks/:id', async (req, res) => {
 /** The worker's IPQC / QC machines for a machine picker, by name. */
 async function roleMachineRows(userId: string) {
   const ids = await roleMachineIds(userId)
+  if (!ids.length) return []
+  return db
+    .select({ id: machines.id, name: machines.name, code: machines.code })
+    .from(machines)
+    .where(inArray(machines.id, ids))
+    .orderBy(asc(machines.name))
+}
+
+/**
+ * The machines offered on a check's form: the worker's machines linked to this check type. A check
+ * that already has its own machine always keeps it in the list.
+ */
+export async function checkMachineRows(userId: string, activityId: string, ownMachineId: string | null) {
+  const [mine, linked] = await Promise.all([
+    roleMachineIds(userId),
+    db.select({ id: machineActivities.machineId }).from(machineActivities).where(eq(machineActivities.activityId, activityId))
+  ])
+  const linkedIds = new Set(linked.map((l) => l.id))
+  const ids = mine.filter((id) => linkedIds.has(id) || id === ownMachineId)
   if (!ids.length) return []
   return db
     .select({ id: machines.id, name: machines.name, code: machines.code })
@@ -1396,15 +1467,21 @@ workerRouter.post('/checks/:id/submit', submitUpload, async (req, res) => {
     if (check.machineId && body.machineId && body.machineId !== check.machineId) {
       throw badRequest(`This check belongs to ${check.machineName ?? 'another machine'}.`)
     }
-    const machineId = check.machineId ?? body.machineId
-    if (!machineId) throw badRequest('Please select a machine')
-    const [mach] = await db
-      .select({ id: machines.id, name: machines.name, isActive: machines.isActive, status: machines.status })
-      .from(machines)
-      .where(eq(machines.id, machineId))
-    if (!mach) throw badRequest('Selected machine does not exist')
-    if (!check.machineId && (!mach.isActive || mach.status !== 'ACTIVE')) throw badRequest('This machine is not running.')
-    if (!check.machineId) await assertRoleMachine(req.user!.id, machineId)
+    // A check type with no machine is saved without one, whatever an older app still sends.
+    const usesMachine = !!check.machineId || (await checkTypeUsesMachine(check.activityId))
+    const machineId = check.machineId ?? (usesMachine ? body.machineId : null) ?? null
+    if (usesMachine && !machineId) throw badRequest('Please select a machine')
+    let machineName: string | null = null
+    if (machineId) {
+      const [mach] = await db
+        .select({ id: machines.id, name: machines.name, isActive: machines.isActive, status: machines.status })
+        .from(machines)
+        .where(eq(machines.id, machineId))
+      if (!mach) throw badRequest('Selected machine does not exist')
+      if (!check.machineId && (!mach.isActive || mach.status !== 'ACTIVE')) throw badRequest('This machine is not running.')
+      if (!check.machineId) await assertCheckMachine(req.user!.id, machineId, check.activityId)
+      machineName = mach.name
+    }
 
     const [activity] = await db.select().from(activities).where(eq(activities.id, check.activityId))
     const isJobCheck = check.kind !== 'SCHEDULED' && !!check.jobId
@@ -1572,7 +1649,7 @@ workerRouter.post('/checks/:id/submit', submitUpload, async (req, res) => {
           oldValue: { status: check.status },
           newValue: {
             machineId,
-            machineName: mach.name,
+            machineName,
             status,
             submissionType,
             itemCode,
@@ -1655,7 +1732,7 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, async (req, res) => {
       })
       .parse(req.body)
     // The reason must be one the admin offers now, and it decides whether a remark is needed.
-    const reason = (await activeExceptionReasons()).find((r) => r.label === body.reason)
+    const reason = (await exceptionReasonsForWorker(req.user!.id)).find((r) => r.label === body.reason)
     if (!reason) throw badRequest('Please choose a reason')
     if (reason.requiresRemark && !body.remark) throw badRequest('Please write a remark')
     // A reason that asks for a reading (Check Types → Exception reasons) cannot be sent without a valid one.
@@ -1678,7 +1755,8 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, async (req, res) => {
     if (check.machineId && body.machineId && body.machineId !== check.machineId) {
       throw badRequest(`This check belongs to ${check.machineName ?? 'another machine'}.`)
     }
-    const machineId = check.machineId ?? body.machineId ?? null
+    const usesMachine = !!check.machineId || (await checkTypeUsesMachine(check.activityId))
+    const machineId = check.machineId ?? (usesMachine ? body.machineId : null) ?? null
     const job = check.kind !== 'SCHEDULED' && check.jobId ? await jobDtoById(check.jobId) : machineId ? await runningJob(machineId) : null
     const itemCode = job ? (job.itemCode ?? '') : validItemCode(body.itemCode)
     // A typed Item Code decides the check's department (FGPO -> Pouch, FGLA -> Label, FGSL -> Sleeve:
@@ -1686,14 +1764,20 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, async (req, res) => {
     const itemDepartment = !job && itemCode ? await requireItemCodeDepartment(itemCode) : null
     const jobNo = job ? job.jobNo : body.jobNo
     // The reason decides whether the PO No. / Item Code is needed too (the Super Admin sets it per reason).
-    const missingDetails = exceptionDetailsError(machineId, jobNo || itemCode, !reason.requiresJobDetails)
+    const missingDetails = usesMachine
+      ? exceptionDetailsError(machineId, jobNo || itemCode, !reason.requiresJobDetails)
+      : reason.requiresJobDetails && !(jobNo || itemCode)
+      ? 'PO No. / Item Code is required for an Exception.'
+      : null
     if (missingDetails) throw badRequest(missingDetails)
     // A stopped or under-maintenance machine is often the reason for the exception, so only a
     // machine switched off in Machines is refused, never one whose status is Maintenance or Idle.
-    const [mach] = await db.select({ isActive: machines.isActive }).from(machines).where(eq(machines.id, machineId!))
-    if (!mach) throw badRequest('Selected machine does not exist')
-    if (!check.machineId && !mach.isActive) throw badRequest('This machine is switched off in Machines.')
-    if (!check.machineId) await assertRoleMachine(req.user!.id, machineId!)
+    if (machineId) {
+      const [mach] = await db.select({ isActive: machines.isActive }).from(machines).where(eq(machines.id, machineId))
+      if (!mach) throw badRequest('Selected machine does not exist')
+      if (!check.machineId && !mach.isActive) throw badRequest('This machine is switched off in Machines.')
+      if (!check.machineId) await assertCheckMachine(req.user!.id, machineId, check.activityId)
+    }
 
     // The reason's evidence settings (Check Types → Exception reasons): a required photo or video must
     // come with it. Whatever is sent is kept, also evidence the reason no longer asks for (older apps).

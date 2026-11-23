@@ -315,7 +315,7 @@ export function buildEmailHtml(opts: SendReportEmailOptions, videoCount: number,
         <td style="padding: 8px 10px; color: #334155;">${c.submittedAt ? formatDateTime(c.submittedAt) : '—'}</td>
         <td style="padding: 8px 10px; font-weight: 600; color: #1e3a8a;">${esc(c.itemCode || '—')}</td>
         <td style="padding: 8px 10px; color: #334155;">${esc(c.jobNo || '—')}</td>
-        <td style="padding: 8px 10px; color: #334155;">${esc(c.machineName)} (${esc(c.machineCode)})</td>
+        <td style="padding: 8px 10px; color: #334155;">${c.machineName ? `${esc(c.machineName)} (${esc(c.machineCode)})` : '—'}</td>
         <td style="padding: 8px 10px; color: #334155;">${esc(c.workerName)}</td>
         <td style="padding: 8px 10px; text-align: center;">
           <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; color: ${statusColor}; background: #f1f5f9;">

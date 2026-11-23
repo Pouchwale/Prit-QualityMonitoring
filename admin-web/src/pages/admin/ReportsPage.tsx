@@ -203,14 +203,17 @@ export const ReportsPage: React.FC = () => {
     setFilters(next)
   }
   const [downloading, setDownloading] = useState(false)
+  const { user, can } = useAuth()
+  // Report Sharing holds mail settings and recipients: an HOD needs Reports edit (the server checks it too).
+  const canSeeSharing = user?.role !== 'HOD' || can('reports', 'edit')
   // ?tab=sharing (e.g. from the report email failure popup) opens Report Sharing; ?tab=score the Score Summary.
   const [activeTab, setActiveTab] = useState<'reports' | 'score' | 'sharing'>(() => {
     const tab = new URLSearchParams(window.location.search).get('tab')
-    return tab === 'sharing' || tab === 'score' ? tab : 'reports'
+    return (tab === 'sharing' && canSeeSharing) || tab === 'score' ? tab : 'reports'
   })
   const notify = useToast()
   // PDF, CSV and print need the Export Reports module (the server checks the PDF as well).
-  const canExport = useAuth().can('reports', 'export')
+  const canExport = can('reports', 'export')
 
   /** Full Quality Monitoring Report, built on the server from the same filters. */
   const downloadReport = async () => {
@@ -494,15 +497,17 @@ export const ReportsPage: React.FC = () => {
               <ViewTab active={activeTab === 'score'} onClick={() => setActiveTab('score')} icon={<Trophy className="w-3.5 h-3.5" />}>
                 Score Summary
               </ViewTab>
-              <ViewTab active={activeTab === 'sharing'} onClick={() => setActiveTab('sharing')} icon={<Mail className="w-3.5 h-3.5" />}>
-                Report Sharing & Email
-              </ViewTab>
+              {canSeeSharing && (
+                <ViewTab active={activeTab === 'sharing'} onClick={() => setActiveTab('sharing')} icon={<Mail className="w-3.5 h-3.5" />}>
+                  Report Sharing & Email
+                </ViewTab>
+              )}
             </div>
           }
         />
       </div>
 
-      {activeTab === 'sharing' ? (
+      {activeTab === 'sharing' && canSeeSharing ? (
         <ReportSharingSection />
       ) : (
         <>

@@ -1,44 +1,46 @@
 import React from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Text } from './Text'
 import { Icon, ICON_COLOR, type IconName } from './Icon'
 
 /**
- * primary   filled accent, one per screen
- * tinted    accent-soft fill with accent text (secondary action)
- * secondary grey fill with ink text
+ * PouchWale pills with an ink stamp edge.
+ * primary   pink, one per screen
+ * tinted    yellow (secondary action)
+ * secondary white
  * plain     accent text only (tertiary)
- * warning / warningOutline: kept for older callers; drawn as the exception tint.
+ * destructive orange; warning / warningOutline yellow.
  */
 type Variant = 'primary' | 'tinted' | 'secondary' | 'plain' | 'destructive' | 'warning' | 'warningOutline'
 
 const CONTAINER: Record<Variant, string> = {
-  primary: 'bg-accent active:bg-accent-press',
-  tinted: 'bg-accent-soft active:opacity-80',
-  secondary: 'bg-subtle active:opacity-80',
+  primary: 'stamp-btn bg-pw-pink active:bg-pw-pink-shade',
+  tinted: 'stamp-btn bg-pw-yellow active:bg-pw-yellow-shade',
+  secondary: 'stamp-btn bg-surface active:bg-subtle',
   plain: 'bg-transparent active:opacity-60',
-  destructive: 'bg-missed-bg active:opacity-80',
-  warning: 'bg-exception-bg active:opacity-80',
-  warningOutline: 'bg-exception-bg active:opacity-80'
+  destructive: 'stamp-btn bg-pw-orange active:bg-pw-orange-shade',
+  warning: 'stamp-btn bg-pw-yellow active:bg-pw-yellow-shade',
+  warningOutline: 'stamp-btn bg-surface active:bg-subtle'
 }
 
 const LABEL: Record<Variant, string> = {
-  primary: 'text-white',
-  tinted: 'text-accent',
+  primary: 'text-ink',
+  tinted: 'text-ink',
   secondary: 'text-ink',
   plain: 'text-accent',
-  destructive: 'text-missed',
-  warning: 'text-exception',
-  warningOutline: 'text-exception'
+  destructive: 'text-ink',
+  warning: 'text-ink',
+  warningOutline: 'text-ink'
 }
 
 const TINT: Record<Variant, string> = {
-  primary: ICON_COLOR.white,
-  tinted: ICON_COLOR.accent,
+  primary: ICON_COLOR.ink,
+  tinted: ICON_COLOR.ink,
   secondary: ICON_COLOR.ink,
   plain: ICON_COLOR.accent,
-  destructive: ICON_COLOR.missed,
-  warning: ICON_COLOR.exception,
-  warningOutline: ICON_COLOR.exception
+  destructive: ICON_COLOR.ink,
+  warning: ICON_COLOR.ink,
+  warningOutline: ICON_COLOR.ink
 }
 
 interface Props {
@@ -73,7 +75,7 @@ export const Button: React.FC<Props> = ({
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel ?? label}
     accessibilityState={{ disabled: disabled || loading, busy: loading }}
-    className={`${size === 'compact' ? 'h-12' : 'h-[52px]'} flex-row items-center justify-center rounded-[14px] px-5 active:scale-[0.98] ${CONTAINER[variant]} ${disabled ? 'opacity-40' : ''} ${className}`}
+    className={`${size === 'compact' ? 'h-12' : 'h-[52px]'} flex-row items-center justify-center rounded-full px-5 active:scale-[0.98] ${CONTAINER[variant]} ${disabled ? 'opacity-40' : ''} ${className}`}
   >
     {loading ? (
       <View className="mr-2">
@@ -84,7 +86,7 @@ export const Button: React.FC<Props> = ({
         <Icon name={icon} size={20} color={TINT[variant]} />
       </View>
     ) : null}
-    <Text className={`text-[17px] font-semibold ${LABEL[variant]}`} numberOfLines={1}>
+    <Text className={`text-[15px] font-extrabold uppercase tracking-[0.6px] ${LABEL[variant]}`} numberOfLines={1}>
       {label}
     </Text>
   </Pressable>

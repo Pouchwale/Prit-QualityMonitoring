@@ -9,15 +9,14 @@ import {
   RefreshControl,
   ScrollView,
   Switch,
-  Text,
   TextInput,
   View,
   type KeyboardTypeOptions
 } from 'react-native'
+import { Text } from '../components/ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { KeyboardAvoider, KeyboardAwareScrollView, dismissKeyboard, useRevealInput } from '../utils/keyboard'
-import { VideoView, useVideoPlayer } from 'expo-video'
-import { cssInterop } from 'nativewind'
+import { LazyVideo } from '../components/LazyVideo'
 import { DatePicker } from '../components/DatePicker'
 import { TimePicker } from '../components/TimePicker'
 import { fileUrl } from '../services/api'
@@ -30,19 +29,16 @@ import { ICON_COLOR, Icon, type IconColor, type IconName } from './Icon'
 
 export { Icon, type IconName } from './Icon'
 
-cssInterop(VideoView, { className: 'style' })
-
 /*
- * Staff (Admin / Manager) UI kit. Calm, Apple-inspired: white inset grouped lists on the #F5F5F7
- * page, hairlines inside groups, no shadows, one maroon accent for actions and selection, and
- * status colours only for status. Every colour comes from the tokens in tailwind.config.js.
+ * Staff (Admin / Manager) UI kit in the PouchWale theme: yellow headers, white stamp cards with
+ * chunky ink edges, pink for actions and selection, and status colours only for status. Every colour comes from the tokens in tailwind.config.js.
  */
 
 /** Placeholder text (ink-faint). */
 const PLACEHOLDER = ICON_COLOR.faint
 /** Switch tracks: accent when on, the field grey when off (tokens staff-primary / staff-field). */
 const TRACK_ON = ICON_COLOR.accent
-const TRACK_OFF = '#D1D1D6'
+const TRACK_OFF = '#5F5F5F'
 const isWeb = Platform.OS === 'web'
 const HIT = { top: 4, bottom: 4, left: 4, right: 4 }
 
@@ -78,7 +74,7 @@ const IconCircle: React.FC<{ icon: IconName; tone?: IconTone }> = ({ icon, tone 
 )
 
 /** Hairline between rows of a grouped list, inset from the left edge. */
-const Hairline: React.FC<{ inset?: number }> = ({ inset = 16 }) => <View className="h-px bg-staff-line" style={{ marginLeft: inset }} />
+const Hairline: React.FC<{ inset?: number }> = ({ inset = 16 }) => <View className="h-0.5 bg-staff-line" style={{ marginLeft: inset }} />
 
 const Chevron: React.FC = () => <Icon name="chevron-forward" size={16} color="faint" />
 
@@ -123,7 +119,7 @@ const HeaderButton: React.FC<{ action: HeaderAction }> = ({ action }) =>
       hitSlop={HIT}
       className={`h-11 justify-center rounded-xl px-2 active:opacity-60 ${action.disabled ? 'opacity-40' : ''}`}
     >
-      <Text className={`text-[17px] font-semibold ${action.tone === 'danger' ? 'text-missed' : 'text-staff-accent'}`}>{action.label}</Text>
+      <Text className="text-[16px] font-extrabold text-staff-ink">{action.label}</Text>
     </Pressable>
   )
 
@@ -136,8 +132,8 @@ export const BackButton: React.FC<{ onPress: () => void }> = ({ onPress }) => (
     hitSlop={HIT}
     className="h-11 flex-row items-center pl-1 pr-2 active:opacity-60"
   >
-    <Icon name="chevron-back" size={24} color="accent" />
-    <Text className="text-[17px] leading-[22px] text-staff-accent">Back</Text>
+    <Icon name="chevron-back" size={24} color="ink" />
+    <Text className="text-[16px] font-extrabold leading-[22px] text-staff-ink">Back</Text>
   </Pressable>
 )
 
@@ -162,17 +158,17 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, back, right, ri
 
   if (showBack) {
     return (
-      <View className="bg-staff-bg" style={{ paddingTop: insets.top }}>
+      <View className="mb-2 border-b-2 border-ink bg-pw-yellow" style={{ paddingTop: insets.top }}>
         <View className="min-h-[48px] flex-row items-center justify-between gap-2 pl-2 pr-3">
           <BackButton onPress={nav.pop} />
           {trailing}
         </View>
         <View className="px-4 pb-2">
-          <Text className="text-[22px] font-semibold leading-[28px] text-staff-ink" numberOfLines={2} accessibilityRole="header">
+          <Text className="font-display text-[26px] uppercase leading-[28px] text-staff-ink" numberOfLines={2} accessibilityRole="header">
             {title}
           </Text>
           {subtitle ? (
-            <Text className="mt-0.5 text-[15px] leading-[20px] text-staff-muted" numberOfLines={2}>
+            <Text className="mt-0.5 text-[15px] font-semibold leading-[20px] text-staff-ink2" numberOfLines={2}>
               {subtitle}
             </Text>
           ) : null}
@@ -182,14 +178,14 @@ export const Header: React.FC<HeaderProps> = ({ title, subtitle, back, right, ri
   }
 
   return (
-    <View className="bg-staff-bg" style={{ paddingTop: insets.top }}>
+    <View className="mb-2 border-b-2 border-ink bg-pw-yellow" style={{ paddingTop: insets.top }}>
       <View className="min-h-[64px] flex-row items-end gap-3 px-4 pb-2 pt-4">
         <View className="flex-1">
-          <Text className="text-[28px] font-bold leading-[34px] text-staff-ink" numberOfLines={2} accessibilityRole="header">
+          <Text className="font-display text-[34px] uppercase leading-[36px] text-staff-ink" numberOfLines={2} accessibilityRole="header">
             {title}
           </Text>
           {subtitle ? (
-            <Text className="mt-0.5 text-[15px] leading-[20px] text-staff-muted" numberOfLines={2}>
+            <Text className="mt-0.5 text-[15px] font-semibold leading-[20px] text-staff-ink2" numberOfLines={2}>
               {subtitle}
             </Text>
           ) : null}
@@ -230,7 +226,7 @@ export const Screen: React.FC<ScreenProps> = ({ children, onRefresh, refreshing 
       {body}
       {footer ? (
         <KeyboardAvoider>
-          <View className="border-t border-staff-line bg-staff-card px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
+          <View className="border-t-2 border-ink bg-staff-card px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
             {footer}
           </View>
         </KeyboardAvoider>
@@ -285,7 +281,7 @@ export const Section: React.FC<{
 
 /** White rounded group on the page background. No border, no shadow. */
 export const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-  <View className={`overflow-hidden rounded-2xl bg-staff-card ${className}`}>{children}</View>
+  <View className={`overflow-hidden rounded-2xl bg-staff-card stamp-card ${className}`}>{children}</View>
 )
 
 /** An inset grouped list: one white group whose rows are separated by inset hairlines. */
@@ -566,7 +562,7 @@ const STAT_TEXT: Record<Tone, string> = {
 }
 
 export const Stat: React.FC<{ label: string; value: string | number; hint?: string; tone?: Tone }> = ({ label, value, hint, tone }) => (
-  <View className="min-w-[45%] flex-1 rounded-2xl bg-staff-card px-4 py-3.5">
+  <View className="min-w-[45%] flex-1 rounded-2xl bg-staff-card stamp-card px-4 py-3.5">
     <Text className="text-[13px] leading-[18px] text-staff-muted">{label}</Text>
     <Text className={`mt-1 text-[24px] font-bold leading-[30px] ${STAT_TEXT[tone ?? 'neutral']}`}>{value}</Text>
     {hint ? <Text className="text-[12px] leading-[16px] text-staff-muted">{hint}</Text> : null}
@@ -753,14 +749,14 @@ export const FormSection: React.FC<{ title: string; description?: string | null;
 
 // ---------------------------------------------------------------- buttons
 
-/** primary = accent fill · secondary = grey fill · tinted = soft accent · danger = soft red · ghost = accent text. */
+/** PouchWale pills: primary = pink · secondary = white · tinted = yellow · danger = orange · ghost = accent text. */
 type ButtonTone = 'primary' | 'secondary' | 'tinted' | 'danger' | 'ghost'
 
 const SMALL_BUTTON: Record<ButtonTone, { box: string; text: string; icon: IconColor }> = {
-  primary: { box: 'bg-staff-primary', text: 'text-white', icon: 'white' },
-  secondary: { box: 'bg-staff-fill', text: 'text-staff-ink', icon: 'ink' },
-  tinted: { box: 'bg-staff-accent-soft', text: 'text-staff-accent', icon: 'accent' },
-  danger: { box: 'bg-missed-bg', text: 'text-missed', icon: 'missed' },
+  primary: { box: 'stamp-btn bg-pw-pink', text: 'text-staff-ink', icon: 'ink' },
+  secondary: { box: 'stamp-btn bg-surface', text: 'text-staff-ink', icon: 'ink' },
+  tinted: { box: 'stamp-btn bg-pw-yellow', text: 'text-staff-ink', icon: 'ink' },
+  danger: { box: 'stamp-btn bg-pw-orange', text: 'text-staff-ink', icon: 'ink' },
   ghost: { box: '', text: 'text-staff-accent', icon: 'accent' }
 }
 
@@ -811,10 +807,10 @@ export const PrimaryButton: React.FC<{
     accessibilityRole="button"
     accessibilityLabel={accessibilityLabel ?? label}
     accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }} aria-disabled={!!(disabled || loading)} aria-busy={!!loading}
-    className={`h-12 flex-row items-center justify-center gap-2 rounded-[14px] px-5 active:opacity-80 ${tone === 'danger' ? 'bg-missed' : 'bg-staff-primary'} ${disabled ? 'opacity-40' : ''}`}
+    className={`h-12 flex-row items-center justify-center gap-2 rounded-full stamp-btn px-5 active:opacity-80 ${tone === 'danger' ? 'bg-pw-orange' : 'bg-pw-pink'} ${disabled ? 'opacity-40' : ''}`}
   >
-    {loading ? <ActivityIndicator color={ICON_COLOR.white} /> : icon ? <Icon name={icon} size={20} color="white" /> : null}
-    <Text className="text-[17px] font-semibold text-white">{label}</Text>
+    {loading ? <ActivityIndicator color={ICON_COLOR.ink} /> : icon ? <Icon name={icon} size={20} color="ink" /> : null}
+    <Text className="text-[15px] font-extrabold uppercase tracking-[0.6px] text-staff-ink">{label}</Text>
   </Pressable>
 )
 
@@ -827,8 +823,8 @@ export const IconButton: React.FC<{
   tone?: 'default' | 'danger' | 'accent'
   disabled?: boolean
 }> = ({ icon, onPress, accessibilityLabel, variant = 'outline', tone = 'default', disabled }) => {
-  const box = variant === 'filled' ? 'bg-staff-primary active:opacity-80' : variant === 'outline' ? 'bg-staff-fill active:bg-staff-press' : 'active:opacity-60'
-  const color: IconColor = variant === 'filled' ? 'white' : tone === 'danger' ? 'missed' : tone === 'accent' ? 'accent' : 'ink'
+  const box = variant === 'filled' ? 'stamp-btn bg-pw-pink active:bg-pw-pink-shade' : variant === 'outline' ? 'border-2 border-ink bg-surface active:bg-staff-press' : 'active:opacity-60'
+  const color: IconColor = variant === 'filled' ? 'ink' : tone === 'danger' ? 'missed' : tone === 'accent' ? 'accent' : 'ink'
   return (
     <Pressable
       onPress={onPress}
@@ -867,7 +863,7 @@ export const ActionRow: React.FC<{
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled }} aria-disabled={!!disabled}
-      className={`min-h-[52px] flex-row items-center gap-3 px-4 py-3 active:bg-staff-fill ${grouped ? '' : 'rounded-2xl bg-staff-card'} ${disabled ? 'opacity-40' : ''}`}
+      className={`min-h-[52px] flex-row items-center gap-3 px-4 py-3 active:bg-staff-fill ${grouped ? '' : 'rounded-2xl bg-staff-card stamp-card'} ${disabled ? 'opacity-40' : ''}`}
     >
       <Icon name={icon} size={22} color={danger ? 'missed' : 'muted'} />
       <View className="flex-1">
@@ -949,7 +945,7 @@ export const Input: React.FC<{
         }}
         onBlur={() => setFocused(false)}
         textAlignVertical={multiline ? 'top' : 'center'}
-        className={`rounded-xl border px-3.5 text-[16px] ${border} ${multiline ? 'min-h-[96px] py-2.5' : 'h-12'} ${editable ? 'bg-staff-card text-staff-ink' : 'bg-staff-fill text-staff-muted'}`}
+        className={`font-body rounded-xl border px-3.5 text-[16px] ${border} ${multiline ? 'min-h-[96px] py-2.5' : 'h-12'} ${editable ? 'bg-staff-card text-staff-ink' : 'bg-staff-fill text-staff-muted'}`}
       />
     </View>
   )
@@ -975,7 +971,7 @@ export const SearchField: React.FC<{ value: string; onChangeText: (v: string) =>
       autoCapitalize="none"
       accessibilityLabel={accessibilityLabel ?? placeholder}
       onFocus={() => reveal?.()}
-      className="h-11 flex-1 text-[16px] text-staff-ink"
+      className="h-11 flex-1 font-body text-[16px] text-staff-ink"
     />
     {value ? (
       <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search" className="h-11 w-11 items-center justify-center rounded-lg active:opacity-60">
@@ -1074,7 +1070,7 @@ function OptionSheet<T extends string>({
               autoCorrect={false}
               accessibilityLabel="Search options"
               onFocus={() => revealOption?.()}
-              className="h-11 flex-1 text-[16px] text-staff-ink"
+              className="h-11 flex-1 font-body text-[16px] text-staff-ink"
             />
           </View>
         </View>
@@ -1564,9 +1560,9 @@ const ToastContext = createContext<(kind: ToastKind, title: string, message?: st
 
 // Light status tints (the -line tokens) read well on the dark toast.
 const TOAST_ICON: Record<ToastKind, { name: IconName; color: string }> = {
-  success: { name: 'checkmark-circle', color: '#CBE7D2' },
-  error: { name: 'alert-circle', color: '#F3CBC7' },
-  warning: { name: 'warning', color: '#F2D7B8' }
+  success: { name: 'checkmark-circle', color: '#9FE3C3' },
+  error: { name: 'alert-circle', color: '#FFB59A' },
+  warning: { name: 'warning', color: '#FAF1A6' }
 }
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -1610,13 +1606,6 @@ export const useToast = () => useContext(ToastContext)
 
 // ---------------------------------------------------------------- evidence
 
-const VideoBlock: React.FC<{ uri: string }> = ({ uri }) => {
-  const player = useVideoPlayer(uri, (p) => {
-    p.loop = false
-  })
-  return <VideoView player={player} nativeControls contentFit="contain" className="h-56 w-full bg-black" />
-}
-
 /** Live-captured photo and video evidence with capture details. */
 export const EvidenceGallery: React.FC<{ media: MediaFile[]; workerName?: string | null; deviceInfo?: string | null }> = ({ media, workerName, deviceInfo }) => {
   const [zoom, setZoom] = useState<string | null>(null)
@@ -1628,10 +1617,10 @@ export const EvidenceGallery: React.FC<{ media: MediaFile[]; workerName?: string
         <View key={file.id} className={i > 0 ? 'border-t border-staff-line' : ''}>
           {file.kind === 'PHOTO' ? (
             <Pressable onPress={() => setZoom(fileUrl(file.url))} accessibilityRole="imagebutton" accessibilityLabel="Evidence photo, tap to enlarge">
-              <Image source={{ uri: fileUrl(file.url) }} resizeMode="contain" className="h-64 w-full bg-black" accessibilityLabel="Evidence photo" />
+              <Image source={{ uri: fileUrl(file.url) }} resizeMode="contain" resizeMethod="resize" className="h-64 w-full bg-black" accessibilityLabel="Evidence photo" />
             </Pressable>
           ) : (
-            <VideoBlock uri={fileUrl(file.url)} />
+            <LazyVideo uri={fileUrl(file.url)} />
           )}
           <View className="flex-row flex-wrap px-4 py-3">
             <View className="w-1/2 flex-row gap-2 pr-2">

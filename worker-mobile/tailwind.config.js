@@ -1,42 +1,77 @@
+const plugin = require('tailwindcss/plugin')
+
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   content: ['./App.tsx', './src/**/*.{ts,tsx}'],
   presets: [require('nativewind/preset')],
+  // React Native picks a weight by font file, so the font-* classes below name the files (App.tsx loads them).
+  corePlugins: { fontWeight: false },
   theme: {
     extend: {
-      // Shared design tokens — keep in sync with admin-web/src/index.css (@theme)
-      // Quality Monitoring design system (worker + staff screens). Calm neutrals, one brand accent
-      // (maroon from the app logo) and muted status colours that only ever mean a status.
+      // PouchWale theme, the same tokens as admin-web/src/index.css (@theme). Yellow, pink, blue and
+      // orange are the brand; white is the only neutral; ink draws text, borders and hard edges.
+      // Status colours keep their meaning: blue Due, orange Missed, yellow Exception, green Completed.
+      borderWidth: { DEFAULT: '2px' },
       colors: {
-        canvas: '#F5F5F7',
+        pw: {
+          yellow: '#F3E33F',
+          'yellow-tint': '#FAF1A6',
+          'yellow-shade': '#D9C92A',
+          pink: '#FE4587',
+          'pink-tint': '#FFB5D1',
+          'pink-shade': '#D52A6C',
+          blue: '#149EDA',
+          'blue-tint': '#9CD9EE',
+          'blue-shade': '#0E7BAB',
+          orange: '#FF561D',
+          'orange-tint': '#FFB59A',
+          'orange-shade': '#DB3E0B'
+        },
+        canvas: '#FFFFFF',
         surface: '#FFFFFF',
-        subtle: '#F0F0F3',
-        line: { DEFAULT: '#E3E3E8', strong: '#D1D1D6' },
-        ink: { DEFAULT: '#1D1D1F', secondary: '#48484A', muted: '#6E6E73', faint: '#8E8E93' },
-        accent: { DEFAULT: '#7F3D40', press: '#6A3235', soft: '#F4ECEC' },
-        success: { DEFAULT: '#1E7B34', bg: '#EDF7EF', line: '#CBE7D2' },
-        due: { DEFAULT: '#0B64B8', bg: '#EDF4FB', line: '#C6DDF3' },
-        missed: { DEFAULT: '#C1271D', bg: '#FCEFEE', line: '#F3CBC7' },
-        exception: { DEFAULT: '#A85200', bg: '#FDF3E8', line: '#F2D7B8' },
-        failed: { DEFAULT: '#C1271D', bg: '#FCEFEE', line: '#F3CBC7' },
+        subtle: '#FEFAD9',
+        line: { DEFAULT: '#FAF1A6', strong: '#111111' },
+        ink: { DEFAULT: '#111111', secondary: '#2E2E2E', muted: '#4A4A4A', faint: '#5F5F5F' },
+        accent: { DEFAULT: '#D52A6C', press: '#B31F58', soft: '#FFEFF5' },
+        success: { DEFAULT: '#047857', bg: '#E6F7EF', line: '#9FE3C3' },
+        due: { DEFAULT: '#0B6A94', bg: '#E6F5FB', line: '#9CD9EE' },
+        missed: { DEFAULT: '#B92F06', bg: '#FFF0EA', line: '#FFB59A' },
+        exception: { DEFAULT: '#6B5F00', bg: '#FEFAD9', line: '#D9C92A' },
+        failed: { DEFAULT: '#B92F06', bg: '#FFF0EA', line: '#FFB59A' },
         // Staff (Admin/Manager) screens use the same palette under their own names.
         staff: {
-          bg: '#F5F5F7',
+          bg: '#FFFFFF',
           card: '#FFFFFF',
-          fill: '#F0F0F3',
-          press: '#E5E5EA',
-          line: '#E5E5EA',
-          field: '#D1D1D6',
-          ink: '#1D1D1F',
-          ink2: '#48484A',
-          muted: '#6E6E73',
-          faint: '#8E8E93',
-          primary: '#7F3D40',
-          accent: '#7F3D40',
-          'accent-soft': '#F4ECEC'
+          fill: '#FEFAD9',
+          press: '#FAF1A6',
+          line: '#FAF1A6',
+          field: '#111111',
+          ink: '#111111',
+          ink2: '#2E2E2E',
+          muted: '#4A4A4A',
+          faint: '#5F5F5F',
+          primary: '#D52A6C',
+          accent: '#D52A6C',
+          'accent-soft': '#FFEFF5'
         }
       }
     }
   },
-  plugins: []
+  plugins: [
+    plugin(({ addUtilities }) => {
+      addUtilities({
+        '.font-body': { fontFamily: 'Mulish_500Medium' },
+        '.font-normal': { fontFamily: 'Mulish_500Medium' },
+        '.font-medium': { fontFamily: 'Mulish_600SemiBold' },
+        '.font-semibold': { fontFamily: 'Mulish_700Bold' },
+        '.font-bold': { fontFamily: 'Mulish_800ExtraBold' },
+        '.font-extrabold': { fontFamily: 'Mulish_800ExtraBold' },
+        '.font-black': { fontFamily: 'Mada_900Black' },
+        '.font-display': { fontFamily: 'Mada_900Black' },
+        // PouchWale stamp: a chunky ink edge, heavier on the bottom and right like a hard shadow.
+        '.stamp-card': { borderWidth: '2px', borderBottomWidth: '5px', borderRightWidth: '5px', borderColor: '#111111' },
+        '.stamp-btn': { borderWidth: '2px', borderBottomWidth: '4px', borderRightWidth: '4px', borderColor: '#111111' }
+      })
+    })
+  ]
 }

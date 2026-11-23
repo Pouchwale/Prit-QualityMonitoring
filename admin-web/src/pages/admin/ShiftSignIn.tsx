@@ -181,7 +181,7 @@ const LABEL: Record<NumberKey, string> = {
 const HINT: Record<NumberKey, string> = {
   reminderIntervalMinutes: '2 to 120. Stops as soon as the worker signs in.',
   maxReminders: '1 to 10, the first one included.',
-  earlyLoginMinutes: 'How long before the shift starts a worker may sign in.'
+  earlyLoginMinutes: 'For older app versions only. The current app lets workers choose any shift at sign-in.'
 }
 
 // ------------------------------------------------------------------------------- status (Workers page)

@@ -117,7 +117,7 @@ const DialogCard: React.FC<{ entry: Entry }> = ({ entry }) => {
   const main = ordered[ordered.length - 1]
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-scrim/45 backdrop-blur-[2px] animate-fade-in" onMouseDown={(e) => e.target === e.currentTarget && dismiss(entry)}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-scrim/45 animate-fade-in" onMouseDown={(e) => e.target === e.currentTarget && dismiss(entry)}>
       <div
         role="alertdialog"
         aria-modal="true"

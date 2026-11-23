@@ -1,5 +1,6 @@
 import React from 'react'
-import { View, Text, Pressable, Image } from 'react-native'
+import { View, Pressable, Image } from 'react-native'
+import { Text } from './ui/Text'
 import { Capture } from '../types'
 import { formatDuration, formatTime } from '../utils/format'
 import { Icon } from './ui/Icon'
@@ -36,7 +37,7 @@ export const EvidenceButton: React.FC<Props> = ({
     return (
       <View className="min-h-[60px] flex-row items-center rounded-xl bg-subtle py-2 pl-2 pr-1">
         {isPhoto ? (
-          <Image source={{ uri: capture.uri }} className="h-11 w-11 rounded-lg bg-line" resizeMode="cover" />
+          <Image source={{ uri: capture.uri }} className="h-11 w-11 rounded-lg bg-line" resizeMode="cover" resizeMethod="resize" />
         ) : (
           <View className="h-11 w-11 items-center justify-center rounded-lg bg-ink">
             <Icon name="play" size={18} color="white" />

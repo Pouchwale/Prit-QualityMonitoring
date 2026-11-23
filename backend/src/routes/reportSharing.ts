@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type RequestHandler } from 'express'
 import { z } from 'zod'
 import { requireModule, requireSuperAdmin } from '../lib/permissions'
 import { badRequest, HttpError } from '../lib/http'
@@ -92,8 +92,11 @@ const samplePreviewSchema = z.object({
 /** The settings for the audit log, without the password. */
 const auditView = (s: Record<string, unknown>) => ({ ...s, smtpPass: s.smtpPass ? '(set)' : null })
 
+/** Report Sharing holds mail settings and recipients: an HOD needs Reports edit, not just view. */
+const sharingView: RequestHandler = (req, res, next) => requireModule('reports', req.user?.role === 'HOD' ? 'edit' : 'view')(req, res, next)
+
 /** Fetch current automated email settings */
-reportSharingRouter.get('/settings', requireModule('reports', 'view'), async (_req, res) => {
+reportSharingRouter.get('/settings', sharingView, async (_req, res) => {
   const current = await getReportSharingSettings()
   // Mask password for safety in UI
   res.json({
@@ -160,7 +163,7 @@ reportSharingRouter.post('/test-smtp', requireModule('reports', 'manage'), async
 })
 
 /** Fetch email audit and delivery history */
-reportSharingRouter.get('/logs', requireModule('reports', 'view'), async (req, res) => {
+reportSharingRouter.get('/logs', sharingView, async (req, res) => {
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50))
   const offset = Math.max(0, Number(req.query.offset) || 0)
   const logs = await getReportEmailLogs(limit, offset)
@@ -201,7 +204,7 @@ reportSharingRouter.post('/logs/:id/retry', superAdminOnly, async (req, res) => 
 })
 
 /** Preview randomly sampled checks for a given period and percentage */
-reportSharingRouter.post('/sample-preview', requireModule('reports', 'view'), async (req, res) => {
+reportSharingRouter.post('/sample-preview', sharingView, async (req, res) => {
   const parsed = samplePreviewSchema.safeParse(req.body)
   if (!parsed.success) {
     throw badRequest(parsed.error.issues.map((i) => i.message).join(', '))

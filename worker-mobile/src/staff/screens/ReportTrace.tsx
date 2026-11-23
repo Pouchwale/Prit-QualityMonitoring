@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
+import { Text } from '../../components/ui/Text'
 import type { QualityCheck, TraceChange, TraceGroup, TraceReport, TraceWorker } from '../types'
 import { formatDateTime, plural } from '../format'
 import { Badge, List, ListFooterLink, MetricCard, MiniStat, Notice, Row, Section, StatusBadge } from '../ui'

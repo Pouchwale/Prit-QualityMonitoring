@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { View, Text, ScrollView, RefreshControl, Pressable, Image } from 'react-native'
+import { View, ScrollView, RefreshControl, Pressable, Image } from 'react-native'
+import { Text } from '../components/ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { fileUrl, getHistory, getHistoryFilters } from '../services/api'
+import { getHistory, getHistoryFilters, thumbUrl } from '../services/api'
 import { friendlyMessage } from '../utils/friendlyError'
 import { HistoryFilterOptions, HistoryItem, HistoryPage, HistoryQuery } from '../types'
 import { formatTime } from '../utils/format'
@@ -50,11 +51,11 @@ const HistoryRow: React.FC<{ item: HistoryItem; onPress: () => void }> = ({ item
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${item.machineName}, ${item.activityName}${item.departmentName ? `, ${item.departmentName}` : ''}, ${dayLabel(when)} ${formatTime(when)}`}
+      accessibilityLabel={`${[item.machineName, item.activityName].filter(Boolean).join(', ')}${item.departmentName ? `, ${item.departmentName}` : ''}, ${dayLabel(when)} ${formatTime(when)}`}
       className="min-h-[76px] flex-row items-center py-3 pl-4 pr-3 active:bg-subtle"
     >
       {item.photoUrl ? (
-        <Image source={{ uri: fileUrl(item.photoUrl) }} className="mr-3 h-12 w-12 rounded-[10px] bg-subtle" resizeMode="cover" />
+        <Image source={{ uri: thumbUrl(item.photoUrl) }} className="mr-3 h-12 w-12 rounded-[10px] bg-subtle" resizeMode="cover" resizeMethod="resize" />
       ) : (
         <View className="mr-3 h-12 w-12 items-center justify-center rounded-[10px] bg-subtle">
           <Icon name={item.hasVideo ? 'videocam-outline' : 'document-text-outline'} size={20} color="faint" />
@@ -64,12 +65,12 @@ const HistoryRow: React.FC<{ item: HistoryItem; onPress: () => void }> = ({ item
       <View className="flex-1">
         <View className="flex-row items-baseline">
           <Text className="flex-1 text-[17px] font-semibold text-ink" numberOfLines={1}>
-            {item.machineName}
+            {item.machineName ?? item.activityName}
           </Text>
           <Text className="ml-2 text-[14px] text-ink-muted">{formatTime(when)}</Text>
         </View>
         <Text className="mt-0.5 text-[14px] text-ink-secondary" numberOfLines={1}>
-          {department ? `${item.activityName} · ${department}` : item.activityName}
+          {!item.machineName ? department || item.activityName : department ? `${item.activityName} · ${department}` : item.activityName}
         </Text>
         <View className="mt-1 flex-row items-center">
           <StatusLabel status={item.status} />
@@ -153,9 +154,9 @@ export const HistoryScreen: React.FC<Props> = ({ refreshKey, onOpenRecord }) => 
   const totalPages = data?.totalPages ?? 1
 
   return (
-    <View className="flex-1 bg-canvas" style={{ paddingTop: insets.top }}>
+    <View className="flex-1 bg-pw-yellow" style={{ paddingTop: insets.top }}>
       <ScrollView
-        className="flex-1"
+        className="flex-1 bg-canvas"
         contentContainerClassName="px-5 pb-10"
         refreshControl={
           <RefreshControl

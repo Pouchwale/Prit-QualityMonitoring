@@ -213,7 +213,7 @@ export const AuditLogsPage: React.FC = () => {
                         </td>
                         <td className="whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center h-5 px-2 rounded-full text-[13px] font-medium ring-1 ring-inset ${actionTone(log.action)}`}
+                            className={`inline-flex items-center h-5 px-2 rounded-full text-[13px] font-medium ring-2 ring-inset ${actionTone(log.action)}`}
                             title={log.action}
                           >
                             {actionLabel(log.action)}
@@ -295,7 +295,7 @@ export const AuditLogsPage: React.FC = () => {
               <button
                 key={n}
                 type="button"
-                className={`${pageBtn} ${n === page ? 'bg-accent-soft text-accent-strong ring-1 ring-accent-line' : 'text-ink-secondary hover:bg-subtle'}`}
+                className={`${pageBtn} ${n === page ? 'bg-accent-soft text-accent-strong ring-2 ring-accent-line' : 'text-ink-secondary hover:bg-subtle'}`}
                 disabled={loading && n !== page}
                 onClick={() => setPage(n)}
                 aria-current={n === page ? 'page' : undefined}

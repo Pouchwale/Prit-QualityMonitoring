@@ -20,7 +20,7 @@ export const ThemeSwitch: React.FC = () => {
       className="group w-[44px] h-[40px] lg:h-9 shrink-0 rounded-md flex items-center justify-center"
     >
       <span
-        className={`relative w-9 h-5 rounded-full ring-1 ring-inset transition-colors duration-200 ${
+        className={`relative w-9 h-5 rounded-full ring-2 ring-inset transition-colors duration-200 ${
           dark ? 'bg-accent-fill ring-accent-fill' : 'bg-subtle ring-line-strong group-hover:ring-ink-faint/60'
         }`}
         aria-hidden

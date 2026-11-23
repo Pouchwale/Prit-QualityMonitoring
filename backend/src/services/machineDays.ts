@@ -1,9 +1,9 @@
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm'
 import { db } from '../db/client'
 import { machineDayPlanMachines, machineDayPlans, machines, users } from '../db/schema'
-import { dateKey } from '../lib/time'
+import { dateKey, shiftDayOf } from '../lib/time'
 import { invalidateCheckGeneration } from './checkGenerator'
-import { closureOn, machineOffFn, plansBetween, removeChecksIfClosed } from './plantCalendar'
+import { closureOn, machineOffBetween, machineOffFn, plansBetween, removeChecksIfClosed } from './plantCalendar'
 
 /**
  * Machine day plans: an Admin or Manager chooses, for one date, exactly which machines run.
@@ -37,24 +37,30 @@ export interface MachineClosure {
  * Why a machine does not run at an instant's date, or null when it runs: a plan for the date
  * decides (listed: runs; unlisted: "Not scheduled to run"), otherwise the plant calendar.
  */
-export async function machineClosureOn(machineId: string, at: Date): Promise<MachineClosure | null> {
-  return (await machineClosuresOn([machineId], at)).get(machineId) ?? null
+export async function machineClosureOn(machineId: string, at: Date, workShift?: WorkShift | null): Promise<MachineClosure | null> {
+  return (await machineClosuresOn([machineId], at, workShift)).get(machineId) ?? null
 }
 
+/** The shift a worker is on: their night shift keeps running into a Weekly Off until it ends. */
+type WorkShift = { startTime: string; endTime: string }
+
 /** machineClosureOn for several machines at once. Machines that run are absent from the map. */
-export async function machineClosuresOn(machineIds: string[], at: Date) {
+export async function machineClosuresOn(machineIds: string[], at: Date, workShift?: WorkShift | null) {
   const key = dateKey(at)
   const [plans, closure] = await Promise.all([plansBetween(key, key), closureOn(at)])
   const plan = plans.get(key)
+  const shiftDay = workShift ? shiftDayOf(at, workShift) : key
+  const off = !plan && closure?.weeklyOff && shiftDay !== key ? await machineOffBetween(at, at) : null
   const result = new Map<string, MachineClosure>()
   for (const id of machineIds) {
     if (plan) {
       if (!plan.has(id)) result.set(id, { date: key, label: NOT_SCHEDULED_LABEL, reason: null, planned: true, plantClosed: !!closure })
-    } else if (closure) {
+    } else if (closure && (!off || off(id, key, shiftDay))) {
       result.set(id, { date: key, label: closure.label, reason: closure.reason, planned: false, plantClosed: true })
     }
   }
-  return { get: (id: string) => result.get(id) ?? null, plan: plan ?? null, closure }
+  const nightShiftRunning = !!off && !off(null, key, shiftDay)
+  return { get: (id: string) => result.get(id) ?? null, plan: plan ?? null, closure: nightShiftRunning ? null : closure }
 }
 
 export interface PlanDto {

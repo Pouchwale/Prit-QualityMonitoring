@@ -162,7 +162,7 @@ export const BreakdownsPage: React.FC<{ onCountsChange?: () => void }> = ({ onCo
                               src={mediaUrl(b.photoUrl)}
                               alt={`Breakdown photo of ${b.machineName}`}
                               loading="lazy"
-                              className="w-10 h-10 shrink-0 rounded-md object-cover ring-1 ring-line bg-subtle"
+                              className="w-10 h-10 shrink-0 rounded-md object-cover ring-2 ring-line bg-subtle"
                             />
                           )}
                           <span className="line-clamp-2 text-ink-secondary" title={b.reason}>
@@ -305,7 +305,7 @@ const ReviewModal: React.FC<{ breakdown: MachineBreakdown; canApprove: boolean; 
           </div>
           {d.photoUrl ? (
             <a href={mediaUrl(d.photoUrl)} target="_blank" rel="noreferrer" className="block w-fit" title="Open the photo full size">
-              <img src={mediaUrl(d.photoUrl)} alt={`Breakdown photo of ${d.machineName}`} className="max-h-72 max-w-full rounded-md ring-1 ring-line object-contain bg-subtle" />
+              <img src={mediaUrl(d.photoUrl)} alt={`Breakdown photo of ${d.machineName}`} className="max-h-72 max-w-full rounded-md ring-2 ring-line object-contain bg-subtle" />
             </a>
           ) : (
             <p className="text-[13.5px] text-ink-muted">No photo (reported before photos were required).</p>

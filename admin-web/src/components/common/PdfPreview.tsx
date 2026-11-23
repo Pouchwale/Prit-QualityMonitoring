@@ -64,7 +64,7 @@ export const PdfPreview: React.FC<{
 
   if (!path) return null
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-scrim/45 backdrop-blur-[2px] animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-scrim/45 animate-fade-in">
       <div
         ref={ref}
         role="dialog"

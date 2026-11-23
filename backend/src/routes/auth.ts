@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
 import { z } from 'zod'
 import { eq, lt, sql } from 'drizzle-orm'
 import { db } from '../db/client'
@@ -15,10 +15,14 @@ import {
   type ClientApp
 } from '../lib/auth'
 import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from '../lib/loginLimiter'
-import { offShiftMessage, recordShiftLogin, recordShiftLogout, signInWindow } from '../services/workerShifts'
+import { chosenShiftWindow, offShiftMessage, recordShiftLogin, recordShiftLogout, shiftChoices, signInWindow, type SignInWindow } from '../services/workerShifts'
+import { moveRemainingChecks } from '../services/shiftTaskCarry'
+import { syncWorkerSchedules } from '../services/workerScheduleSync'
+import { invalidateCheckGeneration } from '../services/checkGenerator'
 import { HttpError, notFound } from '../lib/http'
 import { audit } from '../lib/audit'
 import { loadAccess } from '../lib/permissions'
+import { masterLinkFor, verifyMasterLogin } from '../services/masterLogin'
 
 export const authRouter = Router()
 
@@ -62,37 +66,75 @@ export async function loadProfile(userId: string) {
   return { ...row, ...(await loadAccess(row.id, row.role)) }
 }
 
+/**
+ * The worker chose another shift at sign-in: it becomes their shift, their Check Schedules and the
+ * Pending / Missed checks left from the previous shift move with it, all or nothing. It stays their
+ * shift until they choose again, so on a day they do not sign in (or after a weekly off) their
+ * checks are still created from the last shift they worked.
+ */
+async function applyShiftChoice(req: Request, worker: typeof users.$inferSelect, shiftId: string) {
+  if (worker.shiftId === shiftId) return
+  try {
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ shiftId }).where(eq(users.id, worker.id))
+      await syncWorkerSchedules(tx, req, worker, shiftId)
+      await moveRemainingChecks(tx, req, worker.id, worker.shiftId, shiftId)
+      await audit(req, 'SELECT_SHIFT_AT_LOGIN', 'User', worker.id, { oldValue: { shiftId: worker.shiftId }, newValue: { shiftId } }, tx)
+    })
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 409) {
+      throw new HttpError(409, 'Your checks could not be moved to this shift. Choose your previous shift or ask your supervisor.', 'SHIFT_CHOICE_FAILED')
+    }
+    throw err
+  }
+  invalidateCheckGeneration()
+}
+
 authRouter.post('/login', async (req, res) => {
   const body = z
     .object({
       employeeId: z.string().trim().min(1, 'Enter your employee ID'),
       password: z.string().min(1, 'Enter your password'),
       /** mobile: the app for every role. worker: older app versions (Workers only). admin: the web panel. */
-      app: z.enum(['mobile', 'worker', 'admin'])
+      app: z.enum(['mobile', 'worker', 'admin']),
+      /** This app can show the shift picker. Older apps leave it out and sign in on the worker's shift. */
+      askShift: z.boolean().optional(),
+      /** The shift the worker chose from the picker. */
+      shiftId: z.string().uuid().optional()
     })
     .parse(req.body)
 
+  // An account linked to GP3 Home signs in with its GP3 Home username or its Employee ID; both count
+  // as one account for the failed-attempt limit.
+  const masterLink = masterLinkFor(body.employeeId)
+  const loginId = masterLink?.employeeId ?? body.employeeId
   const ip = req.ip ?? ''
-  assertLoginAllowed(ip, body.employeeId)
+  assertLoginAllowed(ip, loginId)
 
   const [user] = await db
     .select()
     .from(users)
-    .where(sql`lower(${users.employeeId}) = lower(${body.employeeId})`)
+    .where(sql`lower(${users.employeeId}) = lower(${loginId})`)
 
   // An unknown employee ID takes as long as a wrong password, so the answer time does not tell
   // which employee IDs exist.
-  const passwordOk = await verifyPassword(body.password, user?.passwordHash ?? (await dummyHash))
+  let passwordOk = await verifyPassword(body.password, user?.passwordHash ?? (await dummyHash))
+  // This app's own password still works; otherwise a linked Worker's GP3 Home password is checked there.
+  if (!passwordOk && masterLink && user?.role === 'WORKER') passwordOk = await verifyMasterLogin(masterLink, body.password)
   if (!user || !passwordOk) {
-    recordLoginFailure(ip, body.employeeId)
+    recordLoginFailure(ip, loginId)
     throw new HttpError(401, 'Wrong employee ID or password')
   }
-  recordLoginSuccess(ip, body.employeeId)
+  recordLoginSuccess(ip, loginId)
   if (!user.isActive) {
     throw new HttpError(403, 'Your account is disabled. Please contact your supervisor.')
   }
   if (body.app === 'worker' && (user.role !== 'WORKER' || !user.appAccess)) {
     throw new HttpError(403, 'This account cannot use the worker app. Please contact your supervisor.')
+  }
+  // The mobile app has no HOD screens: HODs use the web admin panel.
+  if (body.app === 'mobile' && user.role === 'HOD') {
+    throw new HttpError(403, 'HOD accounts sign in to the web admin panel.')
   }
   if (body.app === 'mobile' && !user.appAccess) {
     throw new HttpError(403, MOBILE_ACCESS_OFF)
@@ -103,14 +145,7 @@ authRouter.post('/login', async (req, res) => {
 
   const app: ClientApp = body.app === 'admin' ? 'web' : 'mobile'
 
-  // A worker's app sign-in belongs to their shift (services/workerShifts.ts): between shifts it
-  // waits for the next one; on shift it lasts until the shift ends.
   const now = new Date()
-  const shiftWindow = user.role === 'WORKER' && app === 'mobile' ? await signInWindow(user.id, now) : ({ kind: 'none' } as const)
-  if (shiftWindow.kind === 'off') throw new HttpError(403, offShiftMessage(shiftWindow), 'SHIFT_NOT_STARTED')
-  const shiftBlock = shiftWindow.kind === 'on' ? shiftWindow.block : null
-
-  await db.update(users).set({ lastLoginAt: now }).where(eq(users.id, user.id))
   req.user = {
     id: user.id,
     name: user.name,
@@ -119,6 +154,26 @@ authRouter.post('/login', async (req, res) => {
     app,
     ...(await loadAccess(user.id, user.role))
   }
+
+  // Password is right: the worker now chooses a shift (answered without tokens), then signs in with it.
+  let chosenWindow: SignInWindow | null = null
+  if (user.role === 'WORKER' && app === 'mobile' && (body.askShift || body.shiftId)) {
+    const choices = await shiftChoices(user.id, now)
+    if (choices && !body.shiftId) return res.json({ needsShift: true, ...choices })
+    if (choices && body.shiftId) {
+      chosenWindow = choices.shifts.some((s) => s.id === body.shiftId) ? await chosenShiftWindow(user.id, body.shiftId, now) : null
+      if (!chosenWindow) throw new HttpError(409, 'That shift cannot be chosen now. Please choose another.', 'SHIFT_NOT_OPEN')
+      await applyShiftChoice(req, user, body.shiftId)
+    }
+  }
+
+  // A worker's app sign-in belongs to their shift (services/workerShifts.ts): a shift they picked
+  // lasts until it ends; without a pick, between shifts it waits for the next one.
+  const shiftWindow: SignInWindow = chosenWindow ?? (user.role === 'WORKER' && app === 'mobile' ? await signInWindow(user.id, now) : { kind: 'none' })
+  if (shiftWindow.kind === 'off') throw new HttpError(403, offShiftMessage(shiftWindow), 'SHIFT_NOT_STARTED')
+  const shiftBlock = shiftWindow.kind === 'on' ? shiftWindow.block : null
+
+  await db.update(users).set({ lastLoginAt: now }).where(eq(users.id, user.id))
   const shiftLogin = shiftBlock ? await recordShiftLogin(user.id, shiftBlock, now) : null
   await audit(req, 'LOGIN', 'User', user.id, {
     newValue: {

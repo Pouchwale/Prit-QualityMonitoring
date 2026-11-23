@@ -1,8 +1,8 @@
 import React from 'react'
 
 /**
- * The surface every page section sits on (design-system/MASTER.md "Cards"): white, hairline border,
- * 10px radius, one soft shadow. `padded` adds the standard inner padding; leave it off when the card
+ * The surface every page section sits on (PouchWale stamp card): white, chunky ink border,
+ * 12px radius, a hard offset shadow. `padded` adds the standard inner padding; leave it off when the card
  * holds a full-bleed table or list.
  */
 export const Card: React.FC<{ className?: string; padded?: boolean; children: React.ReactNode } & React.HTMLAttributes<HTMLElement>> = ({
@@ -30,15 +30,15 @@ interface CardHeaderProps {
 
 /** Card title row: optional icon tile, title, one-line subtitle and actions on the right. */
 export const CardHeader: React.FC<CardHeaderProps> = ({ title, subtitle, info, icon, actions, className = '' }) => (
-  <div className={`flex items-center justify-between gap-3 px-4 pt-3.5 pb-3 border-b border-line ${className}`}>
+  <div className={`flex items-center justify-between gap-3 px-4 pt-3.5 pb-3 border-b border-line-strong ${className}`}>
     <div className="flex items-center gap-2.5 min-w-0">
       {icon && (
-        <span className="w-7 h-7 shrink-0 rounded-md bg-subtle text-ink-secondary flex items-center justify-center" aria-hidden>
+        <span className="w-8 h-8 shrink-0 rounded-full border border-line-strong bg-subtle text-ink flex items-center justify-center" aria-hidden>
           {icon}
         </span>
       )}
       <div className="min-w-0">
-        <h2 className="flex items-center gap-1.5 text-[15px] font-semibold text-ink leading-tight truncate">
+        <h2 className="flex items-center gap-1.5 text-[16px] text-ink leading-tight truncate">
           {title}
           {info && <InfoTip text={info} />}
         </h2>
@@ -67,7 +67,7 @@ export const InfoTip: React.FC<{ text: string; className?: string }> = ({ text, 
     </button>
     <span
       aria-hidden="true"
-      className="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 w-64 -translate-x-1/2 rounded-md bg-inverse px-2.5 py-2 text-[13px] font-normal leading-snug text-white opacity-0 shadow-[var(--shadow-pop)] transition-opacity duration-150 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100 normal-case tracking-normal text-left"
+      className="pointer-events-none hidden group-hover/tip:block group-focus-within/tip:block absolute left-1/2 top-full z-30 mt-1.5 w-64 -translate-x-1/2 max-lg:fixed max-lg:inset-x-4 max-lg:top-20 max-lg:z-50 max-lg:mt-0 max-lg:w-auto max-lg:translate-x-0 rounded-md bg-inverse px-2.5 py-2 text-[13px] font-normal leading-snug text-white shadow-[var(--shadow-pop)] normal-case tracking-normal text-left"
     >
       {text}
     </span>
@@ -84,11 +84,11 @@ export const EmptyState: React.FC<{ icon?: React.ReactNode; title: string; hint?
 }) => (
   <div className={`flex flex-col items-center justify-center text-center ${compact ? 'py-6 px-4' : 'py-10 px-6'}`} role="status">
     {icon && (
-      <span className="mb-2.5 w-9 h-9 rounded-full bg-subtle text-ink-faint flex items-center justify-center" aria-hidden>
+      <span className="mb-2.5 w-12 h-12 rounded-full border border-line-strong bg-subtle text-ink flex items-center justify-center" aria-hidden>
         {icon}
       </span>
     )}
-    <div className="text-[14.5px] font-medium text-ink-secondary">{title}</div>
+    <div className="text-[15px] font-extrabold text-ink">{title}</div>
     {hint && <div className="mt-0.5 text-[13.5px] text-ink-muted max-w-sm">{hint}</div>}
     {action && <div className="mt-3">{action}</div>}
   </div>

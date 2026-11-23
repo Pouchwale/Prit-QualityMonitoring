@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, View } from 'react-native'
+import { Text } from '../components/ui/Text'
 import type { Activity, Department, Machine, Shift, User } from './types'
 import { useQuery } from './useQuery'
 import { addDaysKey, dateKey, formatKey } from './format'

@@ -62,7 +62,7 @@ export const MachinesRunningSection: React.FC<{
         <p className="text-[13.5px] text-ink-muted">Loading…</p>
       ) : plan ? (
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 max-w-full min-h-[22px] px-2 py-0.5 rounded-full bg-accent-soft text-accent-strong ring-1 ring-inset ring-accent-line text-[13.5px]">
+          <div className="inline-flex items-center gap-1.5 max-w-full min-h-[22px] px-2 py-0.5 rounded-full bg-accent-soft text-accent-strong ring-2 ring-inset ring-accent-line text-[13.5px]">
             <span className="w-1.5 h-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
             <span className="font-semibold">
               {plan.machineIds.length === 0
@@ -84,7 +84,7 @@ export const MachinesRunningSection: React.FC<{
       ) : (
         <div className="space-y-1">
           <div
-            className={`inline-flex items-center gap-1.5 h-[22px] px-2 rounded-full ring-1 ring-inset text-[13.5px] font-medium ${
+            className={`inline-flex items-center gap-1.5 h-[22px] px-2 rounded-full ring-2 ring-inset text-[13.5px] font-medium ${
               plantClosed ? 'bg-subtle text-ink-muted ring-line' : 'bg-success-bg text-success ring-success-line'
             }`}
           >
@@ -298,7 +298,7 @@ const MachinePickerModal: React.FC<{
                     </span>
                   </span>
                   <span
-                    className={`inline-flex items-center h-5 px-1.5 rounded-full ring-1 ring-inset text-[12.5px] font-semibold uppercase tracking-wide ${
+                    className={`inline-flex items-center h-5 px-1.5 rounded-full ring-2 ring-inset text-[12.5px] font-semibold uppercase tracking-wide ${
                       on ? 'bg-success-bg text-success ring-success-line' : 'bg-surface text-ink-muted ring-line'
                     }`}
                     aria-hidden
