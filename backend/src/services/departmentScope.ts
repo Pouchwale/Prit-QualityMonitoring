@@ -62,9 +62,14 @@ export async function departmentScope(user: Pick<AuthUser, 'id' | 'role'>): Prom
 const FORBIDDEN = 'This belongs to another department'
 
 /** The department a request filters by: any of the caller's departments, never another one. */
-export function scopedDepartmentId(scope: DepartmentScope, requested?: string): string | undefined {
-  if (!scope.restricted || !requested) return requested
-  if (!scope.departmentIds.includes(requested)) throw new HttpError(403, 'This department is not yours')
+export function scopedDepartmentId(scope: DepartmentScope, requested?: string): string | undefined
+export function scopedDepartmentId(scope: DepartmentScope, requested?: string | string[]): string | string[] | undefined
+/** The departments asked for (one or several), each checked against a restricted account's own. */
+export function scopedDepartmentId(scope: DepartmentScope, requested?: string | string[]): string | string[] | undefined {
+  if (!scope.restricted || !requested || (Array.isArray(requested) && !requested.length)) return requested
+  for (const id of Array.isArray(requested) ? requested : [requested]) {
+    if (!scope.departmentIds.includes(id)) throw new HttpError(403, 'This department is not yours')
+  }
   return requested
 }
 
@@ -105,6 +110,41 @@ export function checkScopeWhere(scope: DepartmentScope): SQL | undefined {
   const depts = sql.join(scope.departmentIds.map((d) => sql`${d}::uuid`), sql`, `)
   const roles = sql.join(workerRoles(scope).map((r) => sql`${r}`), sql`, `)
   return sql`(${qualityChecks.module}::text in (${mods}) and (${qualityChecks.departmentId} in (${depts}) or (${qualityChecks.departmentId} is null and ${qualityChecks.workerId} in (select su.id from users su where su.role = 'WORKER' and su.worker_quality_role in (${roles}) and su.department_id in (${depts})))))`
+}
+
+// ---------------------------------------------------------------------------- Worker requests
+
+/**
+ * Hierarchy-based approval of worker requests (leave of every kind, shift changes, machine
+ * breakdowns): a request goes to the Manager of the worker's own department. A Manager sees and
+ * decides only the requests of workers whose department is exactly theirs — not the departments
+ * their area covers for quality work, and never another department's. Admins and the Super Admin
+ * see every request (oversight, and the fallback for a department without a Manager); other roles
+ * follow their permissions as before.
+ *
+ * Returns the worker ids a user may handle requests for; null: everyone.
+ */
+export async function requestWorkerIds(user: Pick<AuthUser, 'id' | 'role'>): Promise<string[] | null> {
+  if (user.role !== 'MANAGER') return null
+  const [me] = await db.select({ departmentId: users.departmentId }).from(users).where(eq(users.id, user.id))
+  if (!me?.departmentId) return []
+  return (await db.select({ id: users.id }).from(users).where(and(eq(users.role, 'WORKER'), eq(users.departmentId, me.departmentId)))).map((r) => r.id)
+}
+
+/** Refuses a request of a worker outside the user's department (403), per requestWorkerIds. */
+export async function assertRequestWorker(user: Pick<AuthUser, 'id' | 'role'>, workerId: string | null | undefined) {
+  const ids = await requestWorkerIds(user)
+  if (ids && (!workerId || !ids.includes(workerId))) throw new HttpError(403, "This request belongs to another department's manager")
+}
+
+/** The active Manager(s) of a worker's department: who a new request of theirs goes to. */
+export async function departmentManagersOf(workerId: string) {
+  const [w] = await db.select({ departmentId: users.departmentId }).from(users).where(eq(users.id, workerId))
+  if (!w?.departmentId) return []
+  return db
+    .select({ id: users.id, name: users.name, email: users.email })
+    .from(users)
+    .where(and(eq(users.role, 'MANAGER'), eq(users.isActive, true), eq(users.departmentId, w.departmentId)))
 }
 
 /** Refuses a worker outside the scope (403). Admins and the Super Admin pass. */

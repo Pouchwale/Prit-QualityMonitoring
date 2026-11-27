@@ -1,15 +1,15 @@
 import React, { useState } from 'react'
-import { AlertTriangle, CheckCircle2, ClipboardList, FileText, Gauge, ListChecks, Trophy, UserRound, X, XCircle } from 'lucide-react'
-import type { User } from '../../../types'
+import { CheckCircle2, FileText, Info, Trophy, X, XCircle } from 'lucide-react'
+import type { Department, User } from '../../../types'
+import { MultiSelect } from '../../../components/common/FilterBar'
 import { useApi } from '../../../lib/useApi'
+import { splitList, usePersistentString } from '../../../lib/usePersistentState'
 import { download, errorText } from '../../../lib/api'
 import { formatDate, formatTime } from '../../../lib/format'
 import { Button } from '../../../components/common/Button'
 import { DataState } from '../../../components/common/DataState'
-import { Select } from '../../../components/common/Form'
 import { useToast } from '../../../components/common/Toast'
 import { Card, CardHeader } from '../../../components/ui/Card'
-import { StatCard } from '../../../components/ui/StatCard'
 
 type Outcome = 'COMPLETED' | 'EXCEPTION' | 'MISSED'
 
@@ -49,6 +49,8 @@ interface ScoreReport {
   from: string
   to: string
   worker: { id: string; name: string; employeeId: string } | null
+  /** The departments the report is filtered to; null for all. */
+  departments?: string[] | null
   totals: { workers: number; assigned: number; completed: number; exceptions: number; missed: number; pending: number; completionRate: number; score: number }
   workers: WorkerScore[]
 }
@@ -58,6 +60,45 @@ const SCORE_HINT =
 
 const pts = (n: number) => (n > 0 ? `+${n.toFixed(2)}` : n < 0 ? `−${Math.abs(n).toFixed(2)}` : '0.00')
 const scoreTone = (s: number) => (s === 0 ? 'text-success' : s >= -20 ? 'text-exception' : 'text-missed')
+/** YYYY-MM-DD as DD/MM/YYYY. */
+const dmy = (key: string) => key.split('-').reverse().join('/')
+
+/** One colour per worker, in rank order; all dark enough for white text. */
+const BAR_COLORS = ['#D52A6C', '#0E7BAB', '#9333EA', '#B92F06', '#047857', '#6D28D9', '#DB3E0B', '#0F766E', '#BE185D', '#1D4ED8']
+
+/** A summary figure, as in the report format: label on top, the value large and centred. */
+const SummaryCard: React.FC<{ label: string; value: React.ReactNode; meta?: string; highlight?: boolean }> = ({ label, value, meta, highlight }) => (
+  <div className={`rounded-xl border px-4 py-3.5 text-center ${highlight ? 'border-exception-line bg-exception-bg' : 'border-line bg-surface'}`}>
+    <div className="flex items-center justify-center gap-1.5 text-[12px] font-bold uppercase tracking-[0.04em] text-ink-muted">
+      {highlight && <Trophy className="w-3.5 h-3.5 text-exception" aria-hidden />}
+      {label}
+    </div>
+    <div className={`mt-1 break-words text-[20px] font-bold leading-tight sm:text-[24px] ${highlight ? 'text-exception uppercase' : 'text-ink'}`}>{value}</div>
+    {meta && <div className="mt-0.5 text-[12.5px] text-ink-muted">{meta}</div>}
+  </div>
+)
+
+/**
+ * One worker as a centred bar: longer for a better score (completion %), with the figures inside.
+ * A floor keeps the text readable on the lowest scores. Click to show the worker's tasks.
+ */
+const ScoreBar: React.FC<{ w: WorkerScore; color: string; selected: boolean; onPick: () => void }> = ({ w, color, selected, onPick }) => (
+  <li className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[11rem_1fr] sm:gap-3">
+    <div className="truncate text-[13px] font-bold uppercase text-ink sm:text-right" title={`${w.name} (${w.employeeId})`}>
+      {w.name}
+    </div>
+    <button
+      type="button"
+      onClick={onPick}
+      aria-pressed={selected}
+      title={`${w.name} (${w.employeeId}): ${w.completed + w.exceptions} of ${w.assigned} tasks done, ${w.missed} missed${w.pending ? `, ${w.pending} still open` : ''}. Click for tasks.`}
+      className={`mx-auto flex min-h-9 items-center justify-center rounded-md px-3 py-1.5 text-center text-[12px] font-bold uppercase leading-tight text-white transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${selected ? 'ring-2 ring-ink ring-offset-2' : ''}`}
+      style={{ background: color, width: `${45 + 0.55 * w.completionRate}%` }}
+    >
+      Score: {w.score} · Done: {w.completed + w.exceptions}/{w.assigned} · Missed: {w.missed}
+    </button>
+  </li>
+)
 const lateText = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min late` : `${m} min late`)
 
 const When: React.FC<{ iso: string | null }> = ({ iso }) =>
@@ -86,16 +127,30 @@ const TaskName: React.FC<{ t: ScoreTask }> = ({ t }) => (
  * The task lists show for one worker at a time; the PDF has them for everyone in it. Text only.
  */
 export const ScoreSummarySection: React.FC<{ from: string; to: string; period: string; canExport: boolean }> = ({ from, to, period, canExport }) => {
-  const [workerId, setWorkerId] = useState('')
-  const workers = useApi<User[]>('/api/users', { role: 'WORKER' })
-  const { data, error, loading, reload } = useApi<ScoreReport>('/api/reports/score-summary', { from, to, workerId: workerId || undefined })
+  // Kept when leaving the page and coming back, like the other report filters.
+  // Workers, several at once (comma-separated); one chosen shows that worker's tasks.
+  const [workerIds, setWorkerIds] = usePersistentString('score-summary.worker')
+  const pickedWorkers = splitList(workerIds)
+  const workerId = pickedWorkers.length === 1 ? pickedWorkers[0] : ''
+  // Departments, several at once ("none" = workers without a department); also kept when leaving the page.
+  const [departmentIds, setDepartmentIds] = usePersistentString('score-summary.departments')
+  const allWorkers = useApi<User[]>('/api/users', { role: 'WORKER' })
+  const departments = useApi<Department[]>('/api/departments')
+  const pickedDepts = splitList(departmentIds)
+  // The Worker list offers only the chosen departments' workers.
+  const workers = {
+    ...allWorkers,
+    data: allWorkers.data && (pickedDepts.length ? allWorkers.data.filter((w) => pickedDepts.includes(w.departmentId ?? 'none')) : allWorkers.data)
+  }
+  const query = { from, to, workerId: workerIds || undefined, departmentId: departmentIds || undefined }
+  const { data, error, loading, reload } = useApi<ScoreReport>('/api/reports/score-summary', query)
   const [downloading, setDownloading] = useState(false)
   const notify = useToast()
 
   const downloadPdf = async () => {
     setDownloading(true)
     try {
-      const name = await download('/api/reports/score-summary.pdf', { from, to, workerId: workerId || undefined }, `Worker-Score-Report-${from.replace(/-/g, '')}.pdf`)
+      const name = await download('/api/reports/score-summary.pdf', query, `Worker-Score-Report-${from.replace(/-/g, '')}.pdf`)
       notify('success', 'Worker Score Report downloaded', name)
     } catch (err) {
       notify('error', 'Could not create the PDF', errorText(err))
@@ -106,25 +161,64 @@ export const ScoreSummarySection: React.FC<{ from: string; to: string; period: s
 
   const t = data?.totals
   const selected = workerId ? data?.workers.find((w) => w.workerId === workerId) : undefined
-  const workerName = workerId ? (data?.worker?.name ?? workers.data?.find((w) => w.id === workerId)?.name ?? 'Selected worker') : null
+  const workerName = workerId ? (data?.worker?.name ?? allWorkers.data?.find((w) => w.id === workerId)?.name ?? 'Selected worker') : pickedWorkers.length ? `${pickedWorkers.length} workers` : null
+  const dates = data ? `${dmy(data.from)} to ${dmy(data.to)}` : period
+
+  // Best first, as in the report format; grouped by the worker's department.
+  const ranked = [...(data?.workers ?? [])].sort((a, b) => b.score - a.score || b.completed + b.exceptions - (a.completed + a.exceptions) || a.name.localeCompare(b.name))
+  const deptOf = new Map((allWorkers.data ?? []).map((u) => [u.id, u.departmentName ?? 'No department']))
+  const groups = new Map<string, WorkerScore[]>()
+  for (const w of ranked) {
+    const d = deptOf.get(w.workerId) ?? 'No department'
+    groups.set(d, [...(groups.get(d) ?? []), w])
+  }
+  const best = ranked[0]
+  const average = ranked.length ? Math.round((ranked.reduce((n, w) => n + w.score, 0) / ranked.length) * 100) / 100 : 0
 
   return (
     <>
-      <section className="card px-3 py-2.5 flex flex-wrap items-end gap-2.5" aria-label="Worker filter">
-        <label className="min-w-0 flex-1 sm:flex-none">
-          <span className="block text-[12.5px] font-medium text-ink-muted mb-1">Worker</span>
-          <Select value={workerId} onChange={(e) => setWorkerId(e.target.value)} className="w-full sm:w-64">
-            <option value="">All workers</option>
-            {(workers.data ?? []).map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name} ({w.employeeId}){w.isActive === false ? ' · disabled' : ''}
-              </option>
-            ))}
-          </Select>
-        </label>
-        {workerId && (
-          <Button size="field" variant="ghost" onClick={() => setWorkerId('')} icon={<X className="w-3.5 h-3.5" />}>
-            Clear
+      <section className="card px-3 py-2.5 flex flex-wrap items-end gap-2.5" aria-label="Department and worker filters">
+        <div className="min-w-0 basis-full sm:basis-auto sm:flex-none sm:w-56">
+          <MultiSelect
+            label="Department"
+            value={departmentIds}
+            onChange={(next) => {
+              setDepartmentIds(next)
+              // A worker outside the chosen departments is no longer offered: show the departments instead.
+              const picked = splitList(next)
+              if (picked.length) {
+                const keep = pickedWorkers.filter((id) => {
+                  const w = allWorkers.data?.find((u) => u.id === id)
+                  return !w || picked.includes(w.departmentId ?? 'none')
+                })
+                if (keep.length !== pickedWorkers.length) setWorkerIds(keep.join(','))
+              }
+            }}
+            allLabel="All departments"
+            options={[...(departments.data ?? []).map((d) => ({ value: d.id, label: d.name })), { value: 'none', label: 'No department' }]}
+          />
+        </div>
+        <div className="min-w-0 basis-full sm:basis-auto sm:flex-none sm:w-64">
+          <MultiSelect
+            label="Worker"
+            className="sm:w-64"
+            value={workerIds}
+            onChange={setWorkerIds}
+            allLabel="All workers"
+            options={(workers.data ?? []).map((w) => ({ value: w.id, label: `${w.name} (${w.employeeId})${w.isActive === false ? ' · disabled' : ''}` }))}
+          />
+        </div>
+        {(workerIds || departmentIds) && (
+          <Button
+            size="field"
+            variant="ghost"
+            onClick={() => {
+              setWorkerIds('')
+              setDepartmentIds('')
+            }}
+            icon={<X className="w-3.5 h-3.5" />}
+          >
+            Clear Filters
           </Button>
         )}
         {canExport && (
@@ -133,85 +227,47 @@ export const ScoreSummarySection: React.FC<{ from: string; to: string; period: s
           </Button>
         )}
         <p className="basis-full text-[13px] text-ink-muted">
-          {workerName ? `${workerName} · ${period}. ` : `All workers · ${period}. Choose a worker to see each missed and completed task; `}
-          {workerName ? 'The PDF has this worker’s score and every task.' : 'the PDF has every worker’s tasks.'}
+          {workerName ? `${workerName} · ${period}.` : `${data?.departments?.length ? data.departments.join(', ') : 'All workers'} · ${period}.`}
+          {workerId ? ' ' : ' Choose one worker to see each missed and completed task. '}
+          The PDF has the score summary only.
         </p>
       </section>
 
       {/* Keeps the last figures on screen while new dates or another worker load. */}
       <DataState loading={loading} error={error} onRetry={reload} empty={data ? false : undefined}>
+        <h2 className="mx-auto w-fit max-w-full rounded-lg border border-due-line bg-due-bg px-5 py-2.5 text-center text-[14px] font-bold uppercase tracking-[0.04em] text-ink">
+          Worker Score Report — {dates}
+        </h2>
+
         {t && (
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-            <StatCard label="Assigned tasks" value={t.assigned} icon={<ClipboardList className="w-4 h-4" />} meta={t.pending ? `${t.pending} still open` : period} />
-            <StatCard label="Completed" value={t.completed} icon={<CheckCircle2 className="w-4 h-4" />} tone="success" meta="Submitted with readings" />
-            <StatCard label="Exception" value={t.exceptions} icon={<AlertTriangle className="w-4 h-4" />} tone={t.exceptions ? 'exception' : 'neutral'} meta="Counted as done" />
-            <StatCard label="Missed" value={t.missed} icon={<XCircle className="w-4 h-4" />} tone={t.missed ? 'missed' : 'neutral'} alert={t.missed > 0} meta={t.missed ? 'Lower the score' : 'None'} />
-            <StatCard label="Completion" value={`${t.completionRate}%`} icon={<Gauge className="w-4 h-4" />} tone="accent" meta={`${t.completed + t.exceptions} of ${t.assigned} done`} />
-            <StatCard
-              label={workerId ? 'Final score' : 'Overall score'}
-              value={t.score}
-              icon={<Trophy className="w-4 h-4" />}
-              tone={t.score === 0 ? 'success' : t.score >= -20 ? 'exception' : 'missed'}
-              meta={`${t.completionRate}% − 100`}
-            />
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <SummaryCard label="Total workers" value={t.workers} />
+            <SummaryCard label="Average score" value={average} />
+            <SummaryCard label="Tasks done" value={(t.completed + t.exceptions).toLocaleString('en-IN')} meta={`of ${t.assigned.toLocaleString('en-IN')} assigned · ${t.missed} missed`} />
+            <SummaryCard label="Best performer" value={best?.name ?? '—'} meta={best ? `Score: ${best.score}` : undefined} highlight />
           </div>
         )}
 
-        <Card className="overflow-hidden">
-          <CardHeader
-            icon={<UserRound className="w-4 h-4" />}
-            title="Worker scores"
-            subtitle={`${period} · ${data?.workers.length ?? 0} worker${data?.workers.length === 1 ? '' : 's'} · lowest score first`}
-            info={SCORE_HINT}
-          />
-          {!data?.workers.length ? (
-            <p className="px-4 py-8 text-center text-[14px] text-ink-muted">No assigned tasks in this period.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Worker</th>
-                    <th className="num">Assigned</th>
-                    <th className="num">Completed</th>
-                    <th className="num">Exception</th>
-                    <th className="num">Missed</th>
-                    <th className="num" title="Points one task is worth: 100 ÷ assigned">Per task</th>
-                    <th className="num" title="Missed × points per task">Deduction</th>
-                    <th className="num">Completion</th>
-                    <th className="num">Score</th>
-                    {!workerId && <th aria-label="Tasks" />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.workers.map((w) => (
-                    <tr key={w.workerId}>
-                      <td className="whitespace-nowrap">
-                        <div className="font-medium text-ink">{w.name}</div>
-                        <div className="text-[13px] text-ink-muted font-mono">{w.employeeId}</div>
-                      </td>
-                      <td className="num">{w.assigned}</td>
-                      <td className="num text-success">{w.completed}</td>
-                      <td className={`num ${w.exceptions ? 'text-exception' : 'text-ink-faint'}`}>{w.exceptions}</td>
-                      <td className={`num ${w.missed ? 'text-missed font-semibold' : 'text-ink-faint'}`}>{w.missed}</td>
-                      <td className="num text-ink-muted">{w.pointsPerTask.toFixed(2)}</td>
-                      <td className={`num ${w.deduction ? 'text-missed' : 'text-ink-faint'}`}>{pts(-w.deduction)}</td>
-                      <td className="num">{w.completionRate}%</td>
-                      <td className={`num font-semibold ${scoreTone(w.score)}`}>{w.score}</td>
-                      {!workerId && (
-                        <td className="text-right">
-                          <Button size="sm" variant="ghost" onClick={() => setWorkerId(w.workerId)} icon={<ListChecks className="w-3.5 h-3.5" />}>
-                            Tasks
-                          </Button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
+        {!ranked.length ? (
+          <p className="card px-4 py-8 text-center text-[14px] text-ink-muted">No assigned tasks in this period.</p>
+        ) : (
+          [...groups].map(([dept, list]) => (
+            <section key={dept} className="card overflow-hidden" aria-label={`${dept} worker scores`}>
+              <h3 className="flex items-center justify-center gap-2 border-b border-due-line bg-due-bg px-4 py-3 text-center text-[14px] font-bold uppercase tracking-[0.04em] text-ink">
+                {dept} — Worker Score | {dates}
+                <span title={SCORE_HINT} className="text-ink-muted" aria-label="How the score is counted">
+                  <Info className="w-4 h-4" />
+                </span>
+              </h3>
+              <ul className="space-y-2 px-3 py-4 sm:px-5">
+                {list.map((w) => (
+                  <ScoreBar key={w.workerId} w={w} color={BAR_COLORS[ranked.indexOf(w) % BAR_COLORS.length]} selected={w.workerId === workerId} onPick={() => setWorkerIds(w.workerId === workerId ? '' : w.workerId)} />
+                ))}
+              </ul>
+              {!workerId && <p className="border-t border-line px-4 py-2 text-center text-[12.5px] text-ink-muted">Click a worker to see their missed and completed tasks.</p>}
+            </section>
+          ))
+        )}
 
         {selected && <WorkerTasks w={selected} />}
       </DataState>

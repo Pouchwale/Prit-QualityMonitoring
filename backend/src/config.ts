@@ -50,9 +50,23 @@ export const config = {
   uploadDir: path.resolve(process.cwd(), process.env.UPLOAD_DIR ?? 'uploads'),
   /** Report emails as sent (.eml), kept so a failed one can be sent again unchanged (services/reportDelivery.ts). Never served. */
   reportOutboxDir: path.resolve(process.cwd(), process.env.REPORT_OUTBOX_DIR ?? 'report-outbox'),
-  maxVideoSeconds: 60,
-  maxPhotoBytes: 15 * 1024 * 1024,
-  maxVideoBytes: 500 * 1024 * 1024,
+  /** Video length and file size policy (MEDIA_MAX_VIDEO_SECONDS, MEDIA_MAX_VIDEO_MB, MEDIA_MAX_PHOTO_MB). */
+  maxVideoSeconds: envNumber('MEDIA_MAX_VIDEO_SECONDS', 60, 10, 600),
+  maxPhotoBytes: envNumber('MEDIA_MAX_PHOTO_MB', 15, 1, 100) * 1024 * 1024,
+  maxVideoBytes: envNumber('MEDIA_MAX_VIDEO_MB', 500, 10, 4000) * 1024 * 1024,
+  /** Database pool and safety limits (db/client.ts). */
+  db: {
+    poolMax: envNumber('DB_POOL_MAX', 30, 5, 90),
+    connectTimeoutMs: envNumber('DB_CONNECT_TIMEOUT_MS', 15_000, 1000, 120_000),
+    statementTimeoutMs: envNumber('DB_STATEMENT_TIMEOUT_MS', 120_000, 5000, 3_600_000),
+    lockTimeoutMs: envNumber('DB_LOCK_TIMEOUT_MS', 15_000, 1000, 600_000),
+    idleInTransactionMs: envNumber('DB_IDLE_IN_TRANSACTION_MS', 60_000, 5000, 3_600_000)
+  },
+  /** Structured request/job logs (lib/requestLog.ts), one file per day, kept LOG_KEEP_DAYS days. */
+  logDir: path.resolve(process.cwd(), process.env.LOG_DIR ?? 'logs'),
+  logKeepDays: envNumber('LOG_KEEP_DAYS', 14, 1, 365),
+  /** A request slower than this is always logged (ms). */
+  slowRequestMs: envNumber('SLOW_REQUEST_MS', 2000, 100, 600_000),
   /** Media must be captured within this many minutes before submission. */
   captureFreshnessMinutes: 30,
   /**
@@ -75,6 +89,8 @@ export const config = {
     videoMaxKbps: envNumber('MEDIA_VIDEO_MAX_KBPS', 4000, 800, 20000),
     /** CPU threads one video compression may use, so the server stays responsive. */
     videoThreads: envNumber('MEDIA_VIDEO_THREADS', 2, 1, 16),
+    /** Tries per video before it is left as FAILED (retries after 1, 5, 15 and 60 minutes). */
+    videoMaxAttempts: envNumber('MEDIA_VIDEO_MAX_ATTEMPTS', 5, 1, 10),
     /** ffmpeg program; the one installed with the backend (ffmpeg-static) by default. */
     ffmpegPath: process.env.FFMPEG_PATH || null
   },

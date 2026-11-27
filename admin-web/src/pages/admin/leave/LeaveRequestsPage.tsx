@@ -9,6 +9,7 @@ import { ConfirmModal } from '../../../components/common/ConfirmModal'
 import { DataState } from '../../../components/common/DataState'
 import { DateInput } from '../../../components/common/DateTimeInputs'
 import { Select } from '../../../components/common/Form'
+import { MultiSelect } from '../../../components/common/FilterBar'
 import { PageHeader } from '../../../components/common/PageHeader'
 import { Button } from '../../../components/common/Button'
 import { useToast } from '../../../components/common/Toast'
@@ -212,23 +213,9 @@ export const LeaveRequestsPage: React.FC<{ mode: 'approval' | 'all'; onCountsCha
             <span className="shrink-0">To</span>
             <DateInput value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" className="w-full sm:w-36" />
           </label>
-          <Select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} aria-label="Department" className="sm:w-44">
-            <option value="">All departments</option>
-            {(departments.data ?? []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
+          <MultiSelect hideLabel label="Department" value={departmentId} onChange={setDepartmentId} allLabel="All departments" className="w-full sm:w-44" options={(departments.data ?? []).map((d) => ({ value: d.id, label: d.name }))} />
           {type !== 'shift' && (
-            <Select value={leaveTypeId} onChange={(e) => setLeaveTypeId(e.target.value)} aria-label="Leave type" className="sm:w-44">
-              <option value="">All leave types</option>
-              {(types.data ?? []).map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
+            <MultiSelect hideLabel label="Leave type" value={leaveTypeId} onChange={setLeaveTypeId} allLabel="All leave types" className="w-full sm:w-44" options={(types.data ?? []).map((t) => ({ value: t.id, label: t.name }))} />
           )}
           {filtered && (
             <Button size="sm" variant="ghost" onClick={resetFilters}>
@@ -278,7 +265,7 @@ export const LeaveRequestsPage: React.FC<{ mode: 'approval' | 'all'; onCountsCha
                               {isTimeRequest(r) ? (
                                 <Pill className="bg-due-bg text-due ring-due-line">{r.kind === 'LATE_ENTRY' ? 'Late entry' : 'Early exit'}</Pill>
                               ) : (
-                                <Pill className="bg-accent-soft text-accent-strong ring-accent-line">Leave</Pill>
+                                <Pill className="bg-accent-soft text-accent-strong ring-accent-line">{r.kind === 'ON_DUTY' ? 'On duty' : 'Leave'}</Pill>
                               )}
                               {r.leaveTypeName}
                             </div>

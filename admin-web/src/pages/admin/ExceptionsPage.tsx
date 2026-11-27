@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 import { AlertTriangle, CheckCircle2, ExternalLink, Eye, Inbox, RefreshCw, Wrench } from 'lucide-react'
 import type { ExceptionRecord, ExceptionStatus } from '../../types'
 import { useApi } from '../../lib/useApi'
+import { splitList, usePersistentState } from '../../lib/usePersistentState'
 import { addDaysKey, dateKey, formatDateTime } from '../../lib/format'
 import { PageHeader } from '../../components/common/PageHeader'
 import { DataState } from '../../components/common/DataState'
@@ -30,12 +31,16 @@ const defaultFilters = (): MonitoringFilters => {
 }
 
 export const ExceptionsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?: React.ReactNode }> = ({ onViewCheck, tabs }) => {
-  const [filters, setFilters] = useState<MonitoringFilters>(defaultFilters)
+  // Kept while the admin opens a record's photo or video and comes back; only Clear Filters resets them.
+  const [filters, setFilters] = usePersistentState<MonitoringFilters>('exceptions.filters', defaultFilters)
 
   const { data, error, loading, reload } = useApi<ExceptionRecord[]>('/api/exceptions', { from: filters.from, to: filters.to })
 
   const all = useMemo(() => data ?? [], [data])
-  const rows = useMemo(() => (filters.status ? all.filter((e) => e.status === filters.status) : all), [all, filters.status])
+  const rows = useMemo(() => {
+    const statuses = splitList(filters.status)
+    return statuses.length ? all.filter((e) => statuses.includes(e.status)) : all
+  }, [all, filters.status])
   const countOf = (status: ExceptionStatus) => all.filter((e) => e.status === status).length
   const open = all.filter((e) => e.status !== 'RESOLVED').length
   const paging = usePagination(rows, 25, JSON.stringify(filters))
@@ -87,7 +92,7 @@ export const ExceptionsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?
           <Toolbar>
             <Segmented
               label="Filter by review status"
-              value={filters.status as ExceptionStatus | ''}
+              value={(filters.status.includes(',') ? '-' : filters.status) as ExceptionStatus | ''}
               onChange={(status) => setFilters({ ...filters, status })}
               options={[{ value: '' as const, label: 'All', count: all.length }, ...EXCEPTION_STATUSES.map((s) => ({ ...s, count: countOf(s.value) }))]}
             />

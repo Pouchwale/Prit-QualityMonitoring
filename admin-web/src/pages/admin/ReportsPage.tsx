@@ -38,6 +38,7 @@ import { IconButton, Segmented } from '../../components/ui/Toolbar'
 import { DetailedRecords, TraceChanges, TraceGroupTable, TraceSummary, TraceWorkers } from './reports/TraceSections'
 import { ReportSharingSection } from './reports/ReportSharingSection'
 import { ScoreSummarySection } from './reports/ScoreSummarySection'
+import { splitList, usePersistentState } from '../../lib/usePersistentState'
 import { PdfPreview } from '../../components/common/PdfPreview'
 import { itemCodeOf, jobNoOf } from './reports/checkFields'
 
@@ -186,7 +187,8 @@ const loadPage = (path: string, query?: Record<string, string | number | boolean
 
 export const ReportsPage: React.FC = () => {
   /** Filters the report is built from. The dates change only on Apply Filter, a quick range or Reset. */
-  const [filters, setFilters] = useState<MonitoringFilters>(defaultFilters)
+  // Kept while the admin opens a check's photos or videos and comes back; only Clear Filters resets them.
+  const [filters, setFilters] = usePersistentState<MonitoringFilters>('reports.filters', defaultFilters)
   /** Dates being edited and not yet applied. */
   const [draft, setDraft] = useState<DateRange>(() => ({ from: filters.from, to: filters.to }))
   const draftError = rangeError(draft)
@@ -204,8 +206,8 @@ export const ReportsPage: React.FC = () => {
   }
   const [downloading, setDownloading] = useState(false)
   const { user, can } = useAuth()
-  // Report Sharing holds mail settings and recipients: an HOD needs Reports edit (the server checks it too).
-  const canSeeSharing = user?.role !== 'HOD' || can('reports', 'edit')
+  // Report Sharing & Email (mail settings, recipients): the Super Admin and Admins only (the server checks it too).
+  const canSeeSharing = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN'
   // ?tab=sharing (e.g. from the report email failure popup) opens Report Sharing; ?tab=score the Score Summary.
   const [activeTab, setActiveTab] = useState<'reports' | 'score' | 'sharing'>(() => {
     const tab = new URLSearchParams(window.location.search).get('tab')
@@ -285,11 +287,15 @@ export const ReportsPage: React.FC = () => {
   }, loadPage)
 
   const checks = useMemo(() => data?.rows ?? [], [data])
-  const workerName = filters.workerId
-    ? (trace.data?.workers.find((w) => w.workerId === filters.workerId)?.name ??
-      checks.find((c) => c.submittedById === filters.workerId || c.workerId === filters.workerId)?.workerName ??
-      'selected worker')
-    : null
+  const workerIds = splitList(filters.workerId)
+  const workerName =
+    workerIds.length > 1
+      ? `${workerIds.length} workers`
+      : workerIds.length
+        ? (trace.data?.workers.find((w) => w.workerId === workerIds[0])?.name ??
+          checks.find((c) => c.submittedById === workerIds[0] || c.workerId === workerIds[0])?.workerName ??
+          'selected worker')
+        : null
   const traceScope = [filters.itemCode && `Item Code ${filters.itemCode}`, filters.jobNo && `PO No. ${filters.jobNo}`, workerName && `Worker ${workerName}`]
     .filter(Boolean)
     .join(' · ')
@@ -579,6 +585,7 @@ export const ReportsPage: React.FC = () => {
           <FilterBar
             value={filters}
             onChange={setFilters}
+            onReset={resetAll}
             fields={['itemCode', 'jobNo', 'worker', 'machine', 'shift', 'activity', 'department', 'status']}
             statusOptions={RESULT_OPTIONS}
             statusLabel="Result"
@@ -592,7 +599,7 @@ export const ReportsPage: React.FC = () => {
               Period: {period}
               {filters.itemCode ? ` · Item Code: ${filters.itemCode}` : ''}
               {filters.jobNo ? ` · PO No.: ${filters.jobNo}` : ''}
-              {filters.status ? ` · Result: ${RESULT_LABEL[filters.status as CheckResult] ?? filters.status}` : ''} · Generated {formatDateTime(new Date().toISOString())}
+              {filters.status ? ` · Result: ${splitList(filters.status).map((s) => RESULT_LABEL[s as CheckResult] ?? s).join(', ')}` : ''} · Generated {formatDateTime(new Date().toISOString())}
             </p>
           </div>
 

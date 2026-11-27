@@ -1,12 +1,12 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
 import { z } from 'zod'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { db } from '../db/client'
 import { shifts, users } from '../db/schema'
 import { byShiftName } from '../lib/shiftOrder'
 import { hhmm, idParam } from '../lib/validate'
-import { badRequest, notFound } from '../lib/http'
-import { requireModule } from '../lib/permissions'
+import { badRequest, forbidden, notFound } from '../lib/http'
+import { isAdminRole, requireModule } from '../lib/permissions'
 import { audit, snapshot } from '../lib/audit'
 import { deleteOrDisable } from '../lib/crud'
 import { denyActivation, isSuperAdmin } from '../lib/activation'
@@ -27,8 +27,19 @@ const fields = {
   code: z.string().trim().min(1, 'Code is required').max(30),
   startTime: hhmm,
   endTime: hhmm,
-  graceMinutes: z.coerce.number().int().min(0).max(240).default(15),
+  /** Left out: 10 on a new shift, unchanged on an edit. Only an Admin or Super Admin may set it. */
+  graceMinutes: z.coerce.number().int().min(0).max(240).optional(),
   isActive: z.boolean().default(true)
+}
+
+/** A new shift's grace period, unless an Admin or Super Admin sets another. */
+export const DEFAULT_GRACE_MINUTES = 10
+
+/** Only an Admin or Super Admin may change a shift's grace period: anyone else is refused. */
+async function guardGrace(req: Request, wanted: number | undefined, current: number) {
+  if (wanted === undefined || wanted === current || isAdminRole(req.user!.role)) return
+  await audit(req, 'DENIED_SHIFT_GRACE_CHANGE', 'Shift', null, { newValue: { graceMinutes: wanted } })
+  throw forbidden('Only an Admin or Super Admin can change the grace period.')
 }
 
 /**
@@ -136,7 +147,9 @@ shiftsRouter.get('/', async (_req, res) => {
 shiftsRouter.post('/', async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>
   if (!('breakStartTime' in body) || !('breakEndTime' in body)) throw badRequest('Set the break time of this shift (or choose "No break").')
-  const data = createInput.parse(body)
+  const parsed = createInput.parse(body)
+  await guardGrace(req, parsed.graceMinutes, DEFAULT_GRACE_MINUTES)
+  const data = { ...parsed, graceMinutes: parsed.graceMinutes ?? DEFAULT_GRACE_MINUTES }
   checkBreak(data)
   const [row] = await db.insert(shifts).values(data).returning()
   await audit(req, 'CREATE_SHIFT', 'Shift', row.id, { newValue: snapshot(row) })
@@ -148,9 +161,11 @@ shiftsRouter.put('/:id', async (req, res) => {
   const parsed = updateInput.parse(req.body)
   const [before] = await db.select().from(shifts).where(eq(shifts.id, id))
   if (!before) throw notFound('Shift')
+  await guardGrace(req, parsed.graceMinutes, before.graceMinutes)
   // Break left out (an older app): the shift keeps its break, still checked against the new hours.
   const data = {
     ...parsed,
+    graceMinutes: parsed.graceMinutes ?? before.graceMinutes,
     breakStartTime: parsed.breakStartTime === undefined ? before.breakStartTime : parsed.breakStartTime,
     breakEndTime: parsed.breakEndTime === undefined ? before.breakEndTime : parsed.breakEndTime
   }

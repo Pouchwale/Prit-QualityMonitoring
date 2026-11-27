@@ -171,6 +171,12 @@ const ApplyLeave: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: ()
   const [time, setTime] = useState(nowHhmm)
   const [preview, setPreview] = useState<{ days: number; skipped: number } | { error: string } | null>(null)
   const [sending, setSending] = useState(false)
+  // Approver: chosen automatically, the worker's department manager. Only a worker whose department has
+  // no manager picks one from the list.
+  const approvers = data.approvers ?? []
+  const departmentManager = approvers.find((a) => a.id === data.defaultApproverId) ?? null
+  const [approverId, setApproverId] = useState(data.defaultApproverId ?? '')
+  const who = { approverId: approverId || undefined }
   const type = data.types.find((t) => t.id === typeId)
   const balance = data.balances.find((b) => b.leaveTypeId === typeId)
   const half = dayPart !== 'FULL'
@@ -209,11 +215,12 @@ const ApplyLeave: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: ()
 
   const submit = async () => {
     if (!type) return
+    if (approvers.length && !approverId) return showDialog('Choose an approver', 'Choose who should approve this request.', [], 'warning')
     if (timed) {
       if (reason.trim().length < 3) return showDialog('Write a reason', `Tell your manager why you ${late ? 'are arriving late' : 'need to leave early'}.`, [], 'warning')
       setSending(true)
       try {
-        const saved = await applyForLeave({ leaveTypeId: type.id, dayPart: 'FULL', startDate: serverToday, endDate: serverToday, reason: reason.trim(), requestedTime: time }, null)
+        const saved = await applyForLeave({ leaveTypeId: type.id, dayPart: 'FULL', startDate: serverToday, endDate: serverToday, reason: reason.trim(), requestedTime: time, ...who }, null)
         showSuccess(
           `${type.name} sent`,
           `${saved.dayPartLabel}, today. Your manager approves or rejects it; your tasks stay as they are until then. You get a notification with the decision.`,
@@ -230,7 +237,7 @@ const ApplyLeave: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: ()
     if (reason.trim().length < 3) return showDialog('Write a reason', 'Tell your supervisor why you need the leave.', [], 'warning')
     setSending(true)
     try {
-      const saved = await applyForLeave({ leaveTypeId: type.id, dayPart, startDate: start, endDate: half ? start : end, reason: reason.trim(), customType: type.isCustom ? customType.trim() : undefined }, null)
+      const saved = await applyForLeave({ leaveTypeId: type.id, dayPart, startDate: start, endDate: half ? start : end, reason: reason.trim(), customType: type.isCustom ? customType.trim() : undefined, ...who }, null)
       showSuccess('Leave applied', `${saved.leaveTypeName}, ${range(saved.startDate, saved.endDate)} (${days(saved.days)}). You get a notification when it is approved or rejected.`, onDone)
     } catch (err) {
       showError(err, { title: 'Leave not applied' })
@@ -266,7 +273,9 @@ const ApplyLeave: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: ()
                   detail={
                     isTimeKind(t.kind)
                       ? `Today only · enter the time you ${t.kind === 'LATE_ENTRY' ? 'arrive' : 'leave'}`
-                      : [b ? (b.remaining === null ? 'No limit' : `${num(b.remaining)} left`) : null, t.isPaid ? null : 'Unpaid', t.isCustom ? 'Enter your own leave name' : null].filter(Boolean).join(' · ')
+                      : t.kind === 'ON_DUTY'
+                        ? 'Come to work on your day off (e.g. weekly off) · tasks are given once approved'
+                        : [b ? (b.remaining === null ? 'No limit' : `${num(b.remaining)} left`) : null, t.isPaid ? null : 'Unpaid', t.isCustom ? 'Enter your own leave name' : null].filter(Boolean).join(' · ')
                   }
                   selected={typeId === t.id}
                   onPress={() => setTypeId(t.id)}
@@ -319,7 +328,7 @@ const ApplyLeave: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: ()
               </Text>
             ) : (
               <Text className="mt-2 text-[15px] leading-[20px] text-ink-secondary" accessibilityLiveRegion="polite">
-                <Text className="font-semibold text-ink">{days(preview.days)}</Text> of leave
+                <Text className="font-semibold text-ink">{days(preview.days)}</Text> {type?.kind === 'ON_DUTY' ? 'on duty' : 'of leave'}
                 {preview.skipped ? ` · ${preview.skipped} weekly off/holiday not counted` : ''}
                 {balance && balance.remaining !== null ? ` · ${num(balance.remaining)} left before this` : ''}
               </Text>
@@ -329,6 +338,28 @@ const ApplyLeave: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: ()
 
           </>
         )}
+
+        {departmentManager ? (
+          <View>
+            <FieldLabel label="Approver" hint="Your department manager. This request goes to them for review." />
+            <Chip label={departmentManager.name} detail={['Department manager', departmentManager.departmentName].filter(Boolean).join(' · ')} selected onPress={() => undefined} />
+          </View>
+        ) : approvers.length ? (
+          <View>
+            <FieldLabel label="Approver" hint="Your department has no manager yet: choose who should review this request." />
+            <View className="gap-2" accessibilityRole="radiogroup">
+              {approvers.map((a) => (
+                <Chip
+                  key={a.id}
+                  label={a.name}
+                  detail={[a.role === 'MANAGER' ? 'Manager' : 'Admin', a.departmentName].filter(Boolean).join(' · ')}
+                  selected={approverId === a.id}
+                  onPress={() => setApproverId(a.id)}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
 
         {type?.isCustom && !timed ? (
           <View>

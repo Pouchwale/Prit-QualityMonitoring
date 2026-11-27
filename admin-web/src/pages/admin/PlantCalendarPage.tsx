@@ -32,6 +32,7 @@ import { useToast } from '../../components/common/Toast'
 import { AnnualCalendarsTab } from './calendar/AnnualCalendarsTab'
 import { MachinesRunningSection } from './calendar/MachineDayPlan'
 import { WeeklyRulesTab } from './calendar/WeeklyRulesTab'
+import { DayOffsTab } from './calendar/DayOffsTab'
 import { DateInput } from '../../components/common/DateTimeInputs'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { IconButton } from '../../components/ui/Toolbar'
@@ -40,11 +41,13 @@ import { IconButton } from '../../components/ui/Toolbar'
 const CALENDAR_V2_START = '2027-01-01'
 const LAST_LEGACY_DATE = '2026-12-31'
 
-type Tab = 'calendar' | 'years' | 'rules'
+type Tab = 'calendar' | 'years' | 'rules' | 'dayoffs'
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'calendar', label: 'Calendar', icon: <CalendarDays className="w-3.5 h-3.5" /> },
   { id: 'years', label: 'Annual calendars', icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
-  { id: 'rules', label: 'Weekly rules', icon: <CalendarRange className="w-3.5 h-3.5" /> }
+  { id: 'rules', label: 'Weekly rules', icon: <CalendarRange className="w-3.5 h-3.5" /> },
+  // Department and worker day offs (managers: their own department).
+  { id: 'dayoffs', label: 'Day offs', icon: <UserMinus className="w-3.5 h-3.5" /> }
 ]
 
 export const PlantCalendarPage: React.FC = () => {
@@ -90,6 +93,7 @@ export const PlantCalendarPage: React.FC = () => {
       {tab === 'calendar' && <CalendarView onOpen={open} />}
       {tab === 'years' && <AnnualCalendarsTab yearId={yearId} onOpenYear={(id) => open('years', id)} />}
       {tab === 'rules' && <WeeklyRulesTab />}
+      {tab === 'dayoffs' && <DayOffsTab />}
     </div>
   )
 }

@@ -180,7 +180,8 @@ export interface JobFilters {
   from?: Date
   /** ... and before this moment (exclusive, so callers pass the day after "to"). */
   to?: Date
-  machineId?: string
+  /** One machine, or several (the multi-select filter). */
+  machineId?: string | string[]
   /** true: only running jobs. false: only finished jobs. Undefined: both. */
   running?: boolean
   statuses?: (typeof jobs.$inferSelect)['status'][]
@@ -199,7 +200,7 @@ export async function listJobs(filters: JobFilters = {}): Promise<JobRow[]> {
   const when = sql`coalesce(${jobs.startedAt}, ${jobs.createdAt})`
   if (filters.from) where.push(sql`${when} >= ${filters.from}`)
   if (filters.to) where.push(sql`${when} < ${filters.to}`)
-  if (filters.machineId) where.push(eq(jobs.machineId, filters.machineId))
+  if (filters.machineId?.length) where.push(Array.isArray(filters.machineId) ? inArray(jobs.machineId, filters.machineId) : eq(jobs.machineId, filters.machineId))
   if (filters.running === true) where.push(inArray(jobs.status, [...RUNNING_STATUSES]))
   if (filters.running === false) where.push(inArray(jobs.status, ['COMPLETED', 'CANCELLED']))
   if (filters.statuses?.length) where.push(inArray(jobs.status, filters.statuses))

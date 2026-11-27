@@ -7,10 +7,10 @@ import { Icon, ICON_COLOR } from './ui/Icon'
 import { compressPhoto } from '../services/photoCompress'
 
 /**
- * Recording bitrate: clear 720p for inspection at about a third of a phone's default; the backend
- * compresses videos further before storing them (README "Photo and video storage").
+ * Recording bitrate: 480p like the phone app, clear enough for inspection and about 11 MB a minute;
+ * the backend re-encodes a video only when that makes it smaller (README "Photo and video storage").
  */
-const VIDEO_BITS_PER_SECOND = 3_000_000
+const VIDEO_BITS_PER_SECOND = 1_500_000
 
 interface Props {
   visible: boolean
@@ -88,10 +88,10 @@ export const CameraModal: React.FC<Props> = ({ visible, mode, maxVideoSeconds, o
     setStage('starting')
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        // Photos at 1080p; videos at 720p like the phone app (the stored size).
+        // Photos at 1080p; videos at 480p like the phone app.
         video: isPhoto
           ? { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-          : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          : { facingMode: { ideal: 'environment' }, width: { ideal: 854 }, height: { ideal: 480 } },
         audio: false
       })
       streamRef.current = stream

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, lt, or, sql, type AnyColumn, type SQL } from 'drizzle-orm'
 import { signedMediaUrl } from '../lib/mediaLinks'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db/client'
@@ -29,11 +29,12 @@ export interface CheckFilters {
   from?: Date
   to?: Date
   statuses?: (typeof qualityChecks.$inferSelect.status)[]
-  machineId?: string
-  workerId?: string
-  shiftId?: string
-  activityId?: string
-  departmentId?: string
+  /** One id, or several (any of them matches): the admin panel's multi-select filters. */
+  machineId?: string | string[]
+  workerId?: string | string[]
+  shiftId?: string | string[]
+  activityId?: string | string[]
+  departmentId?: string | string[]
   module?: 'IPQC' | 'QC'
   /** Item Code / PO No. of the check or of the job it ran in; case-insensitive, whole value. */
   itemCode?: string
@@ -113,22 +114,33 @@ function searchJobValues(value: string): SQL {
   return or(either(qualityChecks.itemCode, qualityChecks.jobNo), sql`exists (select 1 from ${jobs} where ${jobs.id} = ${qualityChecks.jobId} and ${either(jobs.itemCode, jobs.jobNo)})`)!
 }
 
+/** column = id, or column in (ids); undefined when nothing is asked (all). */
+function oneOf(column: AnyColumn, value: string | string[] | undefined): SQL | undefined {
+  if (!value || (Array.isArray(value) && !value.length)) return undefined
+  if (!Array.isArray(value)) return eq(column, value)
+  return value.length === 1 ? eq(column, value[0]) : inArray(column, value)
+}
+
 function buildWhere(filters: CheckFilters) {
   const where: SQL[] = []
   if (filters.from) where.push(gte(qualityChecks.scheduledAt, filters.from))
   if (filters.to) where.push(lt(qualityChecks.scheduledAt, filters.to))
   if (filters.statuses?.length) where.push(inArray(qualityChecks.status, filters.statuses))
-  if (filters.machineId) where.push(eq(qualityChecks.machineId, filters.machineId))
-  if (filters.workerId) {
-    // Assigned worker, or the worker who actually submitted it.
-    where.push(or(eq(qualityChecks.workerId, filters.workerId), eq(qualityChecks.submittedById, filters.workerId))!)
-  }
-  if (filters.shiftId) where.push(eq(qualityChecks.shiftId, filters.shiftId))
-  if (filters.activityId) where.push(eq(qualityChecks.activityId, filters.activityId))
+  const machine = oneOf(qualityChecks.machineId, filters.machineId)
+  if (machine) where.push(machine)
+  const workerAssigned = oneOf(qualityChecks.workerId, filters.workerId)
+  const workerSubmitted = oneOf(qualityChecks.submittedById, filters.workerId)
+  // Assigned worker, or the worker who actually submitted it.
+  if (workerAssigned && workerSubmitted) where.push(or(workerAssigned, workerSubmitted)!)
+  const shift = oneOf(qualityChecks.shiftId, filters.shiftId)
+  if (shift) where.push(shift)
+  const activity = oneOf(qualityChecks.activityId, filters.activityId)
+  if (activity) where.push(activity)
   if (filters.module) where.push(eq(qualityChecks.module, filters.module))
   // The department of the work, recorded on the check. Machines are shared between departments,
   // so the machine's own department says nothing about who the check belongs to.
-  if (filters.departmentId) where.push(eq(qualityChecks.departmentId, filters.departmentId))
+  const department = oneOf(qualityChecks.departmentId, filters.departmentId)
+  if (department) where.push(department)
   if (filters.itemCode?.trim()) where.push(matchesJobValue('item_code', filters.itemCode))
   if (filters.jobNo?.trim()) where.push(matchesJobValue('job_no', filters.jobNo))
   if (filters.search?.trim()) where.push(searchJobValues(filters.search))

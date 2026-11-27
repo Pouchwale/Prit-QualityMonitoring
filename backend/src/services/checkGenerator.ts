@@ -1,6 +1,6 @@
 import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
-import { db } from '../db/client'
+import { db, withDbRetry } from '../db/client'
 import { activities, jobs, machines, qualityChecks, scheduleTimers, schedules, shifts, users } from '../db/schema'
 import { MINUTE, addDays, atTime, dateKey, startOfDay } from '../lib/time'
 import { machineOffBetween, purgeClosedDays, reopenedToday } from './plantCalendar'
@@ -8,6 +8,7 @@ import { generateJobIntervalChecks } from './jobMonitoring'
 import { checkTypeInDepartment } from './checkTypeScope'
 import { keepChecksOutOfBreaks, loadBreaks, outsideBreak } from './workerBreaks'
 import { applyDayPlan, approvedTimeCuts, cutWindows, workerDayPlans } from './leave'
+import { ownWeeklyOffWorkers } from './dayOffs'
 import { applyApprovedBreakdowns } from './breakdownWindow'
 import { nextDueAfter } from './checkLock'
 
@@ -241,6 +242,8 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
   const plans = await workerDayPlans(null, dateKey(addDays(startOfDay(now), -2)), dateKey(addDays(startOfDay(now), 10)))
   // Approved Late Entry / Early Exit: no checks before the arrival / after the leaving time, that shift only.
   const timeCuts = await approvedTimeCuts(null, addDays(startOfDay(now), -2), addDays(startOfDay(now), 10))
+  // Workers whose department has its own weekly day off work on the plant's weekly off (services/dayOffs.ts).
+  const ownWeekly = await ownWeeklyOffWorkers()
 
   const inserts: (typeof qualityChecks.$inferInsert)[] = []
   for (const { schedule, shift, activityDepartmentId, activityModule, activityGraceMinutes } of rows) {
@@ -286,7 +289,10 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       if (occurrence.end <= now) continue
       // A shift that starts on a closed date (Week Off, holiday, shutdown) is not worked at all, so
       // a Thursday-night shift adds nothing to Friday's early hours.
-      if (machineOff(schedule.machineId ?? null, occurrence.shiftDay)) continue
+      const worksWeeklyOff = !!targetWorkerId && ownWeekly.has(targetWorkerId)
+      // Approved On Duty: the worker works this date although it is their day off (services/leave.ts).
+      const onDutyOn = (k: string) => !!workerPlans?.get(k)?.onDuty
+      if (machineOff(schedule.machineId ?? null, occurrence.shiftDay, undefined, worksWeeklyOff, onDutyOn)) continue
 
       let from = occurrence.start
       if (!isWorkerSchedule && schedule.machineId) {
@@ -326,7 +332,7 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       while (nextDue < occurrence.end) {
         // A night shift runs into a Weekly Off until its own end; a holiday or shutdown stops it at
         // midnight (plantCalendar.machineOffFn, for machine and worker schedules alike).
-        if (machineOff(schedule.machineId ?? null, dateKey(nextDue), occurrence.shiftDay)) break
+        if (machineOff(schedule.machineId ?? null, dateKey(nextDue), occurrence.shiftDay, worksWeeklyOff, onDutyOn)) break
         // A slot of today that was already over when today reopened is not created (never Missed).
         if (reopened && dateKey(nextDue) === reopened.date && nextDue.getTime() + grace <= reopened.at.getTime()) {
           const steps = Math.ceil((reopened.at.getTime() - grace - nextDue.getTime() + 1) / interval)
@@ -402,8 +408,33 @@ export async function hasChecksComingDue(now = new Date()) {
   return !!row
 }
 
-/** Moves open checks to DUE or MISSED based on the current time. */
-export async function refreshStatuses() {
+let refreshing: Promise<void> | null = null
+let refreshAgain: Promise<void> | null = null
+
+/**
+ * Moves open checks to DUE or MISSED based on the current time. Single-flight: every caller (each
+ * submission, the 5-second watch, list pages) shares one run, so many workers submitting at once do
+ * not each run these plant-wide updates against the same rows (lock waits, deadlocks). A caller
+ * that arrives while a run is going waits for one more run that starts after it, so the statuses it
+ * reads are as fresh as if it had run them itself; all such callers share that one follow-up run.
+ */
+export function refreshStatuses(): Promise<void> {
+  if (!refreshing) {
+    refreshing = withDbRetry(runRefresh).finally(() => {
+      refreshing = null
+    })
+    return refreshing
+  }
+  refreshAgain ??= refreshing
+    .catch(() => undefined)
+    .then(() => {
+      refreshAgain = null
+      return refreshStatuses()
+    })
+  return refreshAgain
+}
+
+async function runRefresh() {
   // Checks on plant-closed dates are removed first, so they never become Due or Missed.
   await purgeClosedDays()
   // Checks in an approved machine breakdown period are excused before they could become Due or Missed.

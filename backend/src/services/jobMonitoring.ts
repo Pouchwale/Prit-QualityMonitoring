@@ -20,6 +20,7 @@ import { normalizeItemCode, requireItemCodeDepartment, type ItemCodeDepartment }
 import { validItemCode } from '../lib/validate'
 import { checkLocked, nextDueAfter } from './checkLock'
 import { machineOffBetween } from './plantCalendar'
+import { onDutyDays, onDutyFor, ownWeeklyOffWorkers } from './dayOffs'
 import { shiftAt, shiftFor } from './shiftTime'
 import { loadBreaks, outsideBreak } from './workerBreaks'
 
@@ -617,12 +618,16 @@ function beforeFirstShift(at: Date, activeShifts: { id: string; startTime: strin
 export async function generateJobIntervalChecks(now: Date): Promise<number> {
   const active = await db.select({ id: jobs.id, machineId: jobs.machineId }).from(jobs).where(eq(jobs.status, 'ACTIVE'))
   if (active.length === 0) return 0
-  const [typesByMachine, shiftRows, machineOff, breaks, workerShifts] = await Promise.all([
+  const [typesByMachine, shiftRows, machineOff, breaks, workerShifts, ownWeekly, onDuty] = await Promise.all([
     jobCheckTypes([...new Set(active.map((j) => j.machineId))]),
     db.select().from(shifts).where(eq(shifts.isActive, true)),
     machineOffBetween(addDays(startOfDay(now), -1), addDays(startOfDay(now), 2)),
     loadBreaks(),
-    db.select({ id: users.id, shiftId: users.shiftId }).from(users)
+    db.select({ id: users.id, shiftId: users.shiftId }).from(users),
+    // A department with its own weekly day off works on the plant's weekly off (services/dayOffs.ts).
+    ownWeeklyOffWorkers(),
+    // Approved On Duty: the worker works a day they are normally off.
+    onDutyDays(dateKey(addDays(startOfDay(now), -1)), dateKey(addDays(startOfDay(now), 2)))
   ])
   const shiftOfWorker = new Map(workerShifts.map((w) => [w.id, w.shiftId]))
 
@@ -665,10 +670,12 @@ export async function generateJobIntervalChecks(now: Date): Promise<number> {
         // The worker's night shift from the day before runs into a Weekly Off until its own end.
         const ownShift = shiftRows.find((s) => s.id === shiftOfWorker.get(job.assignedWorkerId ?? ''))
         const ownShiftDay = ownShift ? shiftDayOf(plan.at, ownShift) : undefined
-        if (machineOff(job.machineId, dateKey(plan.at), ownShiftDay)) continue
+        const worksWeeklyOff = !!job.assignedWorkerId && ownWeekly.has(job.assignedWorkerId)
+        const onDutyOn = onDutyFor(onDuty, job.assignedWorkerId)
+        if (machineOff(job.machineId, dateKey(plan.at), ownShiftDay, worksWeeklyOff, onDutyOn)) continue
         // A job left running over a closed day picks up again at the first shift after it, not at midnight.
         const dayBefore = dateKey(addDays(startOfDay(plan.at), -1))
-        if (machineOff(job.machineId, dayBefore) && beforeFirstShift(plan.at, shiftRows, shiftOfWorker.get(job.assignedWorkerId ?? ''))) continue
+        if (machineOff(job.machineId, dayBefore, undefined, worksWeeklyOff, onDutyOn) && beforeFirstShift(plan.at, shiftRows, shiftOfWorker.get(job.assignedWorkerId ?? ''))) continue
         const [row] = await tx
           .insert(qualityChecks)
           .values({

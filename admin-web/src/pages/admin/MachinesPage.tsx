@@ -8,6 +8,7 @@ import { Button } from '../../components/common/Button'
 import { ConfirmModal } from '../../components/common/ConfirmModal'
 import { DataState } from '../../components/common/DataState'
 import { Field, FormError, MultiSelectList, Select, TextArea, TextInput, Toggle } from '../../components/common/Form'
+import { MultiSelect } from '../../components/common/FilterBar'
 import { Modal } from '../../components/common/Modal'
 import { PageHeader } from '../../components/common/PageHeader'
 import { StatusBadge } from '../../components/common/StatusBadge'
@@ -59,7 +60,7 @@ export const MachinesPage: React.FC = () => {
   const activitiesApi = useApi<CheckType[]>('/api/activities')
 
   const [search, setSearch] = useState('')
-  const [deptFilter, setDeptFilter] = useState('ALL')
+  const [deptFilter, setDeptFilter] = useState('')
   const [editing, setEditing] = useState<Machine | 'new' | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [formError, setFormError] = useState<string | null>(null)
@@ -76,8 +77,11 @@ export const MachinesPage: React.FC = () => {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return machines.filter((m) => {
-      if (deptFilter === 'NONE' && m.departmentIds.length) return false
-      if (deptFilter !== 'ALL' && deptFilter !== 'NONE' && !m.departmentIds.includes(deptFilter)) return false
+      // Any of the chosen departments; NONE = machines without one.
+      if (deptFilter) {
+        const picked = deptFilter.split(',')
+        if (!((picked.includes('NONE') && !m.departmentIds.length) || m.departmentIds.some((d) => picked.includes(d)))) return false
+      }
       if (!q) return true
       return [m.name, m.code, m.line, m.model, ...m.departments.map((d) => d.name)].some((v) => v?.toLowerCase().includes(q))
     })
@@ -228,15 +232,7 @@ export const MachinesPage: React.FC = () => {
         <Card className="overflow-hidden">
           <Toolbar>
             <SearchInput value={search} onChange={setSearch} label="Search machines" placeholder="Search machines…" />
-            <Select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="sm:w-auto sm:min-w-[180px]" aria-label="Department">
-              <option value="ALL">All departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-              <option value="NONE">No department</option>
-            </Select>
+            <MultiSelect hideLabel label="Department" value={deptFilter} onChange={setDeptFilter} allLabel="All departments" className="w-full sm:w-auto sm:min-w-[180px]" options={[...departments.map((d) => ({ value: d.id, label: d.name })), { value: 'NONE', label: 'No department' }]} />
             <ToolbarSpacer />
             <ResultCount shown={filtered.length} total={machines.length} noun="machines" />
           </Toolbar>

@@ -28,7 +28,7 @@ export const NAV_PATH: Record<NavTab, string> = {
   account: '/account'
 }
 
-export type ModuleId = 'monitoring' | 'machines' | 'reports' | 'people' | 'leave' | 'setup' | 'admin'
+export type ModuleId = 'monitoring' | 'machines' | 'reports' | 'performance' | 'people' | 'leave' | 'setup' | 'admin'
 
 export interface AppModule {
   label: string
@@ -58,8 +58,15 @@ export const MODULES: Record<ModuleId, AppModule> = {
   },
   reports: {
     label: 'Reports',
-    views: ['reports', 'performance'],
-    viewLabel: { reports: 'Quality Reports', performance: 'Worker Performance' }
+    views: ['reports'],
+    viewLabel: { reports: 'Quality Reports' }
+  },
+  // Its own sidebar entry (same page, address and permission as before).
+  performance: {
+    label: 'Worker Performance',
+    keepName: true,
+    views: ['performance'],
+    viewLabel: { performance: 'Worker Performance' }
   },
   people: {
     label: 'Workers & Departments',

@@ -8,6 +8,7 @@ import { DataState } from '../../components/common/DataState'
 import { PageHeader } from '../../components/common/PageHeader'
 import { inputClass } from '../../components/common/Form'
 import { DateInput } from '../../components/common/DateTimeInputs'
+import { MultiSelect } from '../../components/common/FilterBar'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { StatCard } from '../../components/ui/StatCard'
 import { BarList, ChartLegend, DonutChart, ProgressBar, STATUS_SERIES, type BarListRow } from '../../components/ui/charts'
@@ -177,58 +178,25 @@ export const PerformancePage: React.FC = () => {
             }}
             options={PRESETS.map((p) => ({ value: p.label, label: p.label.replace('Last ', '') }))}
           />
-          <label className="min-w-0">
-            <span className={filterLabel}>Department</span>
-            <select
-              aria-label="Department"
-              value={scope?.restricted ? (scope.departmentId ?? '') : departmentId}
-              onChange={(e) => setDepartmentId(e.target.value)}
-              disabled={scope?.restricted}
-              title={scope?.restricted ? 'You see your own department only' : 'Counts only the checks done for this department'}
-              className={`${inputClass} px-2 sm:w-auto sm:max-w-[170px] ${activeClass(!scope?.restricted && !!departmentId)}`}
-            >
-              {scope?.restricted ? null : <option value="">All departments</option>}
-              {(filters.data?.departments ?? []).map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-              {scope?.missingDepartment ? <option value="">No department</option> : null}
-            </select>
-          </label>
-          <label className="min-w-0">
-            <span className={filterLabel}>Worker</span>
-            <select aria-label="Worker" value={workerId} onChange={(e) => setWorkerId(e.target.value)} className={`${inputClass} px-2 sm:w-auto sm:max-w-[190px] ${activeClass(!!workerId)}`}>
-              <option value="">All workers</option>
-              {(filters.data?.workers ?? []).map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-0">
-            <span className={filterLabel}>Machine</span>
-            <select aria-label="Machine" value={machineId} onChange={(e) => setMachineId(e.target.value)} className={`${inputClass} px-2 sm:w-auto sm:max-w-[190px] ${activeClass(!!machineId)}`}>
-              <option value="">All machines</option>
-              {(filters.data?.machines ?? []).map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="min-w-0">
-            <span className={filterLabel}>Shift</span>
-            <select aria-label="Shift" value={shiftId} onChange={(e) => setShiftId(e.target.value)} className={`${inputClass} px-2 sm:w-auto ${activeClass(!!shiftId)}`}>
-              <option value="">All shifts</option>
-              {(filters.data?.shifts ?? []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {/* Every list filter takes several values at once (kept as "a,b,c"; empty = all). */}
+          {scope?.restricted ? (
+            <label className="min-w-0">
+              <span className={filterLabel}>Department</span>
+              <select aria-label="Department" value={scope.departmentId ?? ''} disabled title="You see your own department only" className={`${inputClass} px-2 sm:w-auto sm:max-w-[170px]`}>
+                {(filters.data?.departments ?? []).map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+                {scope.missingDepartment ? <option value="">No department</option> : null}
+              </select>
+            </label>
+          ) : (
+            <MultiSelect label="Department" value={departmentId} onChange={setDepartmentId} allLabel="All departments" options={(filters.data?.departments ?? []).map((d) => ({ value: d.id, label: d.name }))} />
+          )}
+          <MultiSelect label="Worker" value={workerId} onChange={setWorkerId} allLabel="All workers" options={(filters.data?.workers ?? []).map((w) => ({ value: w.id, label: w.name }))} />
+          <MultiSelect label="Machine" value={machineId} onChange={setMachineId} allLabel="All machines" options={(filters.data?.machines ?? []).map((m) => ({ value: m.id, label: m.name }))} />
+          <MultiSelect label="Shift" value={shiftId} onChange={setShiftId} allLabel="All shifts" options={(filters.data?.shifts ?? []).map((x) => ({ value: x.id, label: x.name }))} />
           <label className="min-w-0">
             <span className={filterLabel}>PO No.</span>
             <input

@@ -55,7 +55,12 @@ jobsRouter.get('/', requireModule('jobs', 'view'), async (req, res) => {
     .object({
       from: z.string().optional(),
       to: z.string().optional(),
-      machineId: z.uuid().optional(),
+      /** One machine or several, comma-separated. */
+      machineId: z
+        .string()
+        .optional()
+        .transform((v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []))
+        .pipe(z.array(z.uuid()).max(500)),
       running: z
         .enum(['true', 'false'])
         .optional()

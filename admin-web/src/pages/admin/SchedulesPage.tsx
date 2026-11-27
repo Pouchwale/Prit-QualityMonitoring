@@ -11,6 +11,7 @@ import { Button } from '../../components/common/Button'
 import { ConfirmModal } from '../../components/common/ConfirmModal'
 import { DataState } from '../../components/common/DataState'
 import { Field, FormError, Select, Toggle, inputClass } from '../../components/common/Form'
+import { MultiSelect } from '../../components/common/FilterBar'
 import { Modal } from '../../components/common/Modal'
 import { PageHeader } from '../../components/common/PageHeader'
 import { StatusBadge } from '../../components/common/StatusBadge'
@@ -130,8 +131,9 @@ export const SchedulesPage: React.FC = () => {
 
   const [tab, setTab] = useState<TabType>('ALL')
   const [search, setSearch] = useState('')
-  const [workerFilter, setWorkerFilter] = useState('ALL')
-  const [departmentFilter, setDepartmentFilter] = useState('ALL')
+  // Several at once (comma-separated); empty = all.
+  const [workerFilter, setWorkerFilter] = useState('')
+  const [departmentFilter, setDepartmentFilter] = useState('')
   const [editing, setEditing] = useState<Schedule | 'new' | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [formError, setFormError] = useState<string | null>(null)
@@ -183,8 +185,8 @@ export const SchedulesPage: React.FC = () => {
     return schedules.filter((s) => {
       const mod = s.module ?? s.activityModule ?? 'IPQC'
       if (tab !== 'ALL' && mod !== tab) return false
-      if (workerFilter !== 'ALL' && s.workerId !== workerFilter) return false
-      if (departmentFilter !== 'ALL' && s.departmentId !== departmentFilter) return false
+      if (workerFilter && !workerFilter.split(',').includes(s.workerId ?? '')) return false
+      if (departmentFilter && !departmentFilter.split(',').includes(s.departmentId ?? '')) return false
       if (!q) return true
       return [
         s.workerName,
@@ -476,22 +478,8 @@ export const SchedulesPage: React.FC = () => {
               options={(['ALL', 'IPQC', 'QC'] as TabType[]).map((t) => ({ value: t, label: t === 'ALL' ? 'All Roles' : t, count: counts[t] }))}
             />
             <SearchInput value={search} onChange={setSearch} label="Search schedules" placeholder="Search schedules…" />
-            <Select value={workerFilter} onChange={(e) => setWorkerFilter(e.target.value)} className="sm:w-auto sm:min-w-[150px] sm:max-w-[220px]" aria-label="Worker">
-              <option value="ALL">All workers</option>
-              {workers.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} ({w.workerQualityRole ?? 'IPQC'})
-                </option>
-              ))}
-            </Select>
-            <Select value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)} className="sm:w-auto sm:min-w-[150px]" aria-label="Department">
-              <option value="ALL">All departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
-            </Select>
+            <MultiSelect hideLabel label="Worker" value={workerFilter} onChange={setWorkerFilter} allLabel="All workers" className="w-full sm:w-auto sm:min-w-[150px] sm:max-w-[220px]" options={workers.map((w) => ({ value: w.id, label: `${w.name} (${w.workerQualityRole ?? 'IPQC'})` }))} />
+            <MultiSelect hideLabel label="Department" value={departmentFilter} onChange={setDepartmentFilter} allLabel="All departments" className="w-full sm:w-auto sm:min-w-[150px]" options={departments.map((d) => ({ value: d.id, label: d.name }))} />
             <ToolbarSpacer />
             <ResultCount shown={filtered.length} total={schedules.length} noun="schedules" />
           </Toolbar>

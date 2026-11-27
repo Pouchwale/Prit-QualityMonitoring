@@ -22,7 +22,7 @@ import {
 import { idParam, optionalUuid, splitCodes } from '../lib/validate'
 import { badRequest, forbidden, notFound } from '../lib/http'
 import { audit } from '../lib/audit'
-import { canView, requireAnyView, requireModule, requireSuperAdmin } from '../lib/permissions'
+import { can, canView, requireAnyView, requireModule, requireSuperAdmin } from '../lib/permissions'
 import { assertActivation, denyActivation, isSuperAdmin } from '../lib/activation'
 import { PERMISSION_AUDIT_ACTIONS } from './access'
 import { checkEditForm, checkEditInput, editCheck } from '../services/checkEdit'
@@ -63,7 +63,7 @@ export const monitoringRouter = Router()
  * (IPQC (Print), or QC of their department); Admins and the Super Admin see the whole plant.
  * `departmentId` is the department the request filters by (one of theirs), `where` the scope.
  */
-async function scopeFor(req: Request, requested?: string) {
+async function scopeFor(req: Request, requested?: string | string[]) {
   const scope = await departmentScope(req.user!)
   const departmentId = scopedDepartmentId(scope, requested)
   return { scope, departmentId, where: checkScopeWhere(scope) }
@@ -107,6 +107,14 @@ async function prepareRange(_from: Date, _to: Date) {
   await prepareChecksForRead()
 }
 
+/** ?machineId=a,b,c → ['a','b','c'] (each a UUID); nothing → undefined (all). */
+const idList = z
+  .string()
+  .optional()
+  .transform((v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []))
+  .pipe(z.array(z.uuid()).max(500))
+  .transform((list) => (list.length ? list : undefined))
+
 const checkFilters = z.object({
   status: z
     .string()
@@ -119,12 +127,19 @@ const checkFilters = z.object({
     .optional()
     .transform((v) => (v ? v.split(',') : []))
     .pipe(z.array(z.enum(CHECK_RESULTS))),
-  machineId: z.uuid().optional(),
-  workerId: z.uuid().optional(),
-  shiftId: z.uuid().optional(),
-  activityId: z.uuid().optional(),
-  departmentId: z.uuid().optional(),
-  module: z.enum(['IPQC', 'QC']).optional(),
+  // One id or several separated by commas (the admin panel's multi-select filters); none = all.
+  machineId: idList,
+  workerId: idList,
+  shiftId: idList,
+  activityId: idList,
+  departmentId: idList,
+  /** IPQC, QC, or both (= no filter). */
+  module: z
+    .string()
+    .optional()
+    .transform((v) => (v ? [...new Set(v.split(',').filter(Boolean))] : []))
+    .pipe(z.array(z.enum(['IPQC', 'QC'])))
+    .transform((list) => (list.length === 1 ? list[0] : undefined)),
   /** Whole Item Code / PO No., case-insensitive (the check's own, or its job's). */
   itemCode: z.string().trim().max(60).optional(),
   jobNo: z.string().trim().max(60).optional(),
@@ -351,7 +366,7 @@ monitoringRouter.get('/dashboard', requireAnyView('dashboard', 'checks', 'except
 
   // Counted in the database, so the figures are exact for any number of checks.
   // Status: Completed, Missed, Exception. Checks not finished yet have no status and count as open.
-  const period = and(gte(qualityChecks.scheduledAt, from), lt(qualityChecks.scheduledAt, to), departmentId ? eq(qualityChecks.departmentId, departmentId) : undefined, where)
+  const period = and(gte(qualityChecks.scheduledAt, from), lt(qualityChecks.scheduledAt, to), departmentId ? inArray(qualityChecks.departmentId, ([] as string[]).concat(departmentId)) : undefined, where)
   const counts = await db
     .select({
       machineId: qualityChecks.machineId,
@@ -472,7 +487,16 @@ monitoringRouter.get('/reports/filter-values', requireModule('reports', 'view'),
  * report always matches what the admin sees on screen. Downloading it needs Export Reports as
  * well as Reports.
  */
-monitoringRouter.get('/reports/quality-monitoring.pdf', requireModule('reports', 'export'), async (req, res) => {
+/**
+ * Who may download the Quality Monitoring Report PDF: Reports export, as before; and an HOD who can
+ * view Quality Monitoring (its Download Report button: the same checks they already see, read only).
+ */
+const qualityReportPdf: import('express').RequestHandler = (req, res, next) =>
+  req.user?.role === 'HOD' && (can(req.user.actions, 'dashboard', 'view') || can(req.user.actions, 'checks', 'view'))
+    ? next()
+    : requireModule('reports', 'export')(req, res, next)
+
+monitoringRouter.get('/reports/quality-monitoring.pdf', qualityReportPdf, async (req, res) => {
   const { from, to } = dateRange(req)
   const f = checkFilters.parse(req.query)
   await prepareRange(from, to)
@@ -480,27 +504,21 @@ monitoringRouter.get('/reports/quality-monitoring.pdf', requireModule('reports',
 
   // Human-readable names of the filters, printed in the report header.
   const labels: string[] = []
-  const nameOf = async (table: typeof machines | typeof activities, id?: string) => {
-    if (!id) return null
-    const [row] = await db.select({ name: table.name }).from(table).where(eq(table.id, id))
-    return row?.name ?? null
+  // Each filter may hold several values (multi-select): all their names are listed.
+  const namesOf = async (table: typeof machines | typeof activities | typeof shifts | typeof departments, ids?: string[]) => {
+    if (!ids?.length) return []
+    const rows = await db.select({ name: table.name }).from(table).where(inArray(table.id, ids))
+    return rows.map((r) => r.name).sort((a, b) => a.localeCompare(b))
   }
-  const machineName = await nameOf(machines, f.machineId)
-  if (machineName) labels.push(`Machine: ${machineName}`)
-  const activityName = await nameOf(activities, f.activityId)
-  if (activityName) labels.push(`Check type: ${activityName}`)
-  if (f.workerId) {
-    const [row] = await db.select({ name: users.name, employeeId: users.employeeId }).from(users).where(eq(users.id, f.workerId))
-    if (row) labels.push(`Worker: ${row.name} (${row.employeeId})`)
+  const add = (label: string, names: string[]) => names.length && labels.push(`${label}: ${names.join(', ')}`)
+  add(f.machineId && f.machineId.length > 1 ? 'Machines' : 'Machine', await namesOf(machines, f.machineId))
+  add(f.activityId && f.activityId.length > 1 ? 'Check types' : 'Check type', await namesOf(activities, f.activityId))
+  if (f.workerId?.length) {
+    const rows = await db.select({ name: users.name, employeeId: users.employeeId }).from(users).where(inArray(users.id, f.workerId))
+    add(rows.length > 1 ? 'Workers' : 'Worker', rows.map((r) => `${r.name} (${r.employeeId})`).sort((a, b) => a.localeCompare(b)))
   }
-  if (f.shiftId) {
-    const [row] = await db.select({ name: shifts.name }).from(shifts).where(eq(shifts.id, f.shiftId))
-    if (row) labels.push(`Shift: ${row.name}`)
-  }
-  if (f.departmentId) {
-    const [row] = await db.select({ name: departments.name }).from(departments).where(eq(departments.id, f.departmentId))
-    if (row) labels.push(`Department: ${row.name}`)
-  }
+  add(f.shiftId && f.shiftId.length > 1 ? 'Shifts' : 'Shift', await namesOf(shifts, f.shiftId))
+  add(f.departmentId && f.departmentId.length > 1 ? 'Departments' : 'Department', await namesOf(departments, f.departmentId))
   if (f.itemCode) labels.push(`Item Code: ${f.itemCode}`)
   if (f.jobNo) labels.push(`PO No.: ${f.jobNo}`)
   if (f.status.length) labels.push(`Status: ${f.status.map((s) => RESULT_LABEL[s]).join(', ')}`)
@@ -560,8 +578,10 @@ monitoringRouter.get('/reports/quality-monitoring.pdf', requireModule('reports',
     periodFrom: report.meta.periodFrom,
     periodTo: report.meta.periodTo,
     checks,
-    // The week of the period, for the workers this user may see.
-    weekly: await weeklyScores(report.meta.periodTo, undefined, scope).catch(() => null),
+    // The week of the period, for the workers this user may see; with a Worker filter, only those workers.
+    weekly: await weeklyScores(report.meta.periodTo, undefined, scope)
+      .then((w) => (w && f.workerId?.length ? { ...w, rows: w.rows.filter((r) => f.workerId!.includes(r.workerId)) } : w))
+      .catch(() => null),
     analytics: {
       preparedBy: report.meta.preparedBy,
       department: report.meta.department,
@@ -571,7 +591,6 @@ monitoringRouter.get('/reports/quality-monitoring.pdf', requireModule('reports',
       groups: [
         { title: 'Department-wise', note: 'Each check is counted for the department it was done for.', nameHeader: 'Department', rows: report.byDepartment },
         { title: 'Machine-wise', nameHeader: 'Machine / code', rows: report.byMachine },
-        { title: 'Worker-wise', note: 'Each check is counted for the worker who submitted it, or the worker it was assigned to.', nameHeader: 'Worker / employee ID', rows: report.byWorker },
         { title: 'Shift-wise', nameHeader: 'Shift', rows: report.byShift },
         { title: 'Date-wise', nameHeader: 'Date', rows: report.byDate }
       ]
@@ -595,22 +614,34 @@ monitoringRouter.get('/reports/quality-monitoring.pdf', requireModule('reports',
  */
 async function scoreReportFor(req: Request, details: boolean) {
   const { from, to } = dateRange(req)
-  const { workerId } = z.object({ workerId: optionalUuid }).parse(req.query)
+  const { workerId, departmentId } = z
+    .object({
+      /** One or several workers (multi-select, comma-separated). */
+      workerId: idList,
+      /** The workers' departments, one or several (multi-select); "none" = workers without a department. */
+      departmentId: z
+        .string()
+        .optional()
+        .transform((v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []))
+        .pipe(z.array(z.union([z.uuid(), z.literal('none')])).max(200))
+    })
+    .parse(req.query)
   await prepareRange(from, to)
   const { scope, where } = await scopeFor(req)
-  if (workerId) await assertWorkerInScope(scope, workerId)
-  return scoreReport(from, to, { where, workerId: workerId ?? undefined, details: details || !!workerId })
+  for (const id of workerId ?? []) await assertWorkerInScope(scope, id)
+  // The screen lists one worker's tasks when exactly one is chosen; the PDF is the summary only.
+  return scoreReport(from, to, { where, workerIds: workerId, departmentIds: departmentId.length ? departmentId : undefined, details: details && workerId?.length === 1 })
 }
 
 monitoringRouter.get('/reports/score-summary', requireModule('reports', 'view'), async (req, res) => {
-  res.json(await scoreReportFor(req, false))
+  res.json(await scoreReportFor(req, true))
 })
 
 monitoringRouter.get('/reports/score-summary.pdf', requireModule('reports', 'export'), async (req, res) => {
-  const report = await scoreReportFor(req, true)
+  const report = await scoreReportFor(req, false)
   const pdf = await renderScoreReportPdf(report, `${req.user!.name} (${req.user!.employeeId})`)
   const name = `Worker-Score-Report-${report.from.replace(/-/g, '')}${report.to !== report.from ? `-${report.to.replace(/-/g, '')}` : ''}${report.worker ? `-${report.worker.employeeId.replace(/[^\w-]+/g, '_')}` : ''}`
-  await audit(req, 'EXPORT_REPORT', 'Report', name, { newValue: { report: 'Worker Score Report', from: report.from, to: report.to, worker: report.worker?.employeeId ?? 'All', ...report.totals } })
+  await audit(req, 'EXPORT_REPORT', 'Report', name, { newValue: { report: 'Worker Score Report', from: report.from, to: report.to, worker: report.pickedWorkers?.map((w) => w.employeeId).join(', ') || 'All', departments: report.departments?.join(', ') ?? 'All', ...report.totals } })
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${name}.pdf"`)
   res.setHeader('Content-Length', pdf.length)
@@ -811,7 +842,9 @@ monitoringRouter.get('/audit-logs', requireModule('audit_logs', 'view'), async (
   const where: SQL[] = []
   // Role and permission changes (and refused attempts) are the Super Admin's history only.
   if (req.user!.role !== 'SUPER_ADMIN') where.push(notInArray(auditLogs.action, PERMISSION_AUDIT_ACTIONS))
-  if (q.entity) where.push(eq(auditLogs.entity, q.entity))
+  // One entity or several, comma-separated (the multi-select filter).
+  const entities = (q.entity ?? '').split(',').map((e) => e.trim()).filter(Boolean)
+  if (entities.length) where.push(inArray(auditLogs.entity, entities))
   if (q.q) {
     const term = `%${q.q}%`
     where.push(or(ilike(auditLogs.action, term), ilike(auditLogs.userName, term), ilike(auditLogs.entityId, term), ilike(auditLogs.entity, term))!)

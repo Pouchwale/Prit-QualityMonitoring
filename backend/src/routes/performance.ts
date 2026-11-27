@@ -22,21 +22,29 @@ export const performanceRouter = Router()
 
 const view = requireModule('performance', 'view')
 
+/** One id or several, comma-separated (the multi-select filters); undefined for all. */
+const idList = z
+  .string()
+  .optional()
+  .transform((v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []))
+  .pipe(z.array(z.uuid()).max(500))
+  .transform((list) => (list.length ? list : undefined))
+
 const filterQuery = z.object({
   date: z.string().optional(),
   from: z.string().optional(),
   to: z.string().optional(),
-  workerId: z.uuid().optional(),
-  machineId: z.uuid().optional(),
-  shiftId: z.uuid().optional(),
+  workerId: idList,
+  machineId: idList,
+  shiftId: idList,
   activityId: z.uuid().optional(),
   jobId: z.uuid().optional(),
   jobNo: z.string().trim().max(60).optional(),
-  departmentId: z.uuid().optional()
+  departmentId: idList
 })
 
 /** `date` alone is one day; `from`/`to` are inclusive dates; nothing given means today. */
-export function performanceRange(q: z.infer<typeof filterQuery>) {
+export function performanceRange(q: Pick<z.infer<typeof filterQuery>, 'date' | 'from' | 'to'>) {
   try {
     const from = q.from ? parseDateKey(q.from) : q.date ? parseDateKey(q.date) : startOfDay(new Date())
     const toInclusive = q.to ? parseDateKey(q.to) : q.date ? parseDateKey(q.date) : from
@@ -53,7 +61,7 @@ performanceRouter.get('/workers', view, async (req, res) => {
   const { from, to } = performanceRange(q)
   const scope = await performanceScope(req.user!)
   const departmentId = scopedDepartmentId(scope, q.departmentId)
-  if (q.workerId) await assertWorkerInScope(scope, q.workerId)
+  for (const id of q.workerId ?? []) await assertWorkerInScope(scope, id)
   res.json({
     from,
     to,

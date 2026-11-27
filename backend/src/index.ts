@@ -21,6 +21,8 @@ import { adoptExistingFutureEntries } from './services/calendarYears'
 import { checkPushReceipts, notifyDueChecks } from './services/notifications'
 import { sendPresenceProbes } from './services/wifiRule'
 import { cleanOldTempFiles, kickVideoOptimization, videoOptimizationEnabled } from './services/mediaOptimizer'
+import { cleanStagedFiles } from './services/uploads'
+import { ensureOnDutyType } from './services/leave'
 import { executeAutomatedReportRun } from './services/automatedReports'
 import { executeDailyTaskReport } from './services/dailyTaskReport'
 import { processReportEmailRetries } from './services/reportDelivery'
@@ -111,10 +113,21 @@ const addresses = (protocol: string, port: number) =>
     .filter((i) => i && i.family === 'IPv4' && !i.internal)
     .map((i) => `${protocol}://${i!.address}:${port}`)
 
+/**
+ * Node ends any request still arriving after 5 minutes. A check with videos sent over weak factory
+ * Wi-Fi can take longer, so the servers that take uploads allow 20 minutes: longer than the app's
+ * own 15-minute limit, so the worker sees the app's clear message instead of a cut connection.
+ */
+const UPLOAD_REQUEST_TIMEOUT_MS = 20 * 60_000
+const forUploads = <T extends { requestTimeout: number }>(server: T) => {
+  server.requestTimeout = UPLOAD_REQUEST_TIMEOUT_MS
+  return server
+}
+
 // HTTPS alongside HTTP when a certificate is configured (see config.httpsPort).
 if (config.httpsKeyFile && config.httpsCertFile) {
   const credentials = { key: fs.readFileSync(config.httpsKeyFile), cert: fs.readFileSync(config.httpsCertFile) }
-  https.createServer(credentials, app).listen(config.httpsPort, '0.0.0.0', () => {
+  forUploads(https.createServer(credentials, app)).listen(config.httpsPort, '0.0.0.0', () => {
     const lan = addresses('https', config.httpsPort)
     console.log(`HTTPS on https://localhost:${config.httpsPort}${lan.length ? ` and ${lan.join(', ')}` : ''}`)
     if (lan.length) console.log(`Worker web app (iPhone/PC): ${lan[0]}/app/`)
@@ -129,7 +142,7 @@ if (config.adminPort) {
   })
 }
 
-http.createServer(app).listen(config.port, '0.0.0.0', () => {
+forUploads(http.createServer(app)).listen(config.port, '0.0.0.0', () => {
   const lan = addresses('http', config.port)
   console.log(`Quality backend running on http://localhost:${config.port}`)
   if (lan.length) console.log(`On the factory network: ${lan.join(', ')}`)
@@ -142,10 +155,20 @@ http.createServer(app).listen(config.port, '0.0.0.0', () => {
   cleanOldTempFiles()
     .then(() => kickVideoOptimization())
     .catch((err) => console.error('Media clean-up failed', err))
+  // Videos waiting for a retry of their compression: checked every minute.
+  setInterval(() => void kickVideoOptimization(), 60_000)
+  // Photos and videos sent ahead but never submitted, and other old temporary files: every hour.
+  setInterval(() => {
+    Promise.all([cleanStagedFiles(), cleanOldTempFiles()]).catch((err) => console.error('Media clean-up failed', err))
+  }, 60 * 60_000)
   // Work left by a backup or restore stopped by a restart (temporary database, unfinished files).
   cleanLeftovers().catch((err) => console.error('Backup clean-up failed', err))
   removeLegacyPlantLabel().catch((err) => console.error('Settings cleanup failed', err))
   ensureSuperAdmin().catch((err) => console.error('Super Admin check failed', err))
+  // The On Duty request type of the worker app's Leave (services/leave.ts).
+  ensureOnDutyType()
+    .then((made) => made && console.log('Leave: created the On Duty request type.'))
+    .catch((err) => console.error('On Duty type check failed', err))
   ensureNewParameters()
     .then((added) => added && console.log(`Parameters: added ${added} new quality parameter(s) as optional on every check type.`))
     // The Label and Sleeve department check types, after the parameters they share.

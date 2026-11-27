@@ -6,6 +6,7 @@ import { audit } from '../lib/audit'
 import { MINUTE, addDays, atTime, dateKey, startOfDay } from '../lib/time'
 import { workerDayPlans } from './leave'
 import { machineOffBetween } from './plantCalendar'
+import { ownWeeklyOffWorkers } from './dayOffs'
 
 /** Only the shift just worked: Missed checks older than this are history and stay as they are. */
 const CARRY_AFTER_SHIFT_MS = 12 * 60 * MINUTE
@@ -61,15 +62,17 @@ export async function moveRemainingChecks(tx: Transaction, req: Request, workerI
   if (!tasks.length) return 0
 
   const lastDay = addDays(today, 8)
-  const [machineOff, plans] = await Promise.all([machineOffBetween(today, lastDay), workerDayPlans([workerId], dateKey(addDays(today, -1)), dateKey(lastDay))])
+  const [machineOff, plans, ownWeekly] = await Promise.all([machineOffBetween(today, lastDay), workerDayPlans([workerId], dateKey(addDays(today, -1)), dateKey(lastDay)), ownWeeklyOffWorkers()])
   const dayPlans = plans.get(workerId)
+  // A department with its own weekly day off works on the plant's weekly off (services/dayOffs.ts).
+  const worksWeeklyOff = ownWeekly.has(workerId)
   /** The new shift's first occurrence this machine runs on, with enough time left. */
   const targetFor = (machineId: string | null) => {
     for (let i = -1; i <= 8; i++) {
       const day = addDays(today, i)
       const key = dateKey(day)
       const o = occurrenceOn(day, to)
-      if (o.end.getTime() - at.getTime() < MIN_TARGET_MS || machineOff(machineId, key) || dayPlans?.get(key)) continue
+      if (o.end.getTime() - at.getTime() < MIN_TARGET_MS || machineOff(machineId, key, undefined, worksWeeklyOff, (k) => !!dayPlans?.get(k)?.onDuty) || dayPlans?.get(key)?.leave || dayPlans?.get(key)?.shift) continue
       return { scheduledAt: o.start > at ? o.start : at, windowEndsAt: o.end }
     }
     return null

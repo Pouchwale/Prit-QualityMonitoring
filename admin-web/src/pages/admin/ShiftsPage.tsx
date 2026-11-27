@@ -3,7 +3,7 @@ import { Clock3, Coffee, Moon, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Shift } from '../../types'
 import { api, errorText } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
-import { useAuth, useModuleActions, useCanActivate, ACTIVATION_HINT } from '../../lib/auth'
+import { useAuth, useModuleActions, useCanActivate, ACTIVATION_HINT, isAdminRole } from '../../lib/auth'
 import { Button } from '../../components/common/Button'
 import { ConfirmModal } from '../../components/common/ConfirmModal'
 import { DataState } from '../../components/common/DataState'
@@ -40,7 +40,7 @@ const emptyForm: FormState = {
   code: '',
   startTime: '08:00',
   endTime: '16:00',
-  graceMinutes: '15',
+  graceMinutes: '10',
   isActive: true,
   breakMode: null,
   breakStart: '12:00',
@@ -180,7 +180,9 @@ const BreakFields: React.FC<{ form: FormState; setForm: React.Dispatch<React.Set
 export const ShiftsPage: React.FC = () => {
   const canActivate = useCanActivate()
   const { canCreate, canEdit, canDelete, canWrite } = useModuleActions('shifts')
-  const { can } = useAuth()
+  const { can, user } = useAuth()
+  /** Only an Admin or Super Admin may change a shift's grace period (the server checks the same). */
+  const canSetGrace = isAdminRole(user?.role)
   const notify = useToast()
   const { data, error, loading, reload } = useApi<Shift[]>('/api/shifts')
 
@@ -240,7 +242,8 @@ export const ShiftsPage: React.FC = () => {
         code: form.code.trim(),
         startTime: form.startTime,
         endTime: form.endTime,
-        graceMinutes: grace,
+        // Sent only by an Admin or Super Admin; otherwise the server keeps it (10 on a new shift).
+        ...(canSetGrace ? { graceMinutes: grace } : {}),
         isActive: form.isActive,
         breakStartTime: form.breakMode === 'set' ? form.breakStart : null,
         breakEndTime: form.breakMode === 'set' ? form.breakEnd : null
@@ -460,12 +463,16 @@ export const ShiftsPage: React.FC = () => {
             </div>
           )}
           <BreakFields form={form} setForm={setForm} />
-          <Field label="Grace period (minutes)" hint="Minutes a check stays open after its scheduled time before it is marked Missed.">
+          <Field
+            label="Grace period (minutes)"
+            hint={canSetGrace ? 'Minutes a check stays open after its scheduled time before it is marked Missed. Default 10.' : 'Minutes a check stays open before it is marked Missed. Only an Admin or Super Admin can change it.'}
+          >
             <input
               type="number"
               min={0}
               max={240}
               step={1}
+              disabled={!canSetGrace}
               value={form.graceMinutes}
               onChange={(e) => set('graceMinutes', e.target.value)}
               className={inputClass}

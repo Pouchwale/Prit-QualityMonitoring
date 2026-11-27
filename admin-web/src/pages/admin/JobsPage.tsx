@@ -32,6 +32,7 @@ import { StatusBadge } from '../../components/common/StatusBadge'
 import { useToast } from '../../components/common/Toast'
 import { Field, FormError, Select, TextArea, TextInput, inputClass } from '../../components/common/Form'
 import { DateInput } from '../../components/common/DateTimeInputs'
+import { MultiSelect } from '../../components/common/FilterBar'
 import { DeleteRecordsModal } from '../../components/common/DeleteRecordsModal'
 import { BulkDeleteBar, RowCheckbox, useSelection } from '../../components/common/BulkSelection'
 import { useDeletePermissions } from '../../lib/deletePermissions'
@@ -163,7 +164,7 @@ export const JobsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?: Reac
     const q = search.trim().toLowerCase()
     return (data ?? []).filter(
       (j) =>
-        (!departmentFilter || j.departmentId === departmentFilter) &&
+        (!departmentFilter || departmentFilter.split(',').includes(j.departmentId ?? '')) &&
         (!q || j.jobNo.toLowerCase().includes(q) || (j.itemCode ?? '').toLowerCase().includes(q))
     )
   }, [data, search, departmentFilter])
@@ -187,7 +188,8 @@ export const JobsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?: Reac
     setPlan(
       job
         ? { machineId: job.machineId, jobNo: job.jobNo, itemCode: job.itemCode ?? '', plannedFor: job.plannedFor ?? '', note: job.note ?? '' }
-        : { ...emptyPlan, machineId: machineId || '', plannedFor: dateKey() }
+        // One machine chosen in the filter: plan on it.
+        : { ...emptyPlan, machineId: machineId.includes(',') ? '' : machineId, plannedFor: dateKey() }
     )
     setPlanError(null)
     setPlanOpen(true)
@@ -319,32 +321,8 @@ export const JobsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?: Reac
         <Toolbar>
           <SearchInput value={search} onChange={setSearch} placeholder="Search by PO No. / Item" label="Search by PO No. / Item" />
           <Segmented label="Filter by job status" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ value: f.key, label: f.label }))} />
-          <select
-            value={machineId}
-            onChange={(e) => setMachineId(e.target.value)}
-            aria-label="Machine"
-            className={`${inputClass} px-2 w-full sm:w-auto sm:min-w-[150px] ${machineId ? activeSelect : ''}`}
-          >
-            <option value="">All machines</option>
-            {(machines ?? []).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} ({m.code})
-              </option>
-            ))}
-          </select>
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            aria-label="Department"
-            className={`${inputClass} px-2 w-full sm:w-auto sm:min-w-[150px] ${departmentFilter ? activeSelect : ''}`}
-          >
-            <option value="">All departments</option>
-            {(departments ?? []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+          <MultiSelect hideLabel label="Machine" value={machineId} onChange={setMachineId} allLabel="All machines" className="w-full sm:w-auto sm:min-w-[150px]" options={(machines ?? []).map((m) => ({ value: m.id, label: `${m.name} (${m.code})` }))} />
+          <MultiSelect hideLabel label="Department" value={departmentFilter} onChange={setDepartmentFilter} allLabel="All departments" className="w-full sm:w-auto sm:min-w-[150px]" options={(departments ?? []).map((d) => ({ value: d.id, label: d.name }))} />
           {/* Finished jobs are listed by date; running and planned ones whenever they started. */}
           {dated && (
             <span className="flex items-center gap-1.5">

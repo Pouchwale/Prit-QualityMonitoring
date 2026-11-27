@@ -38,14 +38,15 @@ export interface PerformanceFilters {
   from: Date
   /** Exclusive. */
   to: Date
-  workerId?: string
-  machineId?: string
-  shiftId?: string
+  /** One id, or several (the multi-select filters). */
+  workerId?: string | string[]
+  machineId?: string | string[]
+  shiftId?: string | string[]
   activityId?: string
   jobId?: string
   jobNo?: string
   /** Only checks of this department: the department of the work recorded on the check, not the worker's own. */
-  departmentId?: string
+  departmentId?: string | string[]
   /** A Manager's scope: only these checks (services/departmentScope.ts). */
   where?: SQL
   /** A Manager's scope: only these workers (null: everyone). */
@@ -72,6 +73,9 @@ export interface WorkerPerformance {
   completionRate: number
 }
 
+/** One id or any of several. */
+const matches = (column: Parameters<typeof eq>[0], v: string | string[]) => (Array.isArray(v) ? inArray(column, v) : eq(column, v))
+
 function conditions(f: PerformanceFilters): SQL {
   const where: SQL[] = [
     gte(qualityChecks.scheduledAt, f.from),
@@ -80,10 +84,10 @@ function conditions(f: PerformanceFilters): SQL {
     // Checks excused by an approved machine breakdown are not tasks: never assigned, missed or scored.
     sql`${qualityChecks.status} <> 'EXCUSED'`
   ]
-  if (f.workerId) where.push(eq(qualityChecks.workerId, f.workerId))
-  if (f.departmentId) where.push(eq(qualityChecks.departmentId, f.departmentId))
-  if (f.machineId) where.push(eq(qualityChecks.machineId, f.machineId))
-  if (f.shiftId) where.push(eq(qualityChecks.shiftId, f.shiftId))
+  if (f.workerId?.length) where.push(matches(qualityChecks.workerId, f.workerId))
+  if (f.departmentId?.length) where.push(matches(qualityChecks.departmentId, f.departmentId))
+  if (f.machineId?.length) where.push(matches(qualityChecks.machineId, f.machineId))
+  if (f.shiftId?.length) where.push(matches(qualityChecks.shiftId, f.shiftId))
   if (f.activityId) where.push(eq(qualityChecks.activityId, f.activityId))
   if (f.jobId) where.push(eq(qualityChecks.jobId, f.jobId))
   // A Manager's scope: their checks, of their workers.

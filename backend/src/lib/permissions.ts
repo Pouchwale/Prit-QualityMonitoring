@@ -331,7 +331,10 @@ export async function loadActions(userId: string, role: Role, tx: Db = db): Prom
   if (role !== 'ADMIN' && role !== 'MANAGER' && role !== 'HOD') return emptyMatrix()
   const [base, own] = await Promise.all([loadRoleMatrix(role, tx), loadUserOverrides(userId, tx)])
   const panel = new Set<string>(modulesFor(role))
-  return { ...base, ...Object.fromEntries(Object.entries(own).filter(([m]) => panel.has(m))) }
+  const actions = { ...base, ...Object.fromEntries(Object.entries(own).filter(([m]) => panel.has(m))) } as ActionMatrix
+  // HODs never have the Jobs module (hidden in every app, refused by the API), whatever is set.
+  if (role === 'HOD') actions.jobs = { ...actions.jobs, view: false, create: false, edit: false, delete: false, approve: false, export: false }
+  return actions
 }
 
 /**

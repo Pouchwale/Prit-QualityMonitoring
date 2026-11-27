@@ -643,7 +643,13 @@ export const media = pgTable('media', {
    * SHA-256 of a photo's decoded pixels (services/uploads.ts). The same picture sent again with other
    * bytes (metadata changed, bytes appended) has the same pixels, so it is refused like an exact copy.
    */
-  contentSha256: text('content_sha256')
+  contentSha256: text('content_sha256'),
+  /** Video compression queue (services/mediaOptimizer.ts): attempts so far, when to try again, last error. */
+  processingAttempts: integer('processing_attempts').notNull().default(0),
+  processingRetryAt: timestamp('processing_retry_at', { withTimezone: true }),
+  processingError: text('processing_error'),
+  /** When compression finished (for the queue's waiting-time figures). */
+  processedAt: timestamp('processed_at', { withTimezone: true })
 }, (t) => [
   index('media_sha256_idx').on(t.sha256),
   index('media_content_sha256_idx').on(t.contentSha256),
@@ -807,7 +813,8 @@ export const leaveTypes = pgTable('leave_types', {
   ...timestamps
 })
 
-export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT'
+/** ON_DUTY: working on a day off (e.g. the weekly off) for a work requirement; approved, the day's tasks are assigned. */
+export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT' | 'ON_DUTY'
 
 /** A request's state: waiting, decided, or withdrawn. */
 export type RequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
@@ -845,6 +852,10 @@ export const leaveRequests = pgTable(
     attachmentPath: text('attachment_path'),
     attachmentName: text('attachment_name'),
     attachmentType: text('attachment_type'),
+    /** The approver the employee chose (by default their department's manager); notified first. */
+    approverId: uuid('approver_id').references(() => users.id, { onDelete: 'set null' }),
+    /** People kept informed (notified when it is sent and decided). */
+    participantIds: uuid('participant_ids').array().notNull().default(sql`'{}'::uuid[]`),
     status: text('status').$type<RequestStatus>().notNull().default('PENDING'),
     decidedById: uuid('decided_by_id').references(() => users.id, { onDelete: 'set null' }),
     decidedAt: timestamp('decided_at', { withTimezone: true }),
@@ -1049,6 +1060,34 @@ export const plantClosures = pgTable('plant_closures', {
   updatedById: uuid('updated_by_id').references(() => users.id, { onDelete: 'set null' }),
   ...timestamps
 })
+
+/**
+ * Day offs set in the Plant Calendar (services/dayOffs.ts), on top of the plant-wide calendar:
+ *  - DEPARTMENT_WEEKLY: the department's own weekly day off. It replaces the plant's weekly closure
+ *    for that department's workers (they work the plant's weekly off and are off on this weekday).
+ *  - WORKER_WEEKLY: one worker off every week on this weekday.
+ *  - WORKER_DATE: one worker off on one date.
+ * A day off works like a full day of approved leave: no tasks, alerts or sign-in reminders, never Missed.
+ */
+export const dayOffKindEnum = pgEnum('day_off_kind', ['DEPARTMENT_WEEKLY', 'WORKER_WEEKLY', 'WORKER_DATE'])
+
+export const dayOffs = pgTable(
+  'day_offs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: dayOffKindEnum('kind').notNull(),
+    departmentId: uuid('department_id').references(() => departments.id, { onDelete: 'cascade' }),
+    workerId: uuid('worker_id').references(() => users.id, { onDelete: 'cascade' }),
+    /** 0 = Sunday … 6 = Saturday (weekly kinds). */
+    weekday: integer('weekday'),
+    /** Local date, YYYY-MM-DD (WORKER_DATE). */
+    date: date('date', { mode: 'string' }),
+    note: text('note'),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    ...timestamps
+  },
+  (t) => [index('day_offs_department_idx').on(t.departmentId), index('day_offs_worker_idx').on(t.workerId)]
+)
 
 export const settings = pgTable('settings', {
   key: text('key').primaryKey(),

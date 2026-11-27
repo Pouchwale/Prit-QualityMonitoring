@@ -238,6 +238,7 @@ export const LeaveSettingsPage: React.FC = () => {
                         {(t.kind === 'LATE_ENTRY' || t.kind === 'EARLY_EXIT'
                           ? [`Today only, with the ${t.kind === 'LATE_ENTRY' ? 'arrival' : 'leaving'} time`, `approval excuses the unfinished tasks ${t.kind === 'LATE_ENTRY' ? 'before arrival' : 'after leaving'}`]
                           : [
+                          t.kind === 'ON_DUTY' ? 'On duty: working on a day off (e.g. the weekly off); once approved the worker gets that day’s tasks, no balance used' : null,
                           t.isPaid ? 'Paid' : 'Unpaid',
                           t.allowHalfDay ? 'half days' : 'full days only',
                           t.isCustom && 'employee enters the leave name',

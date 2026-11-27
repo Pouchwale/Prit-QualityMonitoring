@@ -8,6 +8,7 @@ import { Button } from '../../../components/common/Button'
 import { DataState } from '../../../components/common/DataState'
 import { DateInput } from '../../../components/common/DateTimeInputs'
 import { Select } from '../../../components/common/Form'
+import { MultiSelect } from '../../../components/common/FilterBar'
 import { useToast } from '../../../components/common/Toast'
 import { Card, CardHeader, EmptyState } from '../../../components/ui/Card'
 import { Pill } from '../../../components/ui/Chips'
@@ -77,7 +78,8 @@ export const TimeRequestReport: React.FC<{ canExport: boolean }> = ({ canExport 
   const [to, setTo] = useState(() => dateKey())
   const [workerId, setWorkerId] = useState('')
   const [kind, setKind] = useState<'' | Kind>('')
-  const [status, setStatus] = useState<'' | Status>('')
+  // Several at once (comma-separated); empty = all.
+  const [status, setStatus] = useState('')
   const params = { from, to, workerId: workerId || undefined, kind: kind || undefined, status: status || undefined }
   const valid = !!from && !!to && from <= to
   const { data, error, loading, reload } = useApi<TimeReport>(valid ? '/api/leave/time-report' : null, params)
@@ -144,17 +146,7 @@ export const TimeRequestReport: React.FC<{ canExport: boolean }> = ({ canExport 
           <span className="block text-[12.5px] font-medium text-ink-muted mb-1">To</span>
           <DateInput value={to} min={from} onChange={(e) => setTo(e.target.value)} className="sm:w-[150px]" />
         </label>
-        <label className="min-w-0 flex-1 sm:flex-none">
-          <span className="block text-[12.5px] font-medium text-ink-muted mb-1">Employee</span>
-          <Select value={workerId} onChange={(e) => setWorkerId(e.target.value)} className="w-full sm:w-56">
-            <option value="">All employees</option>
-            {workerOptions.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.label}
-              </option>
-            ))}
-          </Select>
-        </label>
+        <MultiSelect label="Employee" value={workerId} onChange={setWorkerId} allLabel="All employees" className="flex-1 sm:flex-none sm:w-56" options={workerOptions.map((w) => ({ value: w.id, label: w.label }))} />
         <label className="min-w-0 w-[calc(50%-5px)] sm:w-auto">
           <span className="block text-[12.5px] font-medium text-ink-muted mb-1">Type</span>
           <Select value={kind} onChange={(e) => setKind(e.target.value as '' | Kind)} className="w-full sm:w-40">
@@ -163,16 +155,19 @@ export const TimeRequestReport: React.FC<{ canExport: boolean }> = ({ canExport 
             <option value="EARLY_EXIT">Early Exit</option>
           </Select>
         </label>
-        <label className="min-w-0 w-[calc(50%-5px)] sm:w-auto">
-          <span className="block text-[12.5px] font-medium text-ink-muted mb-1">Status</span>
-          <Select value={status} onChange={(e) => setStatus(e.target.value as '' | Status)} className="w-full sm:w-36">
-            <option value="">All</option>
-            <option value="APPROVED">Approved</option>
-            <option value="PENDING">Pending</option>
-            <option value="REJECTED">Rejected</option>
-            <option value="CANCELLED">Cancelled</option>
-          </Select>
-        </label>
+        <MultiSelect
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          allLabel="All"
+          className="w-[calc(50%-5px)] sm:w-36"
+          options={[
+            { value: 'APPROVED', label: 'Approved' },
+            { value: 'PENDING', label: 'Pending' },
+            { value: 'REJECTED', label: 'Rejected' },
+            { value: 'CANCELLED', label: 'Cancelled' }
+          ]}
+        />
         {filtered && (
           <Button
             size="field"

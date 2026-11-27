@@ -2,7 +2,8 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { and, eq, inArray, ne } from 'drizzle-orm'
 import { db } from '../db/client'
-import { plantClosures } from '../db/schema'
+import { plantClosures, users } from '../db/schema'
+import { createDayOff, deleteDayOff, listDayOffs, replanAfterDayOffChange } from '../services/dayOffs'
 import { idParam, optionalText } from '../lib/validate'
 import { badRequest, conflict, notFound } from '../lib/http'
 import { audit, snapshot } from '../lib/audit'
@@ -51,6 +52,48 @@ function datesBetween(from: string, to: string) {
 
 /** Dates from 2027 belong to an annual calendar and change only through its review and approval. */
 const MANAGED_BY_YEAR = `Dates from ${CALENDAR_V2_START.slice(0, 4)} onwards are managed in Annual Calendars, where changes are reviewed and approved.`
+
+// ---------------------------------------------------------------------------- Day offs
+
+/**
+ * The departments an account may set day offs for: every department for an Admin or the Super
+ * Admin (null); a Manager (and an HOD, who only reads) their own department only.
+ */
+async function dayOffDepartments(user: { id: string; role: string }): Promise<string[] | null> {
+  if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') return null
+  const [me] = await db.select({ departmentId: users.departmentId }).from(users).where(eq(users.id, user.id))
+  return me?.departmentId ? [me.departmentId] : []
+}
+
+/** Department weekly offs, worker weekly offs and worker dates; a Manager sees their own department's. */
+plantCalendarRouter.get('/day-offs', requireModule('calendar', 'view'), async (req, res) => {
+  const allowed = await dayOffDepartments(req.user!)
+  res.json({ rows: await listDayOffs(allowed), departments: allowed, canSetAll: allowed === null })
+})
+
+const dayOffInput = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('DEPARTMENT_WEEKLY'), departmentId: z.uuid('Choose a department'), weekday: z.number().int().min(0).max(6), note: optionalText(200) }),
+  z.object({ kind: z.literal('WORKER_WEEKLY'), workerId: z.uuid('Choose a worker'), weekday: z.number().int().min(0).max(6), note: optionalText(200) }),
+  z.object({ kind: z.literal('WORKER_DATE'), workerId: z.uuid('Choose a worker'), date: dateString('Date'), note: optionalText(200) })
+])
+
+plantCalendarRouter.post('/day-offs', requireModule('calendar', 'manage'), async (req, res) => {
+  const input = dayOffInput.parse(req.body)
+  const row = await createDayOff(input, req.user!.id, await dayOffDepartments(req.user!))
+  // The affected workers' tasks not started yet are made again under the new rule.
+  const replanned = await replanAfterDayOffChange(row)
+  invalidateCheckGeneration()
+  await audit(req, 'ADD_DAY_OFF', 'PlantCalendar', row.id, { newValue: snapshot(row) })
+  res.status(201).json({ id: row.id, replanned })
+})
+
+plantCalendarRouter.delete('/day-offs/:id', requireModule('calendar', 'manage'), async (req, res) => {
+  const row = await deleteDayOff(idParam(req), await dayOffDepartments(req.user!))
+  const replanned = await replanAfterDayOffChange(row)
+  invalidateCheckGeneration()
+  await audit(req, 'REMOVE_DAY_OFF', 'PlantCalendar', row.id, { oldValue: snapshot(row) })
+  res.json({ result: 'deleted', replanned })
+})
 
 /** Whether the plant is open on each date, and why (entry, weekly closure or open), for the admin calendar. */
 plantCalendarRouter.get('/days', requireAnyView('calendar', 'dashboard', 'schedules'), async (req, res) => {

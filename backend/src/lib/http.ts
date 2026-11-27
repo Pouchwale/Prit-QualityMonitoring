@@ -22,7 +22,9 @@ function pgCode(err: unknown): string | undefined {
   return e?.code ?? e?.cause?.code
 }
 
-export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  // The request log (lib/requestLog.ts) records why it failed, with the request id.
+  res.locals.error = (err instanceof Error ? err.message : String(err)).slice(0, 300)
   if (err instanceof HttpError) {
     res.status(err.status).json(err.code ? { error: err.message, code: err.code } : { error: err.message })
     return
@@ -46,6 +48,11 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(409).json({ error: 'This record is in use by other records' })
     return
   }
-  console.error(err)
+  // A database time limit (db/client.ts) or a deadlock that retrying did not clear: busy, not broken.
+  if (code === '57014' || code === '55P03' || code === '40P01' || code === '40001') {
+    res.status(503).json({ error: 'The server is busy. Please try again in a moment.', code: 'BUSY' })
+    return
+  }
+  console.error(`[${(req as { id?: string }).id ?? '-'}]`, err)
   res.status(500).json({ error: 'Something went wrong on the server' })
 }

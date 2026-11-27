@@ -69,8 +69,12 @@ export interface TimeReport {
   from: string
   to: string
   kind: TimeKind | null
-  status: RequestStatus | null
+  /** The statuses it was filtered to; null for all. */
+  status: RequestStatus[] | null
+  /** The worker it was filtered to, when exactly one; null otherwise. */
   worker: { id: string; name: string; employeeId: string } | null
+  /** How many workers it was filtered to (0: all). */
+  workerCount: number
   totals: { records: number; lateEntries: number; earlyExits: number; approved: number; rejected: number; pending: number; cancelled: number; lateMinutes: number; earlyMinutes: number; tasksExcused: number; workers: number }
   workers: TimeWorkerSummary[]
   records: TimeRecord[]
@@ -80,13 +84,13 @@ const worker = alias(users, 'tr_worker')
 const decider = alias(users, 'tr_decider')
 const MIN = 60_000
 
-export async function timeRequestReport(opts: { from: string; to: string; workerId?: string; kind?: TimeKind; status?: RequestStatus; workerIds?: string[] | null }): Promise<TimeReport> {
+export async function timeRequestReport(opts: { from: string; to: string; workerId?: string[]; kind?: TimeKind; status?: RequestStatus[]; workerIds?: string[] | null }): Promise<TimeReport> {
   const where: (SQL | undefined)[] = [
     inArray(leaveTypes.kind, opts.kind ? [opts.kind] : ['LATE_ENTRY', 'EARLY_EXIT']),
     gte(leaveRequests.startDate, opts.from),
     lte(leaveRequests.startDate, opts.to),
-    opts.workerId ? eq(leaveRequests.workerId, opts.workerId) : undefined,
-    opts.status ? eq(leaveRequests.status, opts.status) : undefined,
+    opts.workerId?.length ? inArray(leaveRequests.workerId, opts.workerId) : undefined,
+    opts.status?.length ? inArray(leaveRequests.status, opts.status) : undefined,
     opts.workerIds ? inArray(leaveRequests.workerId, opts.workerIds.length ? opts.workerIds : ['00000000-0000-0000-0000-000000000000']) : undefined
   ]
   const rows = await db
@@ -155,14 +159,15 @@ export async function timeRequestReport(opts: { from: string; to: string; worker
   }
   const workers = [...byWorker.values()].sort((a, b) => b.lateEntries + b.earlyExits - (a.lateEntries + a.earlyExits) || a.name.localeCompare(b.name))
   const sum = (k: keyof TimeWorkerSummary) => workers.reduce((n, w) => n + (w[k] as number), 0)
-  const [one] = opts.workerId ? await db.select({ id: users.id, name: users.name, employeeId: users.employeeId }).from(users).where(eq(users.id, opts.workerId)) : []
+  const [one] = opts.workerId?.length === 1 ? await db.select({ id: users.id, name: users.name, employeeId: users.employeeId }).from(users).where(eq(users.id, opts.workerId[0])) : []
 
   return {
     from: opts.from,
     to: opts.to,
     kind: opts.kind ?? null,
-    status: opts.status ?? null,
+    status: opts.status?.length ? opts.status : null,
     worker: one ?? null,
+    workerCount: opts.workerId?.length ?? 0,
     totals: {
       records: records.length,
       lateEntries: sum('lateEntries'),
@@ -273,7 +278,7 @@ function recordTable(r: TimeReport): Content {
 export async function renderTimeReportPdf(r: TimeReport, generatedBy: string): Promise<Buffer> {
   const { company, plant } = await getCompanyPlantName()
   const period = r.from === r.to ? formatDateKey(r.from) : `${formatDateKey(r.from)} – ${formatDateKey(r.to)}`
-  const scope = [r.worker ? `${r.worker.name} (${r.worker.employeeId})` : 'All employees', r.kind ? (r.kind === 'LATE_ENTRY' ? 'Late Entry only' : 'Early Exit only') : null, r.status ? `${STATUS_LABEL[r.status]} only` : null]
+  const scope = [r.worker ? `${r.worker.name} (${r.worker.employeeId})` : r.workerCount > 1 ? `${r.workerCount} employees` : 'All employees', r.kind ? (r.kind === 'LATE_ENTRY' ? 'Late Entry only' : 'Early Exit only') : null, r.status ? `${r.status.map((x) => STATUS_LABEL[x]).join(', ')} only` : null]
     .filter(Boolean)
     .join(' · ')
   const logo = logoDataUri()

@@ -5,6 +5,7 @@ import { notInReportedBreakdown } from './breakdownWindow'
 import { sendWebPush, type WebSubscription } from './webPush'
 import { fcmEnabled, sendFcmAlert } from './fcm'
 import { machineOffBetween } from './plantCalendar'
+import { onDutyDays, onDutyFor, ownWeeklyOffWorkers } from './dayOffs'
 import { alertableUsers } from './wifiRule'
 import { dateKey, shiftDayOf } from '../lib/time'
 
@@ -328,7 +329,11 @@ export async function notifyDueChecks() {
   // Plant Calendar: never alert for a check on a closed date, or of a machine not scheduled to
   // run that day (machine day plans); a planned machine is alerted even on a closed date.
   const times = due.map((c) => c.scheduledAt.getTime())
-  const machineOff = await machineOffBetween(new Date(Math.min(...times)), new Date(Math.max(...times)))
+  const [machineOff, ownWeekly, onDuty] = await Promise.all([
+    machineOffBetween(new Date(Math.min(...times)), new Date(Math.max(...times))),
+    ownWeeklyOffWorkers(),
+    onDutyDays(dateKey(new Date(Math.min(...times) - 86_400_000)), dateKey(new Date(Math.max(...times))))
+  ])
   const shiftIds = [...new Set(due.flatMap((c) => (c.shiftId ? [c.shiftId] : [])))]
   const shiftTimes = new Map(
     shiftIds.length
@@ -371,7 +376,9 @@ export async function notifyDueChecks() {
     // A closed day (Week Off, holiday, shutdown) sends no alert, with or without a machine on the check,
     // except a night shift from the day before that runs into a Week Off until its own end.
     const checkShift = check.shiftId ? shiftTimes.get(check.shiftId) : undefined
-    if (machineOff(check.machineId ?? null, dateKey(check.scheduledAt), checkShift ? shiftDayOf(check.scheduledAt, checkShift) : undefined)) continue
+    // A department with its own weekly day off works on the plant's weekly off (services/dayOffs.ts).
+    const worksWeeklyOff = !!check.workerId && ownWeekly.has(check.workerId)
+    if (machineOff(check.machineId ?? null, dateKey(check.scheduledAt), checkShift ? shiftDayOf(check.scheduledAt, checkShift) : undefined, worksWeeklyOff, onDutyFor(onDuty, check.workerId))) continue
     const module = (check.checkModule ?? check.activityModule ?? 'IPQC') as 'IPQC' | 'QC'
     const devices = await recipients({ ...check, module }, moduleUsers, gate?.seenSince)
     const browsers = devices.filter((d) => d.kind === 'web' && d.subscription)

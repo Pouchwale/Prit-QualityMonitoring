@@ -7,7 +7,7 @@ import { badRequest, forbidden } from '../lib/http'
 import { idParam } from '../lib/validate'
 import { requireModule } from '../lib/permissions'
 import { addDays, parseDateKey } from '../lib/time'
-import { assertWorkerInScope, departmentScope, scopedWorkerIds } from '../services/departmentScope'
+import { UNRESTRICTED, assertRequestWorker, requestWorkerIds } from '../services/departmentScope'
 import {
   breakdownChecks,
   cancelBreakdown,
@@ -89,8 +89,11 @@ export const breakdownsRouter = Router()
 const view = requireModule('breakdowns', 'view')
 const approve = requireModule('breakdowns', 'approve')
 
-/** The workers this user may see: a Manager's department(s); everyone for Admins and the Super Admin. */
-const myWorkers = async (req: Request) => scopedWorkerIds(await departmentScope(req.user!))
+/**
+ * The workers whose reports this user handles: a Manager, the workers of their own department only
+ * (hierarchy-based approval, services/departmentScope.ts requestWorkerIds); everyone for Admins.
+ */
+const myWorkers = async (req: Request) => requestWorkerIds(req.user!)
 
 const listQuery = z.object({
   status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']).optional(),
@@ -119,7 +122,7 @@ breakdownsRouter.get('/', view, async (req, res) => {
 breakdownsRouter.get('/:id', view, async (req, res) => {
   const id = idParam(req)
   const [row] = await db.select().from(machineBreakdowns).where(eq(machineBreakdowns.id, id))
-  if (row) await assertWorkerInScope(await departmentScope(req.user!), row.workerId)
+  if (row) await assertRequestWorker(req.user!, row.workerId)
   const breakdown = await getBreakdown(id)
   res.json({ breakdown, checks: row ? await breakdownChecks(row) : [] })
 })
@@ -132,5 +135,9 @@ const decision = z.object({
 
 breakdownsRouter.post('/:id/decision', approve, async (req, res) => {
   const body = decision.parse(req.body)
-  res.json(await decideBreakdown(req, await departmentScope(req.user!), idParam(req), body.approve, body.comment))
+  // Only the worker's own department manager (or an Admin) decides it.
+  const [row] = await db.select({ workerId: machineBreakdowns.workerId }).from(machineBreakdowns).where(eq(machineBreakdowns.id, idParam(req)))
+  if (row) await assertRequestWorker(req.user!, row.workerId)
+  // Checked above by department (requestWorkerIds), so the older quality-area scope is not applied again.
+  res.json(await decideBreakdown(req, UNRESTRICTED, idParam(req), body.approve, body.comment))
 })

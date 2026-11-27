@@ -24,6 +24,7 @@ import { useApi } from '../../lib/useApi'
 import { api } from '../../lib/api'
 import { addDaysKey, dateKey, formatDateKey, formatTime } from '../../lib/format'
 import { Button } from '../../components/common/Button'
+import { DownloadReportButton } from '../../components/common/DownloadReportButton'
 import { PageHeader } from '../../components/common/PageHeader'
 import { DataState } from '../../components/common/DataState'
 import { CheckStatusBadge } from '../../components/common/StatusBadge'
@@ -248,6 +249,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onViewCheck, onNav
                 Today
               </Button>
             )}
+            {/* The Quality Monitoring Report PDF of this date (Reports export, and HODs). */}
+            <DownloadReportButton query={{}} from={date} to={date} />
             <IconButton label="Refresh now" size="md" onClick={() => refresh()} className="border border-line-strong bg-surface">
               <RefreshCw className={`w-4 h-4 ${dashboard.loading && data !== null ? 'animate-spin' : ''}`} />
             </IconButton>

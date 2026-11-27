@@ -12,7 +12,7 @@ import { audit, snapshot } from '../lib/audit'
 import { idParam } from '../lib/validate'
 import { can, loadRoleMatrix, normalize, requireModule, saveRoleModules } from '../lib/permissions'
 import { assertActivation, isSuperAdmin } from '../lib/activation'
-import { assertWorkerInScope, departmentScope, scopedWorkerIds } from '../services/departmentScope'
+import { assertRequestWorker, assertWorkerInScope, departmentScope, requestWorkerIds, scopedWorkerIds } from '../services/departmentScope'
 import { deleteOrDisable } from '../lib/crud'
 import {
   ATTACHMENT_ERROR,
@@ -60,7 +60,15 @@ const leaveInput = z.object({
   reason: z.string().trim().min(3, 'Write the reason for the leave').max(1000),
   customType: z.string().trim().max(60, 'Keep the leave name to 60 characters').optional(),
   /** Late Entry / Early Exit: the arrival or leaving time, HH:MM (the date is always today, checked by the server). */
-  requestedTime: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid time').optional()
+  requestedTime: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid time').optional(),
+  /** The approver chosen (default: the worker's department manager). Older apps send none. */
+  approverId: z.uuid('Choose an approver').optional().or(z.literal('').transform(() => undefined)),
+  /** People kept informed, comma-separated ids (multipart form). */
+  participantIds: z
+    .string()
+    .optional()
+    .transform((v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []))
+    .pipe(z.array(z.uuid('Choose valid participants')).max(30, 'Choose at most 30 participants'))
 })
 const shiftInput = z.object({
   requestedShiftId: z.uuid('Choose the shift you want to work'),
@@ -158,22 +166,34 @@ const filters = z.object({
   from: dateKey.optional(),
   to: dateKey.optional(),
   workerId: z.uuid().optional(),
-  departmentId: z.uuid().optional(),
-  leaveTypeId: z.uuid().optional(),
+  /** One or several, comma-separated. */
+  departmentId: z
+    .string()
+    .optional()
+    .transform((v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []))
+    .pipe(z.array(z.uuid()).max(500)),
+  leaveTypeId: z
+    .string()
+    .optional()
+    .transform((v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []))
+    .pipe(z.array(z.uuid()).max(500)),
   decidedById: z.uuid().optional(),
   q: z.string().trim().max(100).optional()
 })
 
 /** The Leave Approval badge: requests waiting for a decision (view or approve). */
-/** The workers a Manager's leave pages show (their department); null for Admins: everyone. */
-const myWorkers = async (req: import('express').Request) => scopedWorkerIds(await departmentScope(req.user!))
+/**
+ * The workers whose requests this account handles: a Manager, the workers of their own department
+ * only (hierarchy-based approval, services/departmentScope.ts requestWorkerIds); Admins: everyone.
+ */
+const myWorkers = async (req: import('express').Request) => requestWorkerIds(req.user!)
 
-/** Refuses a request of a worker outside the Manager's department. */
+/** Refuses a request of a worker outside the Manager's own department. */
 async function assertRequestInScope(req: import('express').Request, kind: 'leave' | 'shift', id: string) {
   const table = kind === 'leave' ? leaveRequests : shiftChangeRequests
   const [row] = await db.select({ workerId: table.workerId }).from(table).where(eq(table.id, id))
   if (!row) throw notFound(kind === 'leave' ? 'Leave request' : 'Shift change request')
-  await assertWorkerInScope(await departmentScope(req.user!), row.workerId)
+  await assertRequestWorker(req.user!, row.workerId)
 }
 
 leaveRouter.get('/pending-count', ((req, res, next) =>
@@ -240,16 +260,26 @@ leaveRouter.get('/report', view, async (req, res) => {
 const timeReportQuery = z.object({
   from: dateKey,
   to: dateKey,
-  workerId: z.uuid().optional(),
+  /** One employee or several, comma-separated. */
+  workerId: z
+    .string()
+    .optional()
+    .transform((v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []))
+    .pipe(z.array(z.uuid()).max(500)),
   kind: z.enum(['LATE_ENTRY', 'EARLY_EXIT']).optional(),
-  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']).optional()
+  /** One status or several, comma-separated. */
+  status: z
+    .string()
+    .optional()
+    .transform((v) => (v ? [...new Set(v.split(',').map((x) => x.trim()).filter(Boolean))] : []))
+    .pipe(z.array(z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'])))
 })
 async function timeReportFor(req: import('express').Request) {
   const q = timeReportQuery.parse(req.query)
   if (q.to < q.from) throw badRequest('The end date must be on or after the start date')
   if ((Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 > 366) throw badRequest('Choose at most one year')
   const scope = await departmentScope(req.user!)
-  if (q.workerId) await assertWorkerInScope(scope, q.workerId)
+  for (const id of q.workerId) await assertWorkerInScope(scope, id)
   return timeRequestReport({ ...q, workerIds: await scopedWorkerIds(scope) })
 }
 
@@ -262,7 +292,7 @@ leaveRouter.get('/time-report.pdf', requireModule('leave', 'export'), async (req
   const pdf = await renderTimeReportPdf(report, `${req.user!.name} (${req.user!.employeeId})`)
   const name = `Late-Entry-Early-Exit-Report-${report.from.replace(/-/g, '')}${report.to !== report.from ? `-${report.to.replace(/-/g, '')}` : ''}${report.worker ? `-${report.worker.employeeId.replace(/[^\w-]+/g, '_')}` : ''}`
   await audit(req, 'EXPORT_REPORT', 'Report', name, {
-    newValue: { report: 'Late Entry & Early Exit Report', from: report.from, to: report.to, worker: report.worker?.employeeId ?? 'All', kind: report.kind ?? 'Both', status: report.status ?? 'All', ...report.totals }
+    newValue: { report: 'Late Entry & Early Exit Report', from: report.from, to: report.to, worker: report.worker?.employeeId ?? (report.workerCount ? `${report.workerCount} employees` : 'All'), kind: report.kind ?? 'Both', status: report.status?.join(', ') ?? 'All', ...report.totals }
   })
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${name}.pdf"`)

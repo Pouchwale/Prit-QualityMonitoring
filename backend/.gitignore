@@ -2,3 +2,6 @@ node_modules
 .env
 uploads
 report-outbox
+
+# Structured request/job logs (lib/requestLog.ts)
+logs/

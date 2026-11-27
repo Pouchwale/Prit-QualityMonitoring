@@ -1,12 +1,12 @@
 import pdfmake from 'pdfmake'
 import type { Content, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces'
-import { and, asc, eq, gte, isNotNull, lt, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '../db/client'
-import { activities, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
+import { activities, departments, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
 import { addDays, dateKey, formatDateKey, formatLocalDate, formatLocalTime } from '../lib/time'
 import { rate, scoreOf } from './performance'
 import { getCompanyPlantName } from './automatedReports'
-import { C, figureStrip, logoDataUri } from './crystalReportPdf'
+import { C, logoDataUri } from './crystalReportPdf'
 
 pdfmake.addFonts({
   Helvetica: { normal: 'Helvetica', bold: 'Helvetica-Bold', italics: 'Helvetica-Oblique', bolditalics: 'Helvetica-BoldOblique' }
@@ -53,6 +53,8 @@ export interface WorkerScore {
   workerId: string
   name: string
   employeeId: string
+  /** The worker's department (for grouping only); null when none is set. */
+  department: string | null
   assigned: number
   completed: number
   exceptions: number
@@ -76,8 +78,12 @@ export interface ScoreReport {
   /** Inclusive dates, YYYY-MM-DD (plant time). */
   from: string
   to: string
-  /** The worker the report was filtered to; null for all workers. */
+  /** The worker the report was filtered to, when exactly one; null otherwise. */
   worker: { id: string; name: string; employeeId: string } | null
+  /** The workers it was filtered to (one or several); null for all workers. */
+  pickedWorkers: { id: string; name: string; employeeId: string }[] | null
+  /** The departments it was filtered to (names); null for every department. */
+  departments: string[] | null
   totals: { workers: number; assigned: number; completed: number; exceptions: number; missed: number; pending: number; completionRate: number; score: number }
   /** Lowest score first. */
   workers: WorkerScore[]
@@ -85,7 +91,7 @@ export interface ScoreReport {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; workerId?: string; details?: boolean } = {}): Promise<ScoreReport> {
+export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; workerIds?: string[]; departmentIds?: string[]; details?: boolean } = {}): Promise<ScoreReport> {
   const counted = sql<boolean>`(${qualityChecks.status} in ('COMPLETED', 'MISSED', 'EXCEPTION') or ${qualityChecks.windowEndsAt} < now())`
   const conditions: SQL[] = [
     gte(qualityChecks.scheduledAt, from),
@@ -94,7 +100,13 @@ export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; wor
     sql`${qualityChecks.status} <> 'EXCUSED'`
   ]
   if (opts.where) conditions.push(opts.where)
-  if (opts.workerId) conditions.push(eq(qualityChecks.workerId, opts.workerId))
+  if (opts.workerIds?.length) conditions.push(inArray(qualityChecks.workerId, opts.workerIds))
+  // The worker's own department (as the report groups them); "none" = workers without one.
+  const deptIds = (opts.departmentIds ?? []).filter((d) => d !== 'none')
+  if (opts.departmentIds?.length) {
+    const noDept = opts.departmentIds.includes('none')
+    conditions.push(or(...(deptIds.length ? [inArray(users.departmentId, deptIds)] : []), ...(noDept ? [isNull(users.departmentId)] : []))!)
+  }
 
   const rows = await db
     .select({
@@ -102,6 +114,7 @@ export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; wor
       workerId: qualityChecks.workerId,
       name: users.name,
       employeeId: users.employeeId,
+      department: departments.name,
       code: qualityChecks.code,
       task: activities.name,
       machineName: machines.name,
@@ -116,6 +129,7 @@ export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; wor
     })
     .from(qualityChecks)
     .innerJoin(users, eq(users.id, qualityChecks.workerId))
+    .leftJoin(departments, eq(departments.id, users.departmentId))
     .innerJoin(activities, eq(activities.id, qualityChecks.activityId))
     .leftJoin(machines, eq(machines.id, qualityChecks.machineId))
     .leftJoin(shifts, eq(shifts.id, qualityChecks.shiftId))
@@ -128,7 +142,7 @@ export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; wor
   for (const r of rows) {
     let w = byWorker.get(r.workerId!)
     if (!w) {
-      w = { workerId: r.workerId!, name: r.name, employeeId: r.employeeId, assigned: 0, completed: 0, exceptions: 0, missed: 0, pending: 0, completionRate: 100, pointsPerTask: 0, deduction: 0, score: 0, tasks: [] }
+      w = { workerId: r.workerId!, name: r.name, employeeId: r.employeeId, department: r.department ?? null, assigned: 0, completed: 0, exceptions: 0, missed: 0, pending: 0, completionRate: 100, pointsPerTask: 0, deduction: 0, score: 0, tasks: [] }
       byWorker.set(r.workerId!, w)
     }
     if (!r.counted) {
@@ -178,15 +192,21 @@ export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; wor
   const sum = (k: 'assigned' | 'completed' | 'exceptions' | 'missed' | 'pending') => workers.reduce((n, w) => n + w[k], 0)
   const assigned = sum('assigned')
   const done = sum('completed') + sum('exceptions')
-  let worker: ScoreReport['worker'] = null
-  if (opts.workerId) {
-    const [u] = await db.select({ id: users.id, name: users.name, employeeId: users.employeeId }).from(users).where(eq(users.id, opts.workerId))
-    worker = u ?? null
+  const pickedWorkers = opts.workerIds?.length
+    ? (await db.select({ id: users.id, name: users.name, employeeId: users.employeeId }).from(users).where(inArray(users.id, opts.workerIds))).sort((a, b) => a.name.localeCompare(b.name))
+    : null
+  const worker = pickedWorkers?.length === 1 ? pickedWorkers[0] : null
+  let departmentNames: string[] | null = null
+  if (opts.departmentIds?.length) {
+    const rows = deptIds.length ? await db.select({ name: departments.name }).from(departments).where(inArray(departments.id, deptIds)) : []
+    departmentNames = [...rows.map((r) => r.name).sort((a, b) => a.localeCompare(b)), ...(opts.departmentIds.includes('none') ? ['No department'] : [])]
   }
   return {
     from: dateKey(from),
     to: dateKey(addDays(to, -1)),
     worker,
+    pickedWorkers,
+    departments: departmentNames,
     totals: {
       workers: workers.length,
       assigned,
@@ -203,150 +223,188 @@ export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; wor
 
 // ---------------------------------------------------------------------------- PDF
 
-const pts = (n: number) => (n > 0 ? `+${n.toFixed(2)}` : n < 0 ? `-${Math.abs(n).toFixed(2)}` : '0.00')
-const scoreColor = (s: number) => (s === 0 ? C.pass : s >= -20 ? C.warn : C.fail)
-const lateText = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min late` : `${m} min late`)
+/** YYYY-MM-DD as DD/MM/YYYY, as on the screen. */
+const dmy = (key: string) => key.split('-').reverse().join('/')
 
-const head = (text: string, alignment: 'left' | 'right' | 'center' = 'left'): TableCell => ({ text, bold: true, fontSize: 7.5, color: C.muted, alignment, characterSpacing: 0.3 })
-const n = (v: number | string, opts: { color?: string; bold?: boolean } = {}): TableCell => ({ text: String(v), alignment: 'right', color: opts.color ?? C.ink, bold: opts.bold })
-const when = (d: Date | null): TableCell => (d ? { stack: [{ text: formatLocalDate(d) }, { text: formatLocalTime(d), color: C.muted, fontSize: 7.5 }] } : { text: '—', color: C.faint })
 
-/** Hairline table: header band, thin lines between rows, optional shaded total row. */
-function table(widths: (number | '*')[], body: TableCell[][], totalRow = false): Content {
-  const last = body.length - 1
+
+/** The report's own colours, as on the Score Summary screen (title band and score bars). */
+const BAND_BG = '#E8F4FB'
+const BAND_LINE = '#9CD2EA'
+const BAR_COLORS = ['#D52A6C', '#0E7BAB', '#9333EA', '#B92F06', '#047857', '#6D28D9', '#DB3E0B', '#0F766E', '#BE185D', '#1D4ED8']
+
+/** Best score first, then most tasks done, then name: the screen's order. */
+const bestFirst = (a: WorkerScore, b: WorkerScore) => b.score - a.score || b.completed + b.exceptions - (a.completed + a.exceptions) || a.name.localeCompare(b.name)
+
+/** Workers by department (A–Z, "No department" last), best first inside each. */
+function byDepartment(workers: WorkerScore[]): [string, WorkerScore[]][] {
+  const groups = new Map<string, WorkerScore[]>()
+  for (const w of [...workers].sort(bestFirst)) {
+    const d = w.department ?? 'No department'
+    groups.set(d, [...(groups.get(d) ?? []), w])
+  }
+  return [...groups.entries()].sort(([a], [b]) => (a === 'No department' ? 1 : b === 'No department' ? -1 : a.localeCompare(b)))
+}
+
+/** A light-blue band across the page, like the screen's title and department headers. */
+function band(left: string, right: string | null, size: number, margin: [number, number, number, number]): Content {
   return {
-    table: { headerRows: 1, dontBreakRows: true, widths, body },
-    layout: {
-      hLineWidth: (i: number) => (i === 1 || (totalRow && i === last) ? 0.8 : i === 0 || i === body.length ? 0 : 0.4),
-      hLineColor: (i: number) => (i === 1 || (totalRow && i === last) ? C.line : C.hair),
-      vLineWidth: () => 0,
-      fillColor: (i: number) => (i === 0 ? C.headBg : totalRow && i === last ? C.band : null),
-      paddingTop: () => 4.5,
-      paddingBottom: () => 4.5,
-      paddingLeft: () => 4,
-      paddingRight: () => 4
+    table: {
+      widths: ['*', 'auto'],
+      body: [[
+        { text: left, bold: true, fontSize: size, color: C.ink },
+        { text: right ?? '', fontSize: size - 1.5, color: C.muted, alignment: 'right', margin: [0, (size - (size - 1.5)) / 2, 0, 0] }
+      ]]
     },
-    fontSize: 8.5
+    layout: {
+      hLineWidth: () => 0.8,
+      vLineWidth: (i: number) => (i === 0 || i === 2 ? 0.8 : 0),
+      hLineColor: () => BAND_LINE,
+      vLineColor: () => BAND_LINE,
+      fillColor: () => BAND_BG,
+      paddingLeft: () => 9,
+      paddingRight: () => 9,
+      paddingTop: () => 6,
+      paddingBottom: () => 6
+    },
+    margin
   } as Content
 }
 
-const sectionTitle = (text: string, margin: [number, number, number, number] = [0, 18, 0, 6]): Content => ({ text: text.toUpperCase(), fontSize: 9.5, bold: true, color: C.brand, characterSpacing: 0.5, margin })
-
-function workerTable(workers: WorkerScore[], totals: ScoreReport['totals']): Content {
-  const body: TableCell[][] = [
-    [head('#'), head('WORKER'), head('ASSIGNED', 'right'), head('COMPLETED', 'right'), head('EXCEPTION', 'right'), head('MISSED', 'right'), head('PER TASK', 'right'), head('DEDUCTION', 'right'), head('COMPLETION', 'right'), head('SCORE', 'right')],
-    ...workers.map((w, i): TableCell[] => [
-      { text: String(i + 1), color: C.muted },
-      { stack: [{ text: w.name, bold: true }, { text: w.employeeId, color: C.muted, fontSize: 7.5 }] },
-      n(w.assigned),
-      n(w.completed, { color: C.pass }),
-      n(w.exceptions, { color: w.exceptions ? C.warn : C.faint }),
-      n(w.missed, { color: w.missed ? C.fail : C.faint, bold: w.missed > 0 }),
-      n(w.pointsPerTask.toFixed(2), { color: C.muted }),
-      n(w.deduction ? pts(-w.deduction) : '0.00', { color: w.deduction ? C.fail : C.faint }),
-      n(`${w.completionRate}%`),
-      n(w.score, { color: scoreColor(w.score), bold: true })
-    ])
-  ]
-  if (workers.length > 1) {
-    body.push([
-      { text: '' },
-      { text: 'All workers', bold: true },
-      n(totals.assigned, { bold: true }),
-      n(totals.completed, { color: C.pass, bold: true }),
-      n(totals.exceptions, { color: C.warn, bold: true }),
-      n(totals.missed, { color: totals.missed ? C.fail : C.ink, bold: true }),
-      { text: '' },
-      { text: '' },
-      n(`${totals.completionRate}%`, { bold: true }),
-      n(totals.score, { color: scoreColor(totals.score), bold: true })
-    ])
-  }
-  return table([14, '*', 42, 50, 48, 36, 42, 50, 56, 32], body, workers.length > 1)
-}
-
-function workerDetail(w: WorkerScore, first: boolean): Content[] {
-  const missed = w.missedTasks ?? []
-  const done = w.completedTasks ?? []
-  const out: Content[] = [
-    {
-      ...(sectionTitle(`Task details: ${w.name} (${w.employeeId})`, [0, first ? 18 : 0, 0, 6]) as object),
-      ...(first ? {} : { pageBreak: 'before' })
-    } as Content,
-    figureStrip([
-      { label: 'Assigned', value: String(w.assigned) },
-      { label: 'Completed', value: String(w.completed), color: C.pass },
-      { label: 'Exception', value: String(w.exceptions), color: w.exceptions ? C.warn : C.ink },
-      { label: 'Missed', value: String(w.missed), color: w.missed ? C.fail : C.ink },
-      { label: 'Points per task', value: w.pointsPerTask.toFixed(2) },
-      { label: 'Final score', value: String(w.score), color: scoreColor(w.score) }
-    ]),
-    {
-      text: `Score: ${w.completed + w.exceptions} of ${w.assigned} tasks done = ${w.completionRate}% completion; ${w.completionRate}% - 100 = ${w.score}. Each missed task deducted ${w.pointsPerTask.toFixed(2)} points (${w.missed} × ${w.pointsPerTask.toFixed(2)} = ${w.deduction.toFixed(2)}).${w.pending ? ` ${w.pending} task${w.pending === 1 ? ' is' : 's are'} still open and not counted yet.` : ''}`,
-      fontSize: 8,
-      color: C.muted,
-      margin: [0, 6, 0, 0]
+/** The four summary cards of the screen: total workers, average score, tasks done, best performer. */
+function summaryCards(report: ScoreReport): Content {
+  const ranked = [...report.workers].sort(bestFirst)
+  const best = ranked[0]
+  const average = ranked.length ? round2(ranked.reduce((s, w) => s + w.score, 0) / ranked.length) : 0
+  const t = report.totals
+  const card = (label: string, value: string, meta: string | null, highlight = false): TableCell => ({
+    stack: [
+      { text: label.toUpperCase(), fontSize: 7, bold: true, color: highlight ? C.warn : C.muted, characterSpacing: 0.4, alignment: 'center' },
+      { text: value, fontSize: value.length > 16 ? 11 : 15, bold: true, color: highlight ? C.warn : C.ink, alignment: 'center', margin: [0, 4, 0, 0] },
+      ...(meta ? [{ text: meta, fontSize: 7.5, color: C.muted, alignment: 'center', margin: [0, 3, 0, 0] }] : [])
+    ],
+    fillColor: highlight ? C.warnBg : C.band
+  }) as unknown as TableCell
+  return {
+    table: {
+      widths: ['*', '*', '*', '*'],
+      body: [[
+        card('Total workers', String(t.workers), null),
+        card('Average score', average.toFixed(2), 'mean of worker scores'),
+        card('Tasks done', String(t.completed + t.exceptions), `of ${t.assigned} assigned · ${t.missed} missed`),
+        card('Best performer', best?.name ?? '—', best ? `${best.employeeId} · Score: ${best.score}` : null, true)
+      ]]
     },
-    sectionTitle(`Missed tasks (${missed.length})`, [0, 12, 0, 5])
-  ]
-  out.push(
-    missed.length
-      ? table(
-          [16, 58, 44, '*', 110, 46, 50],
-          [
-            [head('#'), head('SCHEDULED'), head('DUE BY'), head('TASK'), head('MACHINE'), head('SHIFT'), head('DEDUCTION', 'right')],
-            ...missed.map((t, i): TableCell[] => [
-              { text: String(i + 1), color: C.muted },
-              when(t.scheduledAt),
-              { text: t.dueBy ? formatLocalTime(t.dueBy) : '—', color: C.text },
-              { stack: [{ text: t.task, bold: true }, { text: [t.code, t.jobNo && `PO ${t.jobNo}`].filter(Boolean).join(' · '), color: C.muted, fontSize: 7 }] },
-              { text: t.machine ?? '—' },
-              { text: t.shift ?? '—' },
-              n(pts(t.points), { color: C.fail, bold: true })
-            ]),
-            [{ text: '' }, { text: 'Total deduction', bold: true, colSpan: 5 }, {}, {}, {}, {}, n(pts(-w.deduction), { color: C.fail, bold: true })]
-          ],
-          true
-        )
-      : { text: 'No missed tasks.', color: C.pass, fontSize: 8.5 }
-  )
-  out.push(sectionTitle(`Completed tasks (${done.length})`, [0, 14, 0, 5]))
-  out.push(
-    done.length
-      ? table(
-          [16, 58, 58, '*', 100, 66, 42],
-          [
-            [head('#'), head('SCHEDULED'), head('SUBMITTED'), head('TASK'), head('MACHINE'), head('STATUS'), head('EARNED', 'right')],
-            ...done.map((t, i): TableCell[] => [
-              { text: String(i + 1), color: C.muted },
-              when(t.scheduledAt),
-              when(t.submittedAt),
-              { stack: [{ text: t.task, bold: true }, { text: [t.code, t.jobNo && `PO ${t.jobNo}`].filter(Boolean).join(' · '), color: C.muted, fontSize: 7 }] },
-              { text: t.machine ?? '—' },
-              {
-                stack: [
-                  { text: t.outcome === 'EXCEPTION' ? 'Exception' : 'Completed', bold: true, color: t.outcome === 'EXCEPTION' ? C.warn : C.pass },
-                  { text: t.lateMinutes !== null ? lateText(t.lateMinutes) : 'On time', color: t.lateMinutes !== null ? C.warn : C.muted, fontSize: 7 }
-                ]
-              },
-              n(pts(t.points), { color: C.pass, bold: true })
-            ]),
-            [{ text: '' }, { text: 'Total earned', bold: true, colSpan: 5 }, {}, {}, {}, {}, n(pts(round2((done.length * 100) / w.assigned)), { color: C.pass, bold: true })]
-          ],
-          true
-        )
-      : { text: 'No completed tasks.', color: C.muted, fontSize: 8.5 }
-  )
-  return out
+    layout: {
+      hLineWidth: () => 0.8,
+      vLineWidth: () => 0.8,
+      hLineColor: () => C.hair,
+      vLineColor: () => C.hair,
+      paddingLeft: () => 6,
+      paddingRight: () => 6,
+      paddingTop: () => 9,
+      paddingBottom: () => 9
+    }
+  } as Content
 }
 
-/** The report as an A4 PDF: score summary, worker scores, then each worker's missed and completed tasks. */
+/** Width of the bar area beside the names, in points (A4 content width minus the name column). */
+const BAR_AREA = 372
+const NAME_COL = 104
+
+/** The centred title pill at the top, as in the reference report. */
+function titlePill(text: string): Content {
+  return {
+    table: { widths: ['*'], body: [[{ text: text.toUpperCase(), bold: true, fontSize: 10.5, color: '#1E3A5F', alignment: 'center', characterSpacing: 0.6 }]] },
+    layout: {
+      hLineWidth: () => 0.8,
+      vLineWidth: () => 0.8,
+      hLineColor: () => BAND_LINE,
+      vLineColor: () => BAND_LINE,
+      fillColor: () => BAND_BG,
+      paddingTop: () => 7,
+      paddingBottom: () => 7
+    },
+    margin: [62, 14, 62, 12]
+  } as Content
+}
+
+/**
+ * One worker's bar, centred: longer for a better completion (half the area at 0%, all of it at
+ * 100%), with the score and the tasks written on it.
+ */
+function centredBar(w: WorkerScore, color: string): TableCell {
+  const width = Math.round(BAR_AREA * (0.5 + (0.5 * w.completionRate) / 100))
+  const x = Math.round((BAR_AREA - width) / 2)
+  return {
+    stack: [
+      { canvas: [{ type: 'rect', x, y: 0, w: width, h: 17, r: 3, color }] },
+      {
+        text: `SCORE: ${w.score}   ·   DONE: ${w.completed + w.exceptions}/${w.assigned}   ·   MISSED: ${w.missed}`,
+        bold: true,
+        fontSize: 7,
+        color: '#FFFFFF',
+        alignment: 'center',
+        characterSpacing: 0.2,
+        margin: [0, -12.6, 0, 0]
+      }
+    ]
+  } as unknown as TableCell
+}
+
+/**
+ * One department as in the reference report: a card with a centred blue header
+ * ("PRINTING — WORKER SCORE | dates"), then each worker's name on the left and a centred bar, best first.
+ */
+function departmentSection(name: string, workers: WorkerScore[], period: string, colorStart: number): Content[] {
+  const rows: TableCell[][] = workers.map((w, i) => [
+    {
+      stack: [
+        { text: w.name.toUpperCase(), bold: true, fontSize: 8, color: C.ink, alignment: 'right' },
+        { text: w.employeeId, fontSize: 6.5, color: C.muted, alignment: 'right', margin: [0, 1, 0, 0] }
+      ]
+    },
+    centredBar(w, BAR_COLORS[(colorStart + i) % BAR_COLORS.length])
+  ])
+  return [
+    {
+      table: {
+        widths: ['*'],
+        dontBreakRows: true,
+        headerRows: 1,
+        body: [
+          [{ text: `${name.toUpperCase()} — WORKER SCORE | ${period}`, bold: true, fontSize: 9.5, color: '#1E3A5F', alignment: 'center', characterSpacing: 0.5, fillColor: BAND_BG, margin: [0, 3, 0, 3] }],
+          [
+            {
+              table: { widths: [NAME_COL, BAR_AREA], body: rows, dontBreakRows: true },
+              layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingTop: () => 3, paddingBottom: () => 3, paddingLeft: () => 0, paddingRight: () => 8 },
+              margin: [0, 6, 0, 6]
+            }
+          ]
+        ]
+      },
+      layout: {
+        hLineWidth: (i: number) => (i === 1 ? 0.6 : 0.8),
+        vLineWidth: () => 0.8,
+        hLineColor: () => BAND_LINE,
+        vLineColor: () => BAND_LINE,
+        paddingLeft: () => 8,
+        paddingRight: () => 8,
+        paddingTop: () => 4,
+        paddingBottom: () => 4
+      },
+      margin: [0, 12, 0, 0]
+    } as Content
+  ]
+}
+
+/** The report as an A4 PDF: only the Score Summary (title, the four summary cards and each department's worker score bars). */
 export async function renderScoreReportPdf(report: ScoreReport, generatedBy: string): Promise<Buffer> {
   const { company, plant } = await getCompanyPlantName()
   const period = report.from === report.to ? formatDateKey(report.from) : `${formatDateKey(report.from)} – ${formatDateKey(report.to)}`
-  const scope = report.worker ? `${report.worker.name} (${report.worker.employeeId})` : 'All workers'
+  const scope = [
+    report.worker ? `${report.worker.name} (${report.worker.employeeId})` : report.pickedWorkers?.length ? `${report.pickedWorkers.length} workers` : 'All workers', report.departments ? report.departments.join(', ') : null].filter(Boolean).join(' · ')
   const logo = logoDataUri()
-  const t = report.totals
 
   const content: Content[] = [
     {
@@ -370,27 +428,16 @@ export async function renderScoreReportPdf(report: ScoreReport, generatedBy: str
       columnGap: 10
     },
     { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 1.5, lineColor: C.brand }], margin: [0, 10, 0, 0] },
-    sectionTitle('1. Score summary'),
-    figureStrip([
-      { label: 'Assigned tasks', value: String(t.assigned) },
-      { label: 'Completed', value: String(t.completed), color: C.pass },
-      { label: 'Exception', value: String(t.exceptions), color: t.exceptions ? C.warn : C.ink },
-      { label: 'Missed', value: String(t.missed), color: t.missed ? C.fail : C.ink },
-      { label: 'Completion', value: `${t.completionRate}%` },
-      { label: report.worker ? 'Final score' : 'Overall score', value: String(t.score), color: scoreColor(t.score) }
-    ]),
-    {
-      text: 'How the score works: each assigned task is worth 100 ÷ assigned tasks points. A missed task deducts its points; a completed or exception task keeps them. Score = completion % - 100, so 0 is every task done and -100 is none. Assigned tasks are those whose time is over; open tasks are not counted yet, and tasks excused by an approved machine breakdown, Late Entry or Early Exit are never counted.',
-      fontSize: 7.5,
-      color: C.muted,
-      margin: [0, 6, 0, 0]
-    },
-    sectionTitle('2. Worker scores'),
-    report.workers.length ? workerTable(report.workers, t) : { text: 'No assigned tasks in this period.', color: C.muted, fontSize: 9 }
+    // Laid out like the reference report: title pill, four summary cards, one card per department.
+    titlePill(`Worker Score Report — ${dmy(report.from)} to ${dmy(report.to)}${report.worker ? ` · ${scope}` : ''}`),
+    summaryCards(report)
   ]
-  if (report.workers.length) {
-    content.push({ text: '3. DETAILED TASK REPORT', fontSize: 9.5, bold: true, color: C.brand, characterSpacing: 0.5, pageBreak: 'before', margin: [0, 0, 0, 0] })
-    report.workers.forEach((w, i) => content.push(...workerDetail(w, i === 0)))
+  const groups = byDepartment(report.workers)
+  if (!groups.length) content.push({ text: 'No assigned tasks in this period.', color: C.muted, fontSize: 9, margin: [0, 6, 0, 0] })
+  let colorStart = 0
+  for (const [name, workers] of groups) {
+    content.push(...departmentSection(name, workers, `${dmy(report.from)} – ${dmy(report.to)}`, colorStart))
+    colorStart += workers.length
   }
 
   const doc: TDocumentDefinitions = {

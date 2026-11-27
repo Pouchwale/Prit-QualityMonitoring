@@ -1188,6 +1188,8 @@ async function compare(stage: pg.Pool, manifest: Manifest, work: string, zip: st
   const stageTables = new Set(await publicTables(stage))
   const live = await pool.connect()
   try {
+    // Comparing a large table may take longer than the pool's per-query limit (db/client.ts).
+    await live.query(`SET statement_timeout = 0`)
     for (const t of await publicTables(live)) {
       const pk = await primaryKey(live, t)
       const liveRows = Number((await live.query<{ n: string }>(`SELECT count(*) AS n FROM ${q(t)}`)).rows[0].n)
@@ -1210,6 +1212,8 @@ async function compare(stage: pg.Pool, manifest: Manifest, work: string, zip: st
       tables.push({ table: t, backupRows: rows.length, liveRows, sameId, identical, different: sameId - identical, newRows: rows.length - sameId })
     }
   } finally {
+    // The connection goes back to the pool with the pool's normal limits.
+    await live.query('RESET statement_timeout').catch(() => undefined)
     live.release()
   }
 
@@ -1508,6 +1512,10 @@ async function mergeDatabase(stage: pg.Pool, mode: RestoreMode, progress: (f: nu
   try {
     await live.query('BEGIN')
     await live.query(`SET LOCAL lock_timeout = '60s'`)
+    // A restore may run for many minutes: the pool's per-query and idle-in-transaction limits
+    // (db/client.ts) do not apply to it.
+    await live.query(`SET LOCAL statement_timeout = 0`)
+    await live.query(`SET LOCAL idle_in_transaction_session_timeout = 0`)
     const tables = await publicTables(live)
     const stageTables = new Set(await publicTables(stage))
     const order = await parentsFirst(live, tables)

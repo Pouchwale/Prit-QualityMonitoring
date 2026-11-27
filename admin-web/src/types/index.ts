@@ -1040,9 +1040,15 @@ interface RequestBase {
   departmentName: string | null
 }
 
-export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT'
+/** ON_DUTY: working on a day off (e.g. the weekly off); approved, the worker gets that day's tasks. */
+export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT' | 'ON_DUTY'
 
 export interface LeaveRequest extends RequestBase {
+  /** The approver the employee chose (by default their department manager). */
+  approverId?: string | null
+  approverName?: string | null
+  /** People kept informed about the request. */
+  participants?: { id: string; name: string }[]
   leaveTypeId: string
   leaveTypeName: string
   leaveTypeCode: string

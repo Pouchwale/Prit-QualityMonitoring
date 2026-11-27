@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { CalendarCheck, Cpu, Factory, FileSpreadsheet, LayoutDashboard, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react'
+import { CalendarCheck, Cpu, Factory, FileSpreadsheet, LayoutDashboard, ShieldCheck, SlidersHorizontal, Users, X, Trophy } from 'lucide-react'
 import type { ModuleKey } from '../../types'
 import { portalLabel, useAuth } from '../../lib/auth'
 import { Link } from 'react-router-dom'
@@ -195,7 +195,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         ...moduleItem('monitoring', <LayoutDashboard className="w-4 h-4" />, { count: alerts, label: 'missed checks and exceptions today', color: 'bg-missed-bg text-missed ring-missed-line' }),
         ...moduleItem('machines', <Cpu className="w-4 h-4" />, { count: breakdownPending, label: 'breakdown reports waiting for a decision', color: 'bg-due-bg text-due ring-due-line' }),
-        ...moduleItem('reports', <FileSpreadsheet className="w-4 h-4" />)
+        ...moduleItem('reports', <FileSpreadsheet className="w-4 h-4" />),
+        ...moduleItem('performance', <Trophy className="w-4 h-4" />)
       ]
     },
     {

@@ -9,6 +9,7 @@ import { PageHeader } from '../../components/common/PageHeader'
 import { DataState } from '../../components/common/DataState'
 import { inputClass } from '../../components/common/Form'
 import { DateInput } from '../../components/common/DateTimeInputs'
+import { MultiSelect } from '../../components/common/FilterBar'
 import { Card } from '../../components/ui/Card'
 import { IconButton, ResultCount, SearchInput, Toolbar, ToolbarSpacer } from '../../components/ui/Toolbar'
 
@@ -136,22 +137,18 @@ export const AuditLogsPage: React.FC = () => {
       <Card className="overflow-hidden">
         <Toolbar className="items-end sm:items-center">
           <SearchInput value={search} onChange={setSearch} label="Search audit log" placeholder="Action, user, entity or ID…" className="sm:w-60" />
-          <select
+          <MultiSelect
+            hideLabel
+            label="Entity"
             value={entity}
-            aria-label="Filter by entity"
-            onChange={(e) => {
-              setEntity(e.target.value)
+            onChange={(next) => {
+              setEntity(next)
               setPage(1)
             }}
-            className={`${inputClass} px-2 w-full sm:w-auto sm:max-w-[200px] ${entity ? 'border-accent bg-accent-soft/40' : ''}`}
-          >
-            <option value="">All entities</option>
-            {ENTITIES.map((e) => (
-              <option key={e} value={e}>
-                {e}
-              </option>
-            ))}
-          </select>
+            allLabel="All entities"
+            className="w-full sm:w-auto sm:max-w-[200px]"
+            options={ENTITIES.map((e) => ({ value: e, label: e }))}
+          />
           <div className="grid grid-cols-2 sm:flex items-center gap-1.5 w-full sm:w-auto">
             <DateInput
               value={from}

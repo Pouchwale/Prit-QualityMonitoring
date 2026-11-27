@@ -36,9 +36,14 @@ import { backupDownload, backupJobStatus, backupRouter } from './routes/backup'
 import { isMaintenance } from './services/backup'
 import { HttpError } from './lib/http'
 import { serveSignedMedia } from './lib/mediaLinks'
+import { gzipJson, gzipStatic } from './lib/gzip'
+import { requestLogger } from './lib/requestLog'
+import { systemRouter } from './routes/system'
 
 export function createApp() {
   const app = express()
+  // Request ids, structured logs and live metrics (lib/requestLog.ts), before everything else.
+  app.use(requestLogger)
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }))
   // Browsers ignore (and warn about) these on plain HTTP; send them only over HTTPS.
   app.use((req, res, next) => {
@@ -61,6 +66,8 @@ export function createApp() {
     })
   )
   app.use(express.json({ limit: '1mb' }))
+  // JSON answers gzipped: lists and screens load faster on the factory Wi-Fi (lib/gzip.ts).
+  app.use(gzipJson)
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true })
@@ -125,6 +132,8 @@ export function createApp() {
   admin.use('/reports/sharing', reportSharingRouter)
   // Backup & Restore: Super Admin only (checked inside).
   admin.use('/system/backup', backupRouter)
+  // Live server metrics and recent failures: Super Admin and Admins (checked inside).
+  admin.use('/system', systemRouter)
   // Exception Configuration: Super Admin only (checked inside).
   admin.use('/exception-config', exceptionConfigRouter)
   admin.use('/', monitoringRouter)
@@ -162,15 +171,12 @@ export function createAdminWebApp() {
 
   // No CSP: the page talks to the API on another port. COOP and Origin-Agent-Cluster are HTTPS-only.
   app.use(helmet({ contentSecurityPolicy: false, crossOriginOpenerPolicy: false, originAgentCluster: false }))
-  app.use(
-    express.static(dir, {
-      index: false,
-      setHeaders: (res, file) => {
-        // Vite puts a content hash in every file name under assets/.
-        if (file.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
-      }
-    })
-  )
+  const setHeaders = (res: express.Response, file: string) => {
+    // Vite puts a content hash in every file name under assets/.
+    if (file.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  }
+  app.use(gzipStatic(dir, setHeaders))
+  app.use(express.static(dir, { index: false, setHeaders }))
   // Any other path is a page inside the admin panel.
   app.get('/{*rest}', (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache')
@@ -211,19 +217,14 @@ function serveWorkerWebApp(app: express.Express) {
   })
 
   app.get('/', (_req, res) => res.redirect('/app/'))
-  app.use(
-    '/app',
-    csp,
-    express.static(dir, {
-      index: false,
-      setHeaders: (res, file) => {
-        const name = path.basename(file)
-        // The service worker and manifest must update as soon as a new version is deployed.
-        if (name === 'sw.js' || name === 'manifest.json') res.setHeader('Cache-Control', 'no-cache')
-        else if (file.includes(`${path.sep}_expo${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
-      }
-    })
-  )
+  const setHeaders = (res: express.Response, file: string) => {
+    const name = path.basename(file)
+    // The service worker and manifest must update as soon as a new version is deployed.
+    if (name === 'sw.js' || name === 'manifest.json') res.setHeader('Cache-Control', 'no-cache')
+    else if (file.includes(`${path.sep}_expo${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  }
+  // The app's 2 MB script is sent gzipped (about a quarter of the size) to every browser.
+  app.use('/app', csp, gzipStatic(dir, setHeaders), express.static(dir, { index: false, setHeaders }))
   // Any other /app path is a screen inside the app.
   app.get(['/app', '/app/{*rest}'], csp, (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache')

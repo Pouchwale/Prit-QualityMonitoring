@@ -6,11 +6,12 @@ import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import sharp, { type Metadata } from 'sharp'
 import ffmpegStatic from 'ffmpeg-static'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm'
 import { config } from '../config'
 import { db } from '../db/client'
 import { media } from '../db/schema'
 import { storage } from '../storage'
+import { logEvent } from '../lib/requestLog'
 import type { StorageCategory } from '../storage/StorageService'
 
 /**
@@ -140,34 +141,61 @@ export interface VideoInfo {
   rotation: number
 }
 
-function runFfmpeg(args: string[], timeoutMs: number): Promise<{ code: number | null; stderr: string }> {
+/**
+ * Runs ffmpeg. `lowPriority`: below-normal priority so checks and the admin panel stay responsive
+ * while a video compresses (the long encode). The quick read of a file's details runs at normal
+ * priority: on a PC kept busy by other programs, a below-normal process may get no CPU at all and
+ * was killed by its time limit before it printed anything ("not a readable video" for good files).
+ */
+function runFfmpeg(args: string[], timeoutMs: number, lowPriority = true): Promise<{ code: number | null; stderr: string; timedOut: boolean }> {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath()!, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
-    // Below-normal priority: checks and the admin panel stay responsive while a video compresses.
-    try {
-      if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
-    } catch {
-      // Not allowed on this system: runs at normal priority.
+    if (lowPriority) {
+      try {
+        if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
+      } catch {
+        // Not allowed on this system: runs at normal priority.
+      }
     }
     let stderr = ''
+    let timedOut = false
     child.stderr.on('data', (chunk: Buffer) => {
       stderr = (stderr + chunk.toString()).slice(-20_000)
     })
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGKILL')
+    }, timeoutMs)
     child.on('error', (err) => {
       clearTimeout(timer)
       reject(err)
     })
     child.on('close', (code) => {
       clearTimeout(timer)
-      resolve({ code, stderr })
+      resolve({ code, stderr, timedOut })
     })
   })
 }
 
 /** Reads a video's codec, size, duration and rotation from ffmpeg's description of it. */
 export async function probeVideo(filePath: string): Promise<VideoInfo | null> {
-  const { stderr } = await runFfmpeg(['-hide_banner', '-i', filePath], 30_000)
+  return (await probeRaw(filePath)).info
+}
+
+/** probeVideo, with ffmpeg's own reason when the file cannot be read (for the logs). */
+async function probeRaw(filePath: string): Promise<{ info: VideoInfo | null; reason: string }> {
+  // Normal priority and a generous limit: reading the details takes under a second on an idle PC.
+  const { stderr, timedOut } = await runFfmpeg(['-hide_banner', '-i', filePath], 120_000, false)
+  const info = parseProbe(stderr)
+  const reason = info
+    ? ''
+    : timedOut
+      ? 'ffmpeg did not answer within 2 minutes (the PC is too busy)'
+      : (stderr.trim().split('\n').filter((l) => /error|invalid|denied|moov|no such/i.test(l)).pop() ?? stderr.trim().split('\n').pop() ?? 'no output from ffmpeg').trim().slice(0, 200)
+  return { info, reason }
+}
+
+function parseProbe(stderr: string): VideoInfo | null {
   const video = /Stream #[^\n]*Video: (\w+)[^\n]*?, (\d{2,5})x(\d{2,5})/.exec(stderr)
   const duration = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr)
   if (!video) return null
@@ -209,16 +237,31 @@ export async function compressVideo(input: string, out: string, durationSeconds:
 
 type MediaRow = typeof media.$inferSelect
 
-/** Compresses one stored video and swaps it in. Always leaves the row out of PENDING. */
+/** How many times a video is tried before it is left as FAILED, and the wait before each retry. */
+const MAX_ATTEMPTS = config.media.videoMaxAttempts
+const RETRY_AFTER_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
+/** A claimed video whose worker died (crash, restart) becomes due again after this long. */
+const LEASE_MS = 30 * 60_000
+
+/**
+ * Compresses one stored video and swaps it in. On success the row leaves PENDING (COMPRESSED or
+ * ORIGINAL). On a failure it stays PENDING with a later retry time (1, 5, 15, 60 min), and only after
+ * MAX_ATTEMPTS failures becomes FAILED. The uploaded file is kept in every case.
+ */
 async function optimizeStoredVideo(row: MediaRow) {
+  const attempt = row.processingAttempts
   const finish = (processing: MediaProcessing, extra: Partial<MediaRow> = {}) =>
-    db.update(media).set({ processing, ...extra }).where(and(eq(media.id, row.id), eq(media.processing, 'PENDING')))
+    db
+      .update(media)
+      .set({ processing, processedAt: new Date(), processingRetryAt: null, processingError: null, ...extra })
+      .where(and(eq(media.id, row.id), eq(media.processing, 'PENDING')))
   const source = storage.localPath(row.path)
   const out = path.join(config.uploadDir, '.tmp', `video-${randomUUID()}.mp4`)
   const started = Date.now()
   try {
-    const before = await probeVideo(source)
-    if (!before) throw new Error('not a readable video')
+    const probed = await probeRaw(source)
+    if (!probed.info) throw new Error(`not a readable video (${probed.reason})`)
+    const before = probed.info
     await fsp.mkdir(path.dirname(out), { recursive: true })
     await compressVideo(source, out, before.durationSeconds)
     const after = await probeVideo(out)
@@ -232,6 +275,7 @@ async function optimizeStoredVideo(row: MediaRow) {
       await fsp.rm(out, { force: true })
       const turned = Math.abs(before.rotation) === 90 || Math.abs(before.rotation) === 270
       await finish('ORIGINAL', { width: turned ? before.height : before.width, height: turned ? before.width : before.height })
+      logEvent('info', 'video_kept_original', { mediaId: row.id, attempt, ms: Date.now() - started, mb: +(row.sizeBytes / 1048576).toFixed(1) })
       return
     }
     const category = row.path.split('/')[0] as StorageCategory
@@ -239,7 +283,7 @@ async function optimizeStoredVideo(row: MediaRow) {
     const hash = await sha256File(storage.localPath(saved.path))
     const updated = await db
       .update(media)
-      .set({ path: saved.path, mimeType: 'video/mp4', sizeBytes: size, sha256: hash, processing: 'COMPRESSED', width: after.width, height: after.height })
+      .set({ path: saved.path, mimeType: 'video/mp4', sizeBytes: size, sha256: hash, processing: 'COMPRESSED', width: after.width, height: after.height, processedAt: new Date(), processingRetryAt: null, processingError: null })
       .where(and(eq(media.id, row.id), eq(media.path, row.path), eq(media.processing, 'PENDING')))
       .returning({ id: media.id })
     // Deleted (or changed) meanwhile: the new file is not needed.
@@ -247,19 +291,54 @@ async function optimizeStoredVideo(row: MediaRow) {
     console.log(
       `Video compressed: ${row.path} ${(row.sizeBytes / 1048576).toFixed(1)} MB -> ${(size / 1048576).toFixed(1)} MB (${after.width}x${after.height}) in ${((Date.now() - started) / 1000).toFixed(1)} s`
     )
+    logEvent('info', 'video_compressed', { mediaId: row.id, attempt, ms: Date.now() - started, fromMb: +(row.sizeBytes / 1048576).toFixed(1), toMb: +(size / 1048576).toFixed(1) })
   } catch (err) {
     await fsp.rm(out, { force: true }).catch(() => undefined)
-    console.warn(`Video compression failed for ${row.path}; the uploaded video is kept: ${(err as Error).message}`)
-    await finish('FAILED')
+    const message = (err as Error).message.slice(0, 300)
+    if (attempt < MAX_ATTEMPTS) {
+      // A passing problem (file still being scanned, CPU starved): try again later.
+      const retryAt = new Date(Date.now() + RETRY_AFTER_MS[Math.min(attempt - 1, RETRY_AFTER_MS.length - 1)])
+      await db.update(media).set({ processingRetryAt: retryAt, processingError: message }).where(and(eq(media.id, row.id), eq(media.processing, 'PENDING')))
+      console.warn(`Video compression failed for ${row.path} (attempt ${attempt} of ${MAX_ATTEMPTS}), trying again at ${retryAt.toISOString()}: ${message}`)
+      logEvent('warn', 'video_compress_retry', { mediaId: row.id, attempt, retryAt, error: message })
+    } else {
+      console.warn(`Video compression failed for ${row.path} after ${attempt} attempts; the uploaded video is kept: ${message}`)
+      logEvent('error', 'video_compress_failed', { mediaId: row.id, attempt, error: message })
+      await finish('FAILED', { processingError: message })
+    }
   }
+}
+
+/**
+ * Takes the next video that is due (PENDING, no retry time or one that has passed), marking it as
+ * taken for LEASE_MS and counting the attempt, in one short transaction. FOR UPDATE SKIP LOCKED lets
+ * several queue workers (processes) run side by side without taking the same video.
+ */
+async function claimNext(): Promise<MediaRow | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(media)
+      .where(and(eq(media.processing, 'PENDING'), or(isNull(media.processingRetryAt), lte(media.processingRetryAt, new Date()))))
+      .orderBy(asc(media.createdAt))
+      .limit(1)
+      .for('update', { skipLocked: true })
+    if (!row) return null
+    const [claimed] = await tx
+      .update(media)
+      .set({ processingAttempts: row.processingAttempts + 1, processingRetryAt: new Date(Date.now() + LEASE_MS) })
+      .where(eq(media.id, row.id))
+      .returning()
+    return claimed
+  })
 }
 
 let running: Promise<void> | null = null
 let again = false
 
 /**
- * Compresses every waiting video, oldest first, one at a time. Called after a submission and
- * at start-up (videos left waiting by a restart). Returns when the queue is empty.
+ * Compresses every video that is due, oldest first, one at a time. Called after a submission, at
+ * start-up and every minute (videos waiting for a retry). Returns when nothing is due.
  */
 export function kickVideoOptimization(): Promise<void> {
   if (running) {
@@ -271,10 +350,10 @@ export function kickVideoOptimization(): Promise<void> {
       do {
         again = false
         for (;;) {
-          const [row] = await db.select().from(media).where(eq(media.processing, 'PENDING')).orderBy(asc(media.createdAt)).limit(1)
+          const row = await claimNext()
           if (!row) break
           if (!videoOptimizationEnabled() || row.kind !== 'VIDEO') {
-            await db.update(media).set({ processing: 'ORIGINAL' }).where(eq(media.id, row.id))
+            await db.update(media).set({ processing: 'ORIGINAL', processedAt: new Date(), processingRetryAt: null }).where(eq(media.id, row.id))
             continue
           }
           await optimizeStoredVideo(row)
@@ -283,6 +362,7 @@ export function kickVideoOptimization(): Promise<void> {
     } catch (err) {
       // Database unavailable: the videos stay waiting and are picked up on the next kick.
       console.error('Video compression queue stopped', err)
+      logEvent('error', 'video_queue_stopped', { error: (err as Error).message })
     } finally {
       running = null
     }
@@ -290,6 +370,20 @@ export function kickVideoOptimization(): Promise<void> {
   return running
 }
 
+/** The queue's state for the metrics page: waiting, due, failed, and recent waiting times. */
+export async function mediaQueueStats() {
+  const [row] = await db.execute<{ pending: number; due: number; retrying: number; failed: number; oldest_wait_s: number | null; avg_wait_s: number | null; processed_1h: number }>(sql`
+    select
+      count(*) filter (where processing = 'PENDING')::int as pending,
+      count(*) filter (where processing = 'PENDING' and (processing_retry_at is null or processing_retry_at <= now()))::int as due,
+      count(*) filter (where processing = 'PENDING' and processing_attempts > 0 and processing_retry_at > now())::int as retrying,
+      count(*) filter (where processing = 'FAILED')::int as failed,
+      round(extract(epoch from now() - min(created_at) filter (where processing = 'PENDING')))::int as oldest_wait_s,
+      round(avg(extract(epoch from processed_at - created_at)) filter (where processed_at > now() - interval '1 hour'))::int as avg_wait_s,
+      count(*) filter (where processed_at > now() - interval '1 hour')::int as processed_1h
+    from media where kind = 'VIDEO'`).then((r) => (r as unknown as { rows: never[] }).rows ?? (r as never))
+  return row
+}
 /** Removes temporary files older than a day (left by a crash or a stopped server). */
 export async function cleanOldTempFiles() {
   const dir = path.join(config.uploadDir, '.tmp')

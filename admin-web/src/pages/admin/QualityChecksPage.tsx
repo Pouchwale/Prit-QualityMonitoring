@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ClipboardCheck, ClipboardList, Clock3, Download, Eye, FlaskConical, Pencil, RefreshCw, SearchX, Trash2, XCircle } from 'lucide-react'
 import type { CheckResult, QualityCheck, QualityCheckStatus } from '../../types'
 import { useApi } from '../../lib/useApi'
+import { splitList, usePersistentState, usePersistentString } from '../../lib/usePersistentState'
 import { useAuth, useCan } from '../../lib/auth'
 import { CreateTestCheckModal } from './CreateTestCheckModal'
 import { EditCheckModal } from './EditCheckModal'
 import { api, mediaUrl, type Page } from '../../lib/api'
 import { CHECK_STATUSES, RESULT_HINT, RESULT_LABEL, addDaysKey, checkStatusLabel, dateKey, downloadCsv, formatDateKey, formatDateTime, formatTime } from '../../lib/format'
 import { Button } from '../../components/common/Button'
+import { DownloadReportButton } from '../../components/common/DownloadReportButton'
 import { PageHeader } from '../../components/common/PageHeader'
 import { DataState, TruncatedNotice } from '../../components/common/DataState'
 import { CheckStatusBadge, StatusBadge } from '../../components/common/StatusBadge'
@@ -16,7 +18,7 @@ import { StatCard } from '../../components/ui/StatCard'
 import { IconButton, ResultCount, SearchInput, Segmented, Toolbar, ToolbarSpacer } from '../../components/ui/Toolbar'
 import { Pagination, usePagination } from '../../components/ui/Pagination'
 import { EvidenceViewer } from '../../components/common/EvidenceViewer'
-import { FilterBar, type MonitoringFilters } from '../../components/common/FilterBar'
+import { FilterBar, matchesValueFilter, type MonitoringFilters } from '../../components/common/FilterBar'
 import { DeleteRecordsModal } from '../../components/common/DeleteRecordsModal'
 import { BulkDeleteBar, RowCheckbox, useSelection } from '../../components/common/BulkSelection'
 import { useToast } from '../../components/common/Toast'
@@ -30,7 +32,7 @@ const statusOptions = CHECK_STATUSES.map((s) => ({ value: s, label: RESULT_LABEL
 
 const defaultFilters = (): MonitoringFilters => {
   const today = dateKey()
-  return { from: today, to: today, shiftId: '', machineId: '', workerId: '', activityId: '', departmentId: '', status: '', module: '' }
+  return { from: today, to: today, shiftId: '', machineId: '', workerId: '', activityId: '', departmentId: '', status: '', value: '', module: '' }
 }
 
 const workerLabel = (c: QualityCheck) => c.submittedByName ?? c.workerName ?? '—'
@@ -63,7 +65,8 @@ const SUBMISSION_LABEL = { MANUAL: 'Manual', NOTIFICATION: 'Notification' } as c
 const loadPage = (path: string, query?: Record<string, string | number | boolean | null | undefined>) => api.getPage<QualityCheck>(path, query)
 
 export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; tabs?: React.ReactNode }> = ({ onViewCheck, tabs }) => {
-  const [filters, setFilters] = useState<MonitoringFilters>(defaultFilters)
+  // Kept while the admin opens a check's photos or videos and comes back; only Clear Filters resets them.
+  const [filters, setFilters] = usePersistentState<MonitoringFilters>('checks.filters', defaultFilters)
   const [testOpen, setTestOpen] = useState(false)
   // Creating test checks: Quality Checks create in Roles & Permissions.
   const canEdit = useCan('checks', 'create')
@@ -73,8 +76,8 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
   const canCorrect = useAuth().isSuperAdmin
   const [editingId, setEditingId] = useState<string | null>(null)
   // Search by PO No. or Item Code (part of either), sent to the server a moment after typing stops.
-  const [search, setSearch] = useState('')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [search, setSearch] = usePersistentString('checks.search')
+  const [searchQuery, setSearchQuery] = useState(() => search.trim())
   useEffect(() => {
     const t = setTimeout(() => setSearchQuery(search.trim()), 300)
     return () => clearTimeout(t)
@@ -100,7 +103,21 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
     for (const c of all) map.set(c.status, (map.get(c.status) ?? 0) + 1)
     return map
   }, [all])
-  const rows = useMemo(() => (filters.status ? all.filter((c) => c.status === filters.status) : all), [all, filters.status])
+  // The checks of the chosen statuses; Passed / Failed are counted among them.
+  const statusRows = useMemo(() => {
+    const statuses = splitList(filters.status)
+    return statuses.length ? all.filter((c) => statuses.includes(c.status)) : all
+  }, [all, filters.status])
+  // Passed: every reading within its limits. Failed: at least one reading outside its limits.
+  const passedCount = useMemo(() => statusRows.filter((c) => matchesValueFilter(c.values, ['WITHIN'])).length, [statusRows])
+  const failedCount = useMemo(() => statusRows.filter((c) => matchesValueFilter(c.values, ['OUTSIDE'])).length, [statusRows])
+  const rows = useMemo(() => {
+    // Value: the readings against their limits (within, outside, not applicable, none yet).
+    const values = splitList(filters.value)
+    return statusRows.filter((c) => matchesValueFilter(c.values, values))
+  }, [statusRows, filters.value])
+  // The Pass / Fail tabs set the same Value filter: Passed = within limits, Failed = outside limits.
+  const passFail = filters.value === 'WITHIN' ? 'PASS' : filters.value === 'OUTSIDE' ? 'FAIL' : filters.value ? '-' : ''
   const multiDay = filters.from !== filters.to
   // Checks not finished yet (no Completed / Missed / Exception status), for the KPI strip.
   const openCount = all.length - CHECK_STATUSES.reduce((n, s) => n + (counts.get(s) ?? 0), 0)
@@ -121,7 +138,7 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
 
   const exportCsv = () => {
     downloadCsv(
-      `quality-checks_${filters.from}_${filters.to}${filters.status ? `_${filters.status.toLowerCase()}` : ''}.csv`,
+      `quality-checks_${filters.from}_${filters.to}${filters.status ? `_${filters.status.toLowerCase().replace(/,/g, '-')}` : ''}.csv`,
       // prettier-ignore
       ['Scheduled at', 'Check code', 'Type', 'Worker', 'Employee ID', 'Check type', 'Item Code', 'PO No.', 'Status', 'Result', 'Department', 'Machine', 'Machine code', 'Shift', 'Submission type', 'Submitted at', 'Parameters', 'Parameters outside limits', 'N/A parameters', 'Exception reason', 'Exception reading', 'Evidence URLs'],
       rows.map((c) => [
@@ -171,6 +188,20 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
             <IconButton label="Refresh" size="md" onClick={() => reload()} className="border border-line-strong bg-surface">
               <RefreshCw className={`w-4 h-4 ${loading && data !== null ? 'animate-spin' : ''}`} />
             </IconButton>
+            {/* The Quality Monitoring Report PDF for these dates and filters (Reports export, and HODs). */}
+            <DownloadReportButton
+              from={filters.from}
+              to={filters.to}
+              query={{
+                shiftId: filters.shiftId,
+                machineId: filters.machineId,
+                workerId: filters.workerId,
+                activityId: filters.activityId,
+                departmentId: filters.departmentId,
+                module: filters.module || undefined,
+                status: filters.status || undefined
+              }}
+            />
             {canExport && (
               <Button size="sm" variant="outline" onClick={exportCsv} disabled={rows.length === 0} icon={<Download className="w-3.5 h-3.5" />}>
                 Export CSV
@@ -202,7 +233,7 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
           setFilters(defaultFilters())
           setSearch('')
         }}
-        fields={['module', 'worker', 'activity', 'status', 'shift', 'machine']}
+        fields={['module', 'worker', 'activity', 'status', 'value', 'shift', 'machine']}
         statusOptions={statusOptions}
       >
         {/* Search by PO No. or Item Code, on the filter panel with the other filters. */}
@@ -252,11 +283,23 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
           <Toolbar>
             <Segmented
               label="Filter by status"
-              value={filters.status as CheckResult | ''}
+              // Several statuses chosen in the filter bar: no single tab is highlighted.
+              value={(filters.status.includes(',') ? '-' : filters.status) as CheckResult | ''}
               onChange={(status) => setFilters({ ...filters, status })}
               options={statusTabs}
             />
             <InfoTip text={RESULT_HINT} />
+            <Segmented
+              label="Filter by pass or fail"
+              value={passFail as '' | 'PASS' | 'FAIL'}
+              onChange={(v) => setFilters({ ...filters, value: v === 'PASS' ? 'WITHIN' : v === 'FAIL' ? 'OUTSIDE' : '' })}
+              options={[
+                { value: '' as const, label: 'All results', count: statusRows.length },
+                { value: 'PASS' as const, label: 'Passed', count: passedCount },
+                { value: 'FAIL' as const, label: 'Failed', count: failedCount }
+              ]}
+            />
+            <InfoTip text="Passed: every reading is within its limits. Failed: at least one reading is outside its limits. Checks without readings (open, missed, exceptions) are in neither." />
             <ToolbarSpacer />
             <ResultCount shown={rows.length} total={all.length} noun="checks" />
           </Toolbar>

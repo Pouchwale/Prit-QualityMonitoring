@@ -8,17 +8,23 @@ import { cssInterop } from 'nativewind'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Capture } from '../types'
 import { Button } from './ui/Button'
-import { CameraTopBar, ReviewBar, Shutter, ShutterCaption } from './CameraControls'
+import { CameraTopBar, ReviewBar, Shutter, ShutterCaption, TorchButton, ZoomControl } from './CameraControls'
 import { compressPhoto } from '../services/photoCompress'
 import { isLowMemoryDevice } from '../utils/lowMemory'
 import { stopVideos } from './LazyVideo'
 
 /**
- * Video bitrate while recording (720p): clear enough for inspection, a third of what phones
- * record by default. The backend compresses it further before storing (README "Photo and video
- * storage").
+ * Videos are recorded at 480p (854 x 480 on Android, 640 x 480 on iPhone) and compressed by the
+ * phone's hardware encoder while recording, at this bitrate: print text, colour and registration
+ * stay readable, and a 60-second video is about 11 MB instead of about 30 MB at 720p. The video is
+ * not compressed a second time on the phone; the backend only re-encodes it when that makes it
+ * smaller (README "Photo and video storage").
  */
-const VIDEO_BITRATE = 3_500_000
+const VIDEO_BITRATE = 1_500_000
+/** 16:9 480p on Android; iPhones only offer the 4:3 640 x 480 size at this level. */
+const VIDEO_QUALITY = Platform.OS === 'ios' ? ('4:3' as const) : ('480p' as const)
+/** Zoom steps of the - / + buttons, as a share of the phone's maximum zoom (0 = none). */
+const ZOOM_STEP = 0.1
 
 /**
  * Camera setups, tried in order until one opens: budget phones cannot run every combination of
@@ -27,9 +33,10 @@ const VIDEO_BITRATE = 3_500_000
  */
 const PHOTO_SETUPS: (string | undefined)[] = [undefined, '3264x2448', '1920x1440']
 const VIDEO_SETUPS = [
-  { quality: '720p', preview: undefined, bitrate: VIDEO_BITRATE },
-  { quality: '720p', preview: '1280x720', bitrate: VIDEO_BITRATE },
-  { quality: '480p', preview: '640x480', bitrate: undefined }
+  { quality: VIDEO_QUALITY, preview: undefined, bitrate: VIDEO_BITRATE },
+  { quality: VIDEO_QUALITY, preview: '640x480', bitrate: VIDEO_BITRATE },
+  // Last resort: the phone's own bitrate, for encoders that refuse a set one.
+  { quality: VIDEO_QUALITY, preview: '640x480', bitrate: undefined }
 ] as const
 
 /** Low-RAM phones start with the smaller frames. */
@@ -84,11 +91,18 @@ export const CameraModal: React.FC<Props> = ({ visible, mode, maxVideoSeconds, o
   const [cameraError, setCameraError] = useState(false)
   /** The phone's own reason, shown small so a screenshot tells what went wrong. */
   const [cameraDetail, setCameraDetail] = useState<string | null>(null)
+  /** Torch (flashlight) on; phones without one ignore it. */
+  const [torch, setTorch] = useState(false)
+  /** Share of the phone's maximum zoom, 0 to 1. */
+  const [zoom, setZoom] = useState(0)
   const startedAt = useRef(0)
   const activeSetup = setup ?? workingSetup[mode]
   const video = VIDEO_SETUPS[activeSetup]
 
   useEffect(() => {
+    // Every opening starts with the torch off and no zoom.
+    setTorch(false)
+    setZoom(0)
     // A failure from the last time the camera was open is not shown again.
     setFailure(null)
     setCameraError(false)
@@ -246,6 +260,8 @@ export const CameraModal: React.FC<Props> = ({ visible, mode, maxVideoSeconds, o
             pictureSize={Platform.OS !== 'android' ? undefined : isPhoto ? PHOTO_SETUPS[activeSetup] : video.preview}
             videoQuality={video.quality}
             videoBitrate={video.bitrate}
+            enableTorch={torch}
+            zoom={zoom}
             mute
             onCameraReady={() => {
               workingSetup[mode] = activeSetup
@@ -290,6 +306,7 @@ export const CameraModal: React.FC<Props> = ({ visible, mode, maxVideoSeconds, o
             elapsed={elapsed}
             maxSeconds={maxVideoSeconds}
             onCancel={cancel}
+            right={ready && !cameraError ? <TorchButton on={torch} onPress={() => setTorch((t) => !t)} /> : null}
           />
         </View>
 
@@ -302,6 +319,13 @@ export const CameraModal: React.FC<Props> = ({ visible, mode, maxVideoSeconds, o
           ) : null}
           {cameraError ? null : (
             <>
+              {ready ? (
+                <ZoomControl
+                  zoom={zoom}
+                  onOut={() => setZoom((z) => Math.max(0, Math.round((z - ZOOM_STEP) * 10) / 10))}
+                  onIn={() => setZoom((z) => Math.min(1, Math.round((z + ZOOM_STEP) * 10) / 10))}
+                />
+              ) : null}
               {isPhoto ? (
                 <Shutter kind="photo" label="Capture Photo" onPress={takePhoto} disabled={!ready || busy} />
               ) : recording ? (

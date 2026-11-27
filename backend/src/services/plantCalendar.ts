@@ -3,6 +3,7 @@ import { db } from '../db/client'
 import { machineDayPlanMachines, machineDayPlans, plantClosures, qualityChecks, settings, shifts } from '../db/schema'
 import { addDays, dateKey, parseDateKey, shiftDayOf, startOfDay, weekdayOf } from '../lib/time'
 import { CALENDAR_V2_START, WEEKDAY_NAMES, ruleCloses, rulesBetween } from './weeklyRules'
+import { onDutyDays, ownWeeklyOffWorkers } from './dayOffs'
 
 export { WEEKDAY_NAMES }
 
@@ -209,13 +210,24 @@ export async function plansBetween(fromKey: string, toKey: string): Promise<Map<
  * shift from the day before follows that day instead, so it runs until its own end time.
  */
 export function machineOffFn(closed: Set<string>, plans: Map<string, Set<string>>, weeklyOff = new Set<string>()) {
-  const off = (machineId: string | null, key: string) => {
+  const off = (machineId: string | null, key: string, worksWeeklyOff: boolean, onDutyOn?: (key: string) => boolean) => {
     const plan = plans.get(key)
+    // A worker whose department has its own weekly day off works on the plant's weekly off
+    // (services/dayOffs.ts); a holiday or shutdown still closes the day for them too.
+    if (!plan && worksWeeklyOff && weeklyOff.has(key)) return false
+    // Approved On Duty (services/leave.ts): the worker works this date, whatever closed it.
+    if (!plan && onDutyOn?.(key)) return false
     if (!machineId) return plan ? plan.size === 0 : closed.has(key)
     return plan ? !plan.has(machineId) : closed.has(key)
   }
-  return (machineId: string | null, key: string, shiftDay?: string) =>
-    shiftDay && shiftDay !== key && weeklyOff.has(key) && !plans.has(key) ? off(machineId, shiftDay) : off(machineId, key)
+  /**
+   * `worksWeeklyOff`: the work belongs to a worker whose department replaces the plant's weekly off.
+   * `onDutyOn`: whether that worker is On Duty (approved) on a date.
+   */
+  return (machineId: string | null, key: string, shiftDay?: string, worksWeeklyOff = false, onDutyOn?: (key: string) => boolean) =>
+    shiftDay && shiftDay !== key && weeklyOff.has(key) && !plans.has(key)
+      ? off(machineId, shiftDay, worksWeeklyOff, onDutyOn)
+      : off(machineId, key, worksWeeklyOff, onDutyOn)
 }
 
 /** Closed dates and machine day plans between two instants (and the day before), as one "is this machine off?" test. */
@@ -286,10 +298,29 @@ async function removeUnrunChecks(keys: string[], closed: Set<string>, plans?: Ma
     const rows = await db.delete(qualityChecks).where(where).returning({ id: qualityChecks.id })
     removed += rows.length
   }
+  // On a date closed only by the weekly off, workers whose department has its own weekly day off
+  // keep their tasks: they work that day (services/dayOffs.ts).
+  // Workers On Duty (approved) on a closed date keep their tasks of that date as well.
+  const [weeklyOnly, ownWeekly, onDuty] = plain.length
+    ? await Promise.all([
+        dayStates(parseDateKey(plain[0]), parseDateKey(plain[plain.length - 1])).then((states) => new Set(states.filter((s) => s.source === 'WEEKLY').map((s) => s.date))),
+        ownWeeklyOffWorkers(),
+        onDutyDays(plain[0], plain[plain.length - 1])
+      ])
+    : [new Set<string>(), new Set<string>(), new Set<string>()]
   for (let i = 0; i < plain.length; i += 50) {
     const batch = plain.slice(i, i + 50)
     const keep = await nightShiftCheckIds(batch)
-    await remove(keep.length ? and(unsubmittedOn(batch), notInArray(qualityChecks.id, keep))! : unsubmittedOn(batch))
+    // One statement per date, so each date's own rules apply.
+    for (const key of batch) {
+      const spared = [
+        ...(weeklyOnly.has(key) ? ownWeekly : []),
+        ...[...onDuty].filter((d) => d.endsWith(`|${key}`)).map((d) => d.split('|')[0])
+      ]
+      const notSpared = spared.length ? or(isNull(qualityChecks.workerId), notInArray(qualityChecks.workerId, [...new Set(spared)])) : undefined
+      const where = and(unsubmittedOn([key]), keep.length ? notInArray(qualityChecks.id, keep) : undefined, notSpared)!
+      await remove(where)
+    }
   }
   for (const { key, running } of planned) {
     await remove(running.length ? and(unsubmittedOn([key]), notInArray(qualityChecks.machineId, running))! : unsubmittedOn([key]))

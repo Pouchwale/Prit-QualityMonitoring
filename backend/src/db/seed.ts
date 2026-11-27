@@ -44,9 +44,9 @@ async function main() {
     const allShifts = await tx
       .insert(shifts)
       .values([
-        { name: 'Shift A', code: 'SHIFT-A', startTime: '08:00', endTime: '16:00', graceMinutes: 20 },
-        { name: 'Shift B', code: 'SHIFT-B', startTime: '16:00', endTime: '00:00', graceMinutes: 20 },
-        { name: 'Shift C', code: 'SHIFT-C', startTime: '00:00', endTime: '08:00', graceMinutes: 20 }
+        { name: 'Shift A', code: 'SHIFT-A', startTime: '08:00', endTime: '16:00', graceMinutes: 10 },
+        { name: 'Shift B', code: 'SHIFT-B', startTime: '16:00', endTime: '00:00', graceMinutes: 10 },
+        { name: 'Shift C', code: 'SHIFT-C', startTime: '00:00', endTime: '08:00', graceMinutes: 10 }
       ])
       .returning()
     const shiftA = allShifts[0]

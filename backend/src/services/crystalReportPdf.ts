@@ -881,16 +881,27 @@ function buildBatchSummary(data: CrystalReportBatchData): Content[] {
       ]) as object)
     } as Content)
   }
+  // With the summary row above, this row adds only what it does not show (Checks, Completed and
+  // Exceptions would repeat Scheduled, Completed and Exceptions); without it, the full row.
+  const resultCells = [
+    { label: 'Conforming', value: String(totalPassed), color: totalPassed ? C.pass : C.ink },
+    { label: 'Outside limits', value: String(totalFailed), color: totalFailed ? C.fail : C.ink },
+    { label: 'Photos / videos', value: `${totalPhotos} / ${totalVideos}` }
+  ]
   content.push({
     margin: [0, a ? 6 : 12, 0, 0],
-    ...(figureStrip([
-      { label: 'Checks', value: String(checks.length) },
-      { label: 'Completed', value: String(totalCompleted) },
-      { label: 'Conforming', value: String(totalPassed), color: totalPassed ? C.pass : C.ink },
-      { label: 'Outside limits', value: String(totalFailed), color: totalFailed ? C.fail : C.ink },
-      { label: 'Exceptions', value: String(totalExceptions), color: totalExceptions ? C.warn : C.ink },
-      { label: 'Photos / videos', value: `${totalPhotos} / ${totalVideos}` }
-    ]) as object)
+    ...(figureStrip(
+      a
+        ? resultCells
+        : [
+            { label: 'Checks', value: String(checks.length) },
+            { label: 'Completed', value: String(totalCompleted) },
+            resultCells[0],
+            resultCells[1],
+            { label: 'Exceptions', value: String(totalExceptions), color: totalExceptions ? C.warn : C.ink },
+            resultCells[2]
+          ]
+    ) as object)
   } as Content)
 
   content.push(sectionTitle('Checks in this report'))

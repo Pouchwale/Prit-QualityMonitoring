@@ -560,7 +560,18 @@ export interface MyWeek {
 export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
 export type DayPart = 'FULL' | 'FIRST_HALF' | 'SECOND_HALF'
 /** LEAVE: days off. LATE_ENTRY / EARLY_EXIT: today only, with the arrival or leaving time. */
-export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT'
+export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT' | 'ON_DUTY'
+
+/** A person in the leave form's Approver or Participants list. */
+export interface LeavePerson {
+  id: string
+  name: string
+  employeeId: string
+  role: string
+  departmentName: string | null
+  /** Approvers only: the worker's own department manager. */
+  isDepartmentManager?: boolean
+}
 
 export interface LeaveTypeOption {
   id: string
@@ -615,6 +626,8 @@ export interface MyLeaveRequest extends MyRequestBase {
   dayPartLabel: string
   days: number
   kind?: LeaveKind
+  approverName?: string | null
+  participants?: { id: string; name: string }[]
   requestedTime?: string | null
   /** Approved Late Entry / Early Exit: how many of that day's tasks were excused. */
   tasksRemovedAt?: string | null
@@ -629,6 +642,10 @@ export interface MyShiftChange extends MyRequestBase {
 }
 
 export interface LeaveOverview {
+  /** Who may approve (older servers leave these out). The default is the worker's department manager. */
+  approvers?: LeavePerson[]
+  defaultApproverId?: string | null
+  participantOptions?: LeavePerson[]
   year: { start: string; end: string; label: string }
   types: LeaveTypeOption[]
   balances: LeaveBalance[]

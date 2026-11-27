@@ -15,7 +15,8 @@ import { dayStates } from './plantCalendar'
 import { invalidateCheckGeneration } from './checkGenerator'
 import { sendToUser } from './notifications'
 import { sendLoggedEmail, smtpOf } from './reportDelivery'
-import { departmentScope, scopedWorkerIds, workerScopeWhere, type DepartmentScope } from './departmentScope'
+import { departmentManagersOf, departmentScope, scopedWorkerIds, workerScopeWhere, type DepartmentScope } from './departmentScope'
+import { ownWeeklyOffWorkers, workerDayOffs } from './dayOffs'
 
 /**
  * Leave Management: workers apply for leave and for shift changes in the worker app; staff with the
@@ -229,11 +230,27 @@ export async function balancesFor(workerIds: string[], atKey = todayKey(), s?: L
 
 // ---------------------------------------------------------------------------- Day plans (checks, shifts)
 
+/**
+ * Kinds that cover whole (or half) days: leave, and On Duty (working on a day the worker is normally
+ * off; no balance used). The two never overlap on one date.
+ */
+const DAY_KINDS: LeaveKind[] = ['LEAVE', 'ON_DUTY']
+
 export interface DayPlan {
   /** Approved leave on the date: the whole day, or one half of the shift. */
   leave?: DayPart
   /** Approved shift change: the shift worked on the date instead of the worker's own. */
   shift?: { id: string; name: string; startTime: string; endTime: string }
+  /**
+   * A department or worker day off (Plant Calendar → Day Offs, services/dayOffs.ts), e.g.
+   * "Weekly Off (Monday)". It also sets leave to FULL: the day works like a whole day of leave.
+   */
+  dayOff?: string
+  /**
+   * Approved On Duty: the worker works this date although it is their day off (the plant's weekly
+   * off, a holiday, or their own day off). Tasks are assigned as on a working day.
+   */
+  onDuty?: true
 }
 
 /**
@@ -243,12 +260,12 @@ export interface DayPlan {
 export async function workerDayPlans(workerIds: string[] | null, fromKey: string, toKey: string) {
   const plans = new Map<string, Map<string, DayPlan>>()
   if (workerIds && !workerIds.length) return plans
-  const [leaves, changes] = await Promise.all([
+  const [leaves, changes, offs] = await Promise.all([
     db
-      .select({ workerId: leaveRequests.workerId, startDate: leaveRequests.startDate, endDate: leaveRequests.endDate, dayPart: leaveRequests.dayPart })
+      .select({ workerId: leaveRequests.workerId, startDate: leaveRequests.startDate, endDate: leaveRequests.endDate, dayPart: leaveRequests.dayPart, kind: leaveTypes.kind })
       .from(leaveRequests)
       // Late Entry / Early Exit are not leave days: approvedTimeCuts() below.
-      .innerJoin(leaveTypes, and(eq(leaveTypes.id, leaveRequests.leaveTypeId), eq(leaveTypes.kind, 'LEAVE')))
+      .innerJoin(leaveTypes, and(eq(leaveTypes.id, leaveRequests.leaveTypeId), inArray(leaveTypes.kind, DAY_KINDS)))
       .where(
         and(
           eq(leaveRequests.status, 'APPROVED'),
@@ -268,7 +285,8 @@ export async function workerDayPlans(workerIds: string[] | null, fromKey: string
           gte(shiftChangeRequests.endDate, fromKey),
           workerIds ? inArray(shiftChangeRequests.workerId, workerIds) : undefined
         )
-      )
+      ),
+    workerDayOffs(workerIds, fromKey, toKey)
   ])
   const planOf = (workerId: string, key: string) => {
     let m = plans.get(workerId)
@@ -286,9 +304,24 @@ export async function workerDayPlans(workerIds: string[] | null, fromKey: string
   for (const l of leaves) {
     eachDay(l.startDate, l.endDate, (key) => {
       const p = planOf(l.workerId, key)
+      // On Duty: a working day for this worker (see DayPlan.onDuty), not time off.
+      if (l.kind === 'ON_DUTY') {
+        p.onDuty = true
+        return
+      }
       // Both halves of one day are the whole day.
       p.leave = p.leave && p.leave !== l.dayPart ? 'FULL' : (l.dayPart as DayPart)
     })
+  }
+  // Department and worker day offs: the whole day, like full leave (no tasks, reminders or Missed).
+  for (const [workerId, days] of offs) {
+    for (const [key, label] of days) {
+      const p = planOf(workerId, key)
+      // An approved On Duty on the date: the worker works it after all.
+      if (p.onDuty) continue
+      p.leave = 'FULL'
+      p.dayOff = label
+    }
   }
   return plans
 }
@@ -434,6 +467,7 @@ export const attachmentFile = (relative: string) => path.resolve(config.uploadDi
 
 const workers = alias(users, 'leave_worker')
 const deciders = alias(users, 'leave_decider')
+const approversOf = alias(users, 'leave_approver')
 const currentShifts = alias(shifts, 'current_shift')
 
 export interface RequestFilters {
@@ -441,8 +475,9 @@ export interface RequestFilters {
   from?: string
   to?: string
   workerId?: string
-  departmentId?: string
-  leaveTypeId?: string
+  /** One or several. */
+  departmentId?: string | string[]
+  leaveTypeId?: string | string[]
   decidedById?: string
   q?: string
   ids?: string[]
@@ -462,7 +497,8 @@ const leaveColumns = {
   leaveTypeCode: leaveTypes.code,
   leaveTypeKind: leaveTypes.kind,
   isPaid: leaveTypes.isPaid,
-  decidedByName: deciders.name
+  decidedByName: deciders.name,
+  approverName: approversOf.name
 }
 
 type LeaveRow = Awaited<ReturnType<typeof listLeaveRows>>[number]
@@ -475,6 +511,7 @@ function listLeaveRows(where: SQL | undefined, limit = 500) {
     .innerJoin(leaveTypes, eq(leaveTypes.id, leaveRequests.leaveTypeId))
     .leftJoin(departments, eq(departments.id, workers.departmentId))
     .leftJoin(deciders, eq(deciders.id, leaveRequests.decidedById))
+    .leftJoin(approversOf, eq(approversOf.id, leaveRequests.approverId))
     .where(where)
     .orderBy(desc(leaveRequests.createdAt))
     .limit(limit)
@@ -499,7 +536,10 @@ const leaveDto = (r: LeaveRow) => {
     leaveTypeName: r.request.customType ? `${r.leaveTypeName} – ${r.request.customType}` : r.leaveTypeName,
     leaveTypeCode: r.leaveTypeCode,
     isPaid: r.isPaid,
-    decidedByName: r.decidedByName
+    decidedByName: r.decidedByName,
+    approverName: r.approverName,
+    /** Filled in by listLeaveRequests: the participants' names. */
+    participants: [] as { id: string; name: string }[]
   }
 }
 export type LeaveDto = ReturnType<typeof leaveDto>
@@ -511,7 +551,7 @@ function filterWhere(table: typeof leaveRequests | typeof shiftChangeRequests, f
   if (f.from) where.push(gte(table.endDate, f.from))
   if (f.to) where.push(lte(table.startDate, f.to))
   if (f.workerId) where.push(eq(table.workerId, f.workerId))
-  if (f.departmentId) where.push(eq(workers.departmentId, f.departmentId))
+  if (f.departmentId?.length) where.push(Array.isArray(f.departmentId) ? inArray(workers.departmentId, f.departmentId) : eq(workers.departmentId, f.departmentId))
   if (f.decidedById) where.push(eq(table.decidedById, f.decidedById))
   if (f.ids?.length) where.push(inArray(table.id, f.ids))
   if (f.workerIds) where.push(inArray(table.workerId, f.workerIds.length ? f.workerIds : ['00000000-0000-0000-0000-000000000000']))
@@ -524,8 +564,15 @@ function filterWhere(table: typeof leaveRequests | typeof shiftChangeRequests, f
 
 export async function listLeaveRequests(f: RequestFilters) {
   const where = filterWhere(leaveRequests, f)
-  if (f.leaveTypeId) where.push(eq(leaveRequests.leaveTypeId, f.leaveTypeId))
-  return (await listLeaveRows(and(...where), f.limit ?? 500)).map(leaveDto)
+  if (f.leaveTypeId?.length) where.push(Array.isArray(f.leaveTypeId) ? inArray(leaveRequests.leaveTypeId, f.leaveTypeId) : eq(leaveRequests.leaveTypeId, f.leaveTypeId))
+  const list = (await listLeaveRows(and(...where), f.limit ?? 500)).map(leaveDto)
+  // Participants' names, in one query for the whole list.
+  const ids = [...new Set(list.flatMap((l) => l.participantIds ?? []))]
+  if (ids.length) {
+    const names = new Map((await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))).map((u) => [u.id, u.name]))
+    for (const l of list) l.participants = (l.participantIds ?? []).map((id) => ({ id, name: names.get(id) ?? 'Removed user' }))
+  }
+  return list
 }
 
 const shiftColumns = {
@@ -612,6 +659,61 @@ export interface LeaveInput {
   reason: string
   /** Late Entry / Early Exit: the arrival or leaving time (HH:MM). */
   requestedTime?: string | null
+  /** The approver chosen; missing: the worker's department manager. */
+  approverId?: string | null
+  /** People kept informed about the request. */
+  participantIds?: string[]
+}
+
+// ---------------------------------------------------------------------------- Approver and participants
+
+/**
+ * Who may approve this worker's requests, for the app's Approver field: active Managers, Admins and
+ * Super Admins (HODs only read). The default is the worker's department manager: a Manager of the
+ * worker's own department (the first by name when there are several), otherwise none.
+ */
+export async function leaveApprovers(workerId: string) {
+  const [me] = await db.select({ departmentId: users.departmentId }).from(users).where(eq(users.id, workerId))
+  const staff = await db
+    .select({ id: users.id, name: users.name, employeeId: users.employeeId, role: users.role, departmentId: users.departmentId, departmentName: departments.name })
+    .from(users)
+    .leftJoin(departments, eq(departments.id, users.departmentId))
+    .where(and(inArray(users.role, ['MANAGER', 'ADMIN', 'SUPER_ADMIN']), eq(users.isActive, true)))
+  // Hierarchy: the worker's own department manager(s), and Admins as the fallback. Managers of other
+  // departments are never offered.
+  const ownOrAdmin = (u: (typeof staff)[number]) => u.role !== 'MANAGER' || (!!me?.departmentId && u.departmentId === me.departmentId)
+  const managerOfMine = (u: (typeof staff)[number]) => u.role === 'MANAGER' && !!me?.departmentId && u.departmentId === me.departmentId
+  const approvers = staff
+    .filter(ownOrAdmin)
+    .map((u) => ({ ...u, isDepartmentManager: managerOfMine(u) }))
+    // The worker's department manager first, then other Managers, then Admins.
+    .sort((a, b) => Number(b.isDepartmentManager) - Number(a.isDepartmentManager) || (a.role === 'MANAGER' ? 0 : 1) - (b.role === 'MANAGER' ? 0 : 1) || a.name.localeCompare(b.name))
+  return { approvers, defaultApproverId: approvers.find((a) => a.isDepartmentManager)?.id ?? null }
+}
+
+/** People a worker may add as participants: active staff and the workers of their own department. */
+export async function participantOptions(workerId: string) {
+  const [me] = await db.select({ departmentId: users.departmentId }).from(users).where(eq(users.id, workerId))
+  const rows = await db
+    .select({ id: users.id, name: users.name, employeeId: users.employeeId, role: users.role, departmentId: users.departmentId, departmentName: departments.name })
+    .from(users)
+    .leftJoin(departments, eq(departments.id, users.departmentId))
+    .where(and(eq(users.isActive, true), ne(users.id, workerId)))
+  return rows
+    .filter((u) => u.role !== 'WORKER' || (!!me?.departmentId && u.departmentId === me.departmentId))
+    .sort((a, b) => (a.role === 'WORKER' ? 1 : 0) - (b.role === 'WORKER' ? 1 : 0) || a.name.localeCompare(b.name))
+}
+
+/** The approver and participants of a new request, checked against what the worker may choose. */
+async function chosenPeople(workerId: string, input: LeaveInput) {
+  const [{ approvers, defaultApproverId }, options] = await Promise.all([leaveApprovers(workerId), participantOptions(workerId)])
+  // The department manager is always the approver; only a department without one lets the worker choose.
+  const approverId = defaultApproverId ?? input.approverId
+  if (approverId && !approvers.some((a) => a.id === approverId)) throw badRequest('Choose an approver from the list')
+  const allowed = new Set(options.map((o) => o.id))
+  const participantIds = [...new Set(input.participantIds ?? [])]
+  if (participantIds.some((id) => !allowed.has(id))) throw badRequest('Choose participants from the list')
+  return { approverId: approverId ?? null, participantIds }
 }
 
 /**
@@ -645,6 +747,21 @@ async function checkTimeRequest(workerId: string, type: typeof leaveTypes.$infer
   return { type: type as typeof leaveTypes.$inferSelect, days: 0, skipped: 0, settings: s, span: { from: span.from, to: span.to } as { from: Date; to: Date } | null }
 }
 
+/**
+ * The dates in a range on which this worker already works: the plant is open for them (a weekly off
+ * does not count for a department with its own weekly day off) and they have no day off of their own.
+ */
+async function workingDatesOf(workerId: string, fromKey: string, toKey: string) {
+  const [states, offs, own] = await Promise.all([dayStates(parseDateKey(fromKey), parseDateKey(toKey)), workerDayOffs([workerId], fromKey, toKey), ownWeeklyOffWorkers()])
+  const myOffs = offs.get(workerId)
+  return states
+    .filter((st) => {
+      const plantOff = st.closed && !(st.source === 'WEEKLY' && own.has(workerId))
+      return !plantOff && !myOffs?.has(st.date)
+    })
+    .map((st) => st.date)
+}
+
 /** Checks a leave request against the rules; returns the days it counts. Used to apply and to preview. */
 export async function checkLeave(workerId: string, input: LeaveInput, _hasAttachment: boolean, tx: Transaction | typeof db = db, excludeId?: string) {
   const s = await getLeaveSettings()
@@ -674,7 +791,7 @@ export async function checkLeave(workerId: string, input: LeaveInput, _hasAttach
     .select({ id: leaveRequests.id, startDate: leaveRequests.startDate, endDate: leaveRequests.endDate, dayPart: leaveRequests.dayPart, status: leaveRequests.status })
     .from(leaveRequests)
     // A Late Entry / Early Exit on a date does not stop leave on it.
-    .innerJoin(leaveTypes, and(eq(leaveTypes.id, leaveRequests.leaveTypeId), eq(leaveTypes.kind, 'LEAVE')))
+    .innerJoin(leaveTypes, and(eq(leaveTypes.id, leaveRequests.leaveTypeId), inArray(leaveTypes.kind, DAY_KINDS)))
     .where(
       and(
         eq(leaveRequests.workerId, workerId),
@@ -689,6 +806,19 @@ export async function checkLeave(workerId: string, input: LeaveInput, _hasAttach
     throw conflict(
       `You already have ${clash.status === 'PENDING' ? 'a pending' : 'an approved'} leave for ${formatDateKey(clash.startDate)}${clash.endDate !== clash.startDate ? ` – ${formatDateKey(clash.endDate)}` : ''}. Cancel it first, or choose other dates.`
     )
+  }
+
+  // On Duty: coming to work on days the worker is normally off. Every date must be one of those, and
+  // every one counts (no leave balance is used).
+  if (type.kind === 'ON_DUTY') {
+    const working = await workingDatesOf(workerId, input.startDate, input.endDate)
+    if (working.length) {
+      throw badRequest(
+        `On Duty is for your days off (weekly off, holiday or your own day off). You already work on ${working.slice(0, 3).map(formatDateKey).join(', ')}${working.length > 3 ? ` and ${working.length - 3} more` : ''}.`
+      )
+    }
+    const count = (parseDateKey(input.endDate).getTime() - parseDateKey(input.startDate).getTime()) / 86_400_000 + 1
+    return { type, days: input.dayPart === 'FULL' ? count : 0.5, skipped: 0, settings: s, span: null as { from: Date; to: Date } | null }
   }
 
   const { days, skipped } = await countLeaveDays(input.startDate, input.endDate, input.dayPart, s)
@@ -713,6 +843,7 @@ export async function checkLeave(workerId: string, input: LeaveInput, _hasAttach
 export async function applyForLeave(req: Request, worker: Actor, input: LeaveInput, file?: Express.Multer.File) {
   const stored = await storeAttachment(file)
   try {
+    const people = await chosenPeople(worker.id, input)
     const row = await db.transaction(async (tx) => {
       await lockWorker(tx, worker.id)
       const { days, type, span } = await checkLeave(worker.id, input, !!stored, tx)
@@ -733,6 +864,8 @@ export async function applyForLeave(req: Request, worker: Actor, input: LeaveInp
           requestedTime: timed ? input.requestedTime : null,
           affectsFrom: span?.from ?? null,
           affectsTo: span?.to ?? null,
+          approverId: people.approverId,
+          participantIds: people.participantIds,
           ...(stored ?? {})
         })
         .returning()
@@ -1016,6 +1149,7 @@ const unique = (list: (string | null | undefined)[]) => [...new Map(list.filter(
  * Admins included). A Manager only for the workers of their own department.
  */
 async function approverEmails(workerId?: string) {
+  const deptManagers = new Set(workerId ? (await departmentManagersOf(workerId)).map((m) => m.id) : [])
   const staff = await db
     .select({ id: users.id, role: users.role, email: users.email })
     .from(users)
@@ -1023,7 +1157,8 @@ async function approverEmails(workerId?: string) {
   const result: string[] = []
   for (const u of staff) {
     if (!u.email) continue
-    if (u.role === 'MANAGER' && workerId && !((await scopedWorkerIds(await departmentScope({ id: u.id, role: 'MANAGER' }))) ?? []).includes(workerId)) continue
+    // Hierarchy: only the worker's own department manager, never another department's.
+    if (u.role === 'MANAGER' && workerId && !deptManagers.has(u.id)) continue
     if (u.role === 'SUPER_ADMIN' || (await loadActions(u.id, u.role)).leave.approve) result.push(u.email)
   }
   return result
@@ -1083,19 +1218,45 @@ const shiftRows = (d: ShiftChangeDto): [string, string][] => [
   ['Dates', range(d.startDate, d.endDate)]
 ]
 
+/** The approver's and participants' email addresses (those that have one on their account). */
+async function peopleOf(l: LeaveDto) {
+  const ids = [...new Set([l.approverId, ...(l.participantIds ?? [])].filter((x): x is string => !!x))]
+  const rows = ids.length ? await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, ids)) : []
+  const emailOf = new Map(rows.map((r) => [r.id, r.email]))
+  return {
+    approverEmail: l.approverId ? (emailOf.get(l.approverId) ?? null) : null,
+    participantEmails: (l.participantIds ?? []).map((id) => emailOf.get(id) ?? null)
+  }
+}
+
+/** The Approver and Participants lines of a leave email. */
+const peopleRows = (l: LeaveDto): [string, string][] => [
+  ['Approver', l.approverName ?? '—'],
+  ...(l.participants.length ? [['Participants', l.participants.map((p) => p.name).join(', ')] as [string, string]] : [])
+]
+
 /** A new request: to the approvers (and the configured extra addresses), a copy to the Super Admin. */
 async function notifySubmitted(kind: RequestKind, d: LeaveDto | ShiftChangeDto) {
   const s = await getLeaveSettings()
   const to = unique([...(s.notify.approvers ? await approverEmails(d.workerId) : []), ...s.notify.approverEmails, s.notify.copySuperAdmin ? s.notify.superAdminEmail : null, ...s.notify.ccEmails])
   if (kind === 'leave') {
     const l = d as LeaveDto
+    // The chosen approver and the participants are always told, whatever the email settings.
+    const people = await peopleOf(l)
     await sendLeaveEmail(
-      to,
+      unique([...to, people.approverEmail, ...people.participantEmails]),
       `New Leave Request – ${l.workerName}`,
-      `<p>A new leave request is waiting for approval.</p>`,
-      [...leaveRows(l), ['Reason', l.reason], ['Applied On', formatDateKey(dateKey(new Date(l.createdAt)))]],
+      `<p>A new leave request is waiting for approval${l.approverName ? ` by <b>${esc(l.approverName)}</b>` : ''}.</p>`,
+      [...leaveRows(l), ...peopleRows(l), ['Reason', l.reason], ['Applied On', formatDateKey(dateKey(new Date(l.createdAt)))]],
       `<p>Open <b>Leave Management → Leave Approval</b> in the admin panel to approve or reject it.</p><p>Regards,<br>HR / Leave Management System</p>`
     )
+    const what = `${l.workerName}: ${l.leaveTypeName}, ${isTimeKind(l.kind) ? l.dayPartLabel : range(l.startDate, l.endDate)}`
+    const push = (userId: string, title: string) =>
+      sendToUser(userId, title, what, { type: 'LEAVE_REQUEST', kind, id: l.id }).catch((err) =>
+        console.error(JSON.stringify({ event: 'leave_push_failed', id: l.id, error: err instanceof Error ? err.message : String(err) }))
+      )
+    if (l.approverId) await push(l.approverId, 'Leave request for your approval')
+    for (const id of l.participantIds ?? []) if (id !== l.approverId) await push(id, 'You were added to a leave request')
   } else {
     const c = d as ShiftChangeDto
     await sendLeaveEmail(
@@ -1105,6 +1266,10 @@ async function notifySubmitted(kind: RequestKind, d: LeaveDto | ShiftChangeDto) 
       [...shiftRows(c), ['Reason', c.reason], ['Applied On', formatDateKey(dateKey(new Date(c.createdAt)))]],
       `<p>Open <b>Leave Management → Shift Change Approval</b> in the admin panel to approve or reject it.</p><p>Regards,<br>HR / Leave Management System</p>`
     )
+    // The worker's department manager gets it on their phone too.
+    for (const m of await departmentManagersOf(c.workerId)) {
+      await sendToUser(m.id, 'Shift change for your approval', `${c.workerName}: ${c.requestedShiftName}, ${range(c.startDate, c.endDate)}`, { type: 'LEAVE_REQUEST', kind, id: c.id }).catch(() => undefined)
+    }
   }
 }
 
@@ -1128,9 +1293,21 @@ async function notifyDecided(kind: RequestKind, d: LeaveDto | ShiftChangeDto) {
   const word = approved ? 'Approved' : 'Rejected'
   const what = kind === 'leave' ? 'Leave Request' : 'Shift Change Request'
   const [worker] = await db.select({ email: users.email }).from(users).where(eq(users.id, d.workerId))
-  const to = unique([s.notify.worker && toWorker ? worker?.email : null, s.notify.copySuperAdmin ? s.notify.superAdminEmail : null, ...s.notify.ccEmails])
+  // The participants of a leave request are told the decision too.
+  const people = kind === 'leave' ? await peopleOf(d as LeaveDto) : null
+  const to = unique([s.notify.worker && toWorker ? worker?.email : null, s.notify.copySuperAdmin ? s.notify.superAdminEmail : null, ...s.notify.ccEmails, ...(people?.participantEmails ?? [])])
+  if (kind === 'leave') {
+    const l = d as LeaveDto
+    for (const id of l.participantIds ?? []) {
+      await sendToUser(id, `Leave ${word.toLowerCase()}`, `${l.workerName}: ${l.leaveTypeName}, ${isTimeKind(l.kind) ? l.dayPartLabel : range(l.startDate, l.endDate)}`, {
+        type: 'LEAVE_REQUEST',
+        kind,
+        id: l.id
+      }).catch(() => undefined)
+    }
+  }
   const rows: [string, string][] = [
-    ...(kind === 'leave' ? leaveRows(d as LeaveDto) : shiftRows(d as ShiftChangeDto)),
+    ...(kind === 'leave' ? [...leaveRows(d as LeaveDto), ...peopleRows(d as LeaveDto)] : shiftRows(d as ShiftChangeDto)),
     [approved ? 'Approved By' : 'Rejected By', d.decidedByName ?? '—'],
     ['Remarks', d.decisionComment || '—']
   ]
@@ -1155,18 +1332,48 @@ async function notifyDecided(kind: RequestKind, d: LeaveDto | ShiftChangeDto) {
   ).catch((err) => console.error(JSON.stringify({ event: 'leave_push_failed', id: d.id, error: err instanceof Error ? err.message : String(err) })))
 }
 
+/**
+ * Makes sure an On Duty request type exists (coming to work on a day off, e.g. the weekly off, for a work
+ * requirement; once approved the worker gets that day's tasks): no quota, paid,
+ * half days allowed. Runs at start-up; an existing one (or one an Admin renamed) is left as it is.
+ */
+export async function ensureOnDutyType() {
+  const [existing] = await db.select({ id: leaveTypes.id }).from(leaveTypes).where(eq(leaveTypes.kind, 'ON_DUTY'))
+  if (existing) return false
+  const rows = await db
+    .insert(leaveTypes)
+    .values({ name: 'On Duty', code: 'OD', annualQuota: null, isPaid: true, allowHalfDay: true, kind: 'ON_DUTY', sortOrder: 3 })
+    .onConflictDoNothing()
+    .returning({ id: leaveTypes.id })
+  return rows.length > 0
+}
+
 /** The worker's own leave page in the app: types, balances, requests and the shifts to choose from. */
 export async function workerLeaveOverview(workerId: string) {
   const s = await getLeaveSettings()
-  const [types, { year, balances }, leave, changes, shiftList, [me]] = await Promise.all([
+  const [types, { year, balances }, leave, changes, shiftList, [me], approverList, participantList] = await Promise.all([
     db.select().from(leaveTypes).where(eq(leaveTypes.isActive, true)).orderBy(asc(leaveTypes.sortOrder), asc(leaveTypes.name)),
     balancesFor([workerId], todayKey(), s),
     listLeaveRequests({ workerId, limit: 200 }),
     listShiftChanges({ workerId, limit: 200 }),
     db.select({ id: shifts.id, name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime }).from(shifts).where(eq(shifts.isActive, true)).orderBy(asc(shifts.startTime)),
-    db.select({ shiftId: users.shiftId }).from(users).where(eq(users.id, workerId))
+    db.select({ shiftId: users.shiftId }).from(users).where(eq(users.id, workerId)),
+    leaveApprovers(workerId),
+    participantOptions(workerId)
   ])
+  const person = (u: { id: string; name: string; employeeId: string; role: string; departmentName: string | null }) => ({
+    id: u.id,
+    name: u.name,
+    employeeId: u.employeeId,
+    role: u.role,
+    departmentName: u.departmentName
+  })
   return {
+    /** Who may approve (the department manager first) and the default: the worker's department manager. */
+    approvers: approverList.approvers.map((a) => ({ ...person(a), isDepartmentManager: a.isDepartmentManager })),
+    defaultApproverId: approverList.defaultApproverId,
+    /** Who may be added as a participant: staff and the worker's department colleagues. */
+    participantOptions: participantList.map(person),
     year,
     types: types.map((t) => ({
       id: t.id,

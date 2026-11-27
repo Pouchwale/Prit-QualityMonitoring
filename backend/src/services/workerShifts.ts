@@ -5,6 +5,7 @@ import { byShiftName } from '../lib/shiftOrder'
 import { addDays, atTime, dateKey, formatLocalTime, startOfDay } from '../lib/time'
 import { closureOn } from './plantCalendar'
 import { applyDayPlan, workerDayPlans, type DayPlan } from './leave'
+import { ownWeeklyOffWorkers } from './dayOffs'
 import { sendShiftLoginReminder } from './notifications'
 
 /**
@@ -374,8 +375,8 @@ export async function runShiftLoginTick(now = new Date()) {
         .where(and(isNotNull(workerShiftLogins.loginAt), isNull(workerShiftLogins.logoutAt), gt(workerShiftLogins.shiftEnd, now)))
     ).map((r) => r.workerId)
   )
-  const closedByDay = new Map<string, boolean>()
-  const plans = await plansAround(null, now)
+  const closedByDay = new Map<string, Awaited<ReturnType<typeof closureOn>>>()
+  const [plans, ownWeekly] = await Promise.all([plansAround(null, now), ownWeeklyOffWorkers()])
   const intervalMs = Math.max(1, config.reminderIntervalMinutes) * 60_000
   let sent = 0
 
@@ -388,10 +389,13 @@ export async function runShiftLoginTick(now = new Date()) {
     const { current } = shiftBlocksAt(list, now, plans.get(w.id))
     if (!current) continue
 
-    // The plant is closed on the shift's day (weekly off, holiday): nobody is expected to sign in.
+    // The plant is closed on the shift's day (weekly off, holiday): nobody is expected to sign in,
+    // except on the plant's weekly off a department with its own weekly day off (services/dayOffs.ts).
     const day = dateKey(current.start)
-    if (!closedByDay.has(day)) closedByDay.set(day, !!(await closureOn(current.start)))
-    if (closedByDay.get(day)) continue
+    if (!closedByDay.has(day)) closedByDay.set(day, await closureOn(current.start))
+    const closure = closedByDay.get(day)
+    // Approved On Duty: the worker comes in on their day off, so they are expected to sign in.
+    if (closure && !(closure.weeklyOff && ownWeekly.has(w.id)) && !plans.get(w.id)?.get(day)?.onDuty) continue
 
     await db
       .insert(workerShiftLogins)
@@ -484,13 +488,17 @@ export async function workerShiftStatuses(now = new Date()): Promise<WorkerShift
     .groupBy(pushTokens.userId)
   const seenBy = new Map(seenRows.map((r) => [r.userId, r.at ? new Date(r.at) : null]))
   const shiftById = new Map(shiftRows.map((s) => [s.id, s]))
-  const statusPlans = await plansAround(null, now)
+  const [statusPlans, ownWeekly] = await Promise.all([plansAround(null, now), ownWeeklyOffWorkers()])
   // A closed day (Week Off, holiday, shutdown), judged by the shift's start date as the sign-in reminders are.
-  const closedByDay = new Map<string, string | null>()
-  const dayOffOf = async (start: Date) => {
+  // A department with its own weekly day off works on the plant's weekly off (services/dayOffs.ts).
+  const closedByDay = new Map<string, Awaited<ReturnType<typeof closureOn>>>()
+  const dayOffOf = async (start: Date, workerId: string) => {
     const key = dateKey(start)
-    if (!closedByDay.has(key)) closedByDay.set(key, (await closureOn(start))?.label ?? null)
-    return closedByDay.get(key)!
+    // Approved On Duty: working that day.
+    if (statusPlans.get(workerId)?.get(key)?.onDuty) return null
+    if (!closedByDay.has(key)) closedByDay.set(key, await closureOn(start))
+    const closure = closedByDay.get(key)
+    return closure && !(closure.weeklyOff && ownWeekly.has(workerId)) ? closure.label : null
   }
   return Promise.all(workers.map(async (w) => {
     const ids = new Set([w.shiftId, ...scheduleRows.filter((s) => s.workerId === w.id).map((s) => s.shiftId)])
@@ -498,7 +506,9 @@ export async function workerShiftStatuses(now = new Date()): Promise<WorkerShift
     const plan = statusPlans.get(w.id)
     const { current, next } = list.length ? shiftBlocksAt(list, now, plan) : { current: null, next: null }
     // On approved leave for the whole day: off, and said so.
-    const dayOff = current ? await dayOffOf(current.start) : plan?.get(dateKey(now))?.leave === 'FULL' ? 'On leave' : null
+    // A department or worker day off shows as such (e.g. "Weekly Off (Monday)"); full leave as "On leave".
+    const today = plan?.get(dateKey(now))
+    const dayOff = current ? await dayOffOf(current.start, w.id) : today?.leave === 'FULL' ? (today.dayOff ?? 'On leave') : null
     const mine = sessions.filter((s) => s.workerId === w.id).sort((a, b) => b.shiftStart.getTime() - a.shiftStart.getTime())
     const row = current ? mine.find((s) => s.shiftStart.getTime() === current.start.getTime()) : undefined
     const latestLogin = mine.find((s) => s.loginAt)

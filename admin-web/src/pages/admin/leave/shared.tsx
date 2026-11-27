@@ -116,6 +116,12 @@ export const RequestDetailModal: React.FC<{
           {r.workerName} <span className="text-ink-muted">({r.workerEmployeeId})</span>
         </Row>
         {(r.workerDesignation || r.departmentName) && <Row label="Designation">{[r.workerDesignation, r.departmentName].filter(Boolean).join(' · ')}</Row>}
+        {isLeave(r) && (r.approverName || r.participants?.length) ? (
+          <>
+            {r.approverName && <Row label="Approver">{r.approverName}</Row>}
+            {r.participants?.length ? <Row label="Participants">{r.participants.map((p) => p.name).join(', ')}</Row> : null}
+          </>
+        ) : null}
         {isLeave(r) && isTimeRequest(r) ? (
           <>
             <Row label="Request type">

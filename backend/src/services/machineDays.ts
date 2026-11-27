@@ -37,18 +37,21 @@ export interface MachineClosure {
  * Why a machine does not run at an instant's date, or null when it runs: a plan for the date
  * decides (listed: runs; unlisted: "Not scheduled to run"), otherwise the plant calendar.
  */
-export async function machineClosureOn(machineId: string, at: Date, workShift?: WorkShift | null): Promise<MachineClosure | null> {
-  return (await machineClosuresOn([machineId], at, workShift)).get(machineId) ?? null
+export async function machineClosureOn(machineId: string, at: Date, workShift?: WorkShift | null, worksWeeklyOff: boolean | 'ON_DUTY' = false): Promise<MachineClosure | null> {
+  return (await machineClosuresOn([machineId], at, workShift, worksWeeklyOff)).get(machineId) ?? null
 }
 
 /** The shift a worker is on: their night shift keeps running into a Weekly Off until it ends. */
 type WorkShift = { startTime: string; endTime: string }
 
 /** machineClosureOn for several machines at once. Machines that run are absent from the map. */
-export async function machineClosuresOn(machineIds: string[], at: Date, workShift?: WorkShift | null) {
+export async function machineClosuresOn(machineIds: string[], at: Date, workShift?: WorkShift | null, worksWeeklyOff: boolean | 'ON_DUTY' = false) {
   const key = dateKey(at)
-  const [plans, closure] = await Promise.all([plansBetween(key, key), closureOn(at)])
+  const [plans, found] = await Promise.all([plansBetween(key, key), closureOn(at)])
   const plan = plans.get(key)
+  // A worker whose department has its own weekly day off works on the plant's weekly off (services/dayOffs.ts);
+  // `worksWeeklyOff === 'ON_DUTY'`: approved On Duty, the worker works whatever closed the day.
+  const closure = !plan && found && (worksWeeklyOff === 'ON_DUTY' || (found.weeklyOff && worksWeeklyOff)) ? null : found
   const shiftDay = workShift ? shiftDayOf(at, workShift) : key
   const off = !plan && closure?.weeklyOff && shiftDay !== key ? await machineOffBetween(at, at) : null
   const result = new Map<string, MachineClosure>()

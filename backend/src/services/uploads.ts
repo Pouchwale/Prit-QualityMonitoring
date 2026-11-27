@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import multer from 'multer'
 import sharp from 'sharp'
 import { inArray, or } from 'drizzle-orm'
@@ -277,7 +277,125 @@ export async function removeStored(stored: StoredEvidence[]) {
   await Promise.all(stored.map((s) => storage.remove(s.path).catch(() => undefined)))
 }
 
-/** Deletes any multer temp files that were not moved into storage. */
+/** Deletes any multer temp files that were not moved into storage. Files sent ahead are kept for a retry. */
 export async function cleanupTemp(files: UploadedFiles | undefined) {
-  await Promise.all(allFiles(files).map((f) => fsp.rm(f.path, { force: true })))
+  await Promise.all(allFiles(files).filter((f) => !isStaged(f.path)).map((f) => fsp.rm(f.path, { force: true })))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Photos and videos sent ahead
+//
+// The app sends each photo and video as soon as it is taken, while the worker fills in the rest
+// of the form; the submission then names them in its `staged` field ({ field: uploadId }) instead
+// of carrying the files. A file sent ahead goes through exactly the same checks at submission
+// (type, size, capture time, never used before) as one sent with it. Only its owner can use it.
+
+const TMP_DIR = path.join(config.uploadDir, '.tmp')
+const STAGED_PREFIX = 'staged-'
+/** A worker cannot fill the server's disk with files that are never submitted. */
+const MAX_STAGED_PER_USER = 40
+export const STAGED_MISSING = 'STAGED_UPLOAD_MISSING'
+
+const isStaged = (filePath: string) => path.basename(filePath).startsWith(STAGED_PREFIX)
+const stagedName = (userId: string, uploadId: string, kind: 'PHOTO' | 'VIDEO') => `${STAGED_PREFIX}${userId}-${uploadId}-${kind.toLowerCase()}`
+
+/** Receives one `photo` or `video` file and keeps it for this worker's next submission. */
+export const stageUpload = multer({
+  storage: multer.diskStorage({
+    destination: TMP_DIR,
+    filename: (req, file, cb) => {
+      const uploadId = randomUUID()
+      ;(req as { uploadId?: string }).uploadId = uploadId
+      cb(null, stagedName(req.user!.id, uploadId, fieldKind(file.fieldname)))
+    }
+  }),
+  limits: { fileSize: config.maxVideoBytes, files: 1 },
+  fileFilter: (req, file, cb) => {
+    const ok = (file.fieldname === 'photo' && file.mimetype.startsWith('image/')) || (file.fieldname === 'video' && file.mimetype.startsWith('video/'))
+    if (!ok) return cb(new HttpError(400, `Unsupported file for "${file.fieldname}"`))
+    fsp
+      .readdir(TMP_DIR)
+      .then((names) => {
+        const mine = names.filter((n) => n.startsWith(`${STAGED_PREFIX}${req.user!.id}-`)).length
+        if (mine >= MAX_STAGED_PER_USER) cb(new HttpError(429, 'Too many photos and videos waiting. Please submit your check first.'))
+        else cb(null, true)
+      })
+      .catch(() => cb(null, true))
+  }
+}).fields([
+  { name: 'photo', maxCount: 1 },
+  { name: 'video', maxCount: 1 }
+])
+
+/**
+ * After multer: adds the files named in the `staged` field to req.files, as if they had been sent
+ * with this request. A file that is not there any more (cleaned up, used, another worker's) is
+ * refused with STAGED_UPLOAD_MISSING, and the app sends the submission again with its files.
+ */
+export const withStagedFiles: import('express').RequestHandler = async (req, _res, next) => {
+  try {
+    const raw = (req.body as Record<string, unknown> | undefined)?.staged
+    if (typeof raw !== 'string' || !raw) return next()
+    let entries: [string, unknown][]
+    try {
+      entries = Object.entries(JSON.parse(raw) as Record<string, unknown>)
+    } catch {
+      throw badRequest('Invalid staged files')
+    }
+    const present = filesByField(req.files as UploadedFiles | undefined)
+    const added: Express.Multer.File[] = []
+    for (const [field, uploadId] of entries) {
+      if (!FIELD_REGEX.test(field) || typeof uploadId !== 'string' || !/^[0-9a-f-]{36}$/i.test(uploadId)) throw badRequest('Invalid staged files')
+      if (present.has(field)) throw badRequest(`Only one file for "${field}"`)
+      const kind = fieldKind(field)
+      const filePath = path.join(TMP_DIR, stagedName(req.user!.id, uploadId, kind))
+      const stat = await fsp.stat(filePath).catch(() => null)
+      if (!stat?.isFile()) throw new HttpError(409, 'A photo or video sent earlier is not on the server any more.', STAGED_MISSING)
+      added.push({
+        fieldname: field,
+        originalname: kind === 'PHOTO' ? 'photo' : 'video',
+        encoding: '7bit',
+        // The real type is read from the file itself at submission (detectType).
+        mimetype: kind === 'PHOTO' ? 'image/jpeg' : 'video/mp4',
+        size: stat.size,
+        destination: TMP_DIR,
+        filename: path.basename(filePath),
+        path: filePath
+      } as Express.Multer.File)
+    }
+    if (added.length) {
+      const files = req.files as UploadedFiles | undefined
+      if (!files || Array.isArray(files)) req.files = [...(files ?? []), ...added]
+      else {
+        // A `.fields()` upload (exception) only takes the overall photo and video.
+        if (added.some((f) => f.fieldname !== 'photo' && f.fieldname !== 'video')) throw badRequest('Invalid staged files')
+        for (const f of added) {
+          const key = f.fieldname as 'photo' | 'video'
+          ;(files as Record<string, Express.Multer.File[]>)[key] = [...(files[key] ?? []), f]
+        }
+      }
+    }
+    next()
+  } catch (err) {
+    await cleanupTemp(req.files as UploadedFiles | undefined)
+    next(err)
+  }
+}
+
+/** Files sent ahead but never submitted are removed after this long (a capture is stale by then anyway). */
+const STAGED_KEEP_MS = 6 * 60 * 60_000
+
+/** Removes files sent ahead that were never submitted. */
+export async function cleanStagedFiles() {
+  const names = await fsp.readdir(TMP_DIR).catch(() => [] as string[])
+  const cutoff = Date.now() - STAGED_KEEP_MS
+  await Promise.all(
+    names
+      .filter((n) => n.startsWith(STAGED_PREFIX))
+      .map(async (n) => {
+        const file = path.join(TMP_DIR, n)
+        const stat = await fsp.stat(file).catch(() => null)
+        if (stat?.isFile() && stat.mtimeMs < cutoff) await fsp.rm(file, { force: true }).catch(() => undefined)
+      })
+  )
 }

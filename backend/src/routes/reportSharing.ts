@@ -30,6 +30,17 @@ import { eq } from 'drizzle-orm'
 
 export const reportSharingRouter = Router()
 
+/**
+ * Report Sharing & Email (mail account, recipients, schedules, send logs) is for the Super Admin and
+ * Admins only: every other role (Manager, HOD, …) is refused, whatever their Reports permissions.
+ * The routes below keep their own permission checks on top of this.
+ */
+reportSharingRouter.use((req, _res, next) =>
+  req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'ADMIN'
+    ? next()
+    : next(new HttpError(403, 'Report Sharing & Email is available to the Super Admin and Admins only'))
+)
+
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const updateSettingsSchema = z.object({

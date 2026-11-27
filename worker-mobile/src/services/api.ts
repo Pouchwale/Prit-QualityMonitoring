@@ -710,6 +710,101 @@ function appendFile(form: FormData, field: string, capture: Capture) {
   form.append(field, { uri: capture.uri, name: `${name}.${ext}`, type } as unknown as Blob)
 }
 
+// ---- Photos and videos sent ahead ----
+//
+// Each photo and video starts uploading the moment it is taken, while the worker fills in the rest
+// of the form; Submit then only names them (`staged`) and sends the readings. If a file could not
+// be sent ahead (no connection, an older server) it simply goes with the submission as before.
+
+interface SentAhead {
+  /** The server's id for the file, or null when it could not be sent ahead. */
+  done: Promise<string | null>
+  progress: number
+}
+const sentAhead = new Map<string, SentAhead>()
+const STAGED_MISSING = 'STAGED_UPLOAD_MISSING'
+
+/** Starts uploading a capture in the background. Safe to call more than once for the same capture. */
+export function sendAhead(kind: 'photo' | 'video', capture: Capture) {
+  if (sentAhead.has(capture.uri)) return
+  const entry: SentAhead = { progress: 0, done: Promise.resolve(null) }
+  entry.done = upload<{ uploadId?: string }>(
+    '/api/worker/uploads',
+    () => {
+      const form = new FormData()
+      appendFile(form, kind, capture)
+      return form
+    },
+    (f) => {
+      entry.progress = f
+    }
+  )
+    .then((r) => (typeof r?.uploadId === 'string' ? r.uploadId : null))
+    .catch(() => {
+      // Sent with the submission instead.
+      sentAhead.delete(capture.uri)
+      return null
+    })
+  sentAhead.set(capture.uri, entry)
+}
+
+/**
+ * Waits for the captures still uploading (reporting their progress) and returns the server ids of
+ * those that were sent ahead, by capture uri.
+ */
+async function awaitSentAhead(captures: Capture[], onProgress?: UploadProgress): Promise<Map<string, string>> {
+  const pending = captures.map((c) => [c.uri, sentAhead.get(c.uri)] as const).filter((p): p is readonly [string, SentAhead] => !!p[1])
+  const ids = new Map<string, string>()
+  if (!pending.length) return ids
+  const report = () => onProgress?.(Math.min(0.99, pending.reduce((s, [, e]) => s + e.progress, 0) / pending.length))
+  report()
+  const timer = setInterval(report, 250)
+  try {
+    for (const [uri, entry] of pending) {
+      const id = await entry.done
+      if (id) ids.set(uri, id)
+    }
+  } finally {
+    clearInterval(timer)
+  }
+  return ids
+}
+
+/** Forgets the captures sent ahead (used by a submission, or no longer on the server). */
+function forgetSentAhead(captures: Capture[]) {
+  for (const c of captures) sentAhead.delete(c.uri)
+}
+
+/**
+ * Sends a submission naming the files sent ahead. Should the server no longer have one of them, it
+ * is sent once more with every file attached.
+ */
+async function uploadWithSentAhead<T>(path: string, items: { field: string; capture: Capture }[], buildForm: (staged: Map<string, string>) => FormData, onProgress?: UploadProgress): Promise<T> {
+  const captures = items.map((i) => i.capture)
+  const ids = await awaitSentAhead(captures, onProgress)
+  const staged = new Map<string, string>()
+  for (const i of items) {
+    const id = ids.get(i.capture.uri)
+    if (id) staged.set(i.field, id)
+  }
+  try {
+    const result = await upload<T>(path, () => buildForm(staged), onProgress)
+    forgetSentAhead(captures)
+    return result
+  } catch (err) {
+    if (!(err instanceof ApiError && err.code === STAGED_MISSING) || !staged.size) throw err
+    forgetSentAhead(captures)
+    onProgress?.(0)
+    return upload<T>(path, () => buildForm(new Map()), onProgress)
+  }
+}
+
+/** Adds the files: those sent ahead by id (the `staged` field), the rest attached. */
+function appendEvidence(form: FormData, items: { field: string; capture: Capture }[], staged: Map<string, string>) {
+  if (staged.size) form.append('staged', JSON.stringify(Object.fromEntries(staged)))
+  for (const i of items) if (!staged.has(i.field)) appendFile(form, i.field, i.capture)
+}
+
 export interface CheckSubmission {
   itemCode: string
   jobNo: string
@@ -721,9 +816,10 @@ export interface CheckSubmission {
 }
 
 export function submitCheck(checkId: string, data: CheckSubmission, onProgress?: UploadProgress) {
-  return upload<SubmitResult>(
+  return uploadWithSentAhead<SubmitResult>(
     `/api/worker/checks/${checkId}/submit`,
-    () => {
+    data.media,
+    (staged) => {
       const form = new FormData()
       // Text fields go first, so the server has them even if the upload is cut short.
       form.append('itemCode', data.itemCode)
@@ -751,7 +847,7 @@ export function submitCheck(checkId: string, data: CheckSubmission, onProgress?:
           form.append('videoDurationSeconds', String(overallVideo.capture.durationSeconds))
         }
       }
-      for (const m of data.media) appendFile(form, m.field, m.capture)
+      appendEvidence(form, data.media, staged)
       return form
     },
     onProgress
@@ -763,9 +859,14 @@ export function submitException(
   data: { reason: string; remark: string; readingValue?: string; photo: Capture | null; video: Capture | null; itemCode: string; jobNo: string; machineId?: string },
   onProgress?: UploadProgress
 ) {
-  return upload<CheckSummary>(
+  const items = [
+    ...(data.photo ? [{ field: 'photo', capture: data.photo }] : []),
+    ...(data.video ? [{ field: 'video', capture: data.video }] : [])
+  ]
+  return uploadWithSentAhead<CheckSummary>(
     `/api/worker/checks/${checkId}/exception`,
-    () => {
+    items,
+    (staged) => {
       const form = new FormData()
       form.append('reason', data.reason)
       form.append('remark', data.remark)
@@ -774,15 +875,12 @@ export function submitException(
       if (data.machineId) form.append('machineId', data.machineId)
       form.append('deviceInfo', deviceInfo())
       if (data.readingValue) form.append('readingValue', data.readingValue)
-      if (data.photo) {
-        form.append('photoCapturedAt', data.photo.capturedAt)
-        appendFile(form, 'photo', data.photo)
-      }
+      if (data.photo) form.append('photoCapturedAt', data.photo.capturedAt)
       if (data.video) {
         form.append('videoCapturedAt', data.video.capturedAt)
         if (data.video.durationSeconds != null) form.append('videoDurationSeconds', String(data.video.durationSeconds))
-        appendFile(form, 'video', data.video)
       }
+      appendEvidence(form, items, staged)
       return form
     },
     onProgress
@@ -810,7 +908,7 @@ function sendWithFile<T>(path: string, fields: Record<string, string>, file: Pic
   })
 }
 
-export const applyForLeave = (fields: { leaveTypeId: string; dayPart: DayPart; startDate: string; endDate: string; reason: string; customType?: string; requestedTime?: string }, file: PickedFile | null) =>
+export const applyForLeave = (fields: { leaveTypeId: string; dayPart: DayPart; startDate: string; endDate: string; reason: string; customType?: string; requestedTime?: string; approverId?: string; participantIds?: string }, file: PickedFile | null) =>
   sendWithFile<MyLeaveRequest>('/api/worker/leave/requests', Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as Record<string, string>, file)
 
 export const requestShiftChange = (fields: { requestedShiftId: string; startDate: string; endDate: string; reason: string }, file: PickedFile | null) =>

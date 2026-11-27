@@ -4,7 +4,7 @@ import { View, ScrollView, Pressable, BackHandler, Platform, TextInput, Modal, u
 import { Text } from '../components/ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { KeyboardAvoider, KeyboardAwareScrollView, useRevealInput, type KeyboardAwareScrollViewHandle } from '../utils/keyboard'
-import { ApiError, endJob, getCheckForm, getCheckRecord, getTodayChecks, submitCheck, submitException } from '../services/api'
+import { ApiError, endJob, getCheckForm, getCheckRecord, getTodayChecks, sendAhead, submitCheck, submitException } from '../services/api'
 import { draftStorage } from '../services/storage'
 import { showDialog, showError, showMissingItems, showSuccess } from '../utils/dialog'
 import type { DialogItem } from '../components/ui/AppDialog'
@@ -567,6 +567,8 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
 
   const onCaptured = (capture: Capture) => {
     if (!camera) return
+    // Starts uploading now, while the worker fills in the rest: Submit then only sends the readings.
+    sendAhead(camera.field === 'exception-video' || camera.field.startsWith('video') ? 'video' : 'photo', capture)
     if (camera.field === 'exception') {
       setExceptionPhoto(capture)
       setCamera(null)
@@ -636,7 +638,8 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     )
   }
 
-  const sendingLabel = progress > 0 && progress < 1 ? `Sending… ${Math.round(progress * 100)}%` : 'Sending…'
+  // Uploading with a percentage; once every byte is sent, the server is saving the check.
+  const sendingLabel = progress >= 1 ? 'Saving…' : progress > 0 ? `Uploading… ${Math.round(progress * 100)}%` : 'Sending…'
   const startedBy = check.submissionType === 'MANUAL' ? 'Started by you' : `Due ${formatTime(check.scheduledAt)}`
   const showOverallEvidence = activity.requirePhoto || activity.requireVideo
 

@@ -15,7 +15,9 @@ export const CameraTopBar: React.FC<{
   elapsed: number
   maxSeconds: number
   onCancel: () => void
-}> = ({ title, recording, elapsed, maxSeconds, onCancel }) => (
+  /** Shown on the right, e.g. the torch switch. */
+  right?: React.ReactNode
+}> = ({ title, recording, elapsed, maxSeconds, onCancel, right }) => (
   <View className="flex-row items-center justify-between px-2">
     <Pressable
       onPress={onCancel}
@@ -35,9 +37,49 @@ export const CameraTopBar: React.FC<{
     ) : (
       <Text className="text-[17px] font-semibold text-white">{title}</Text>
     )}
-    <View className="min-w-[88px]" />
+    <View className="min-w-[88px] items-end">{right}</View>
   </View>
 )
+
+/** Torch (flashlight) switch in the top bar; works while recording. */
+export const TorchButton: React.FC<{ on: boolean; onPress: () => void }> = ({ on, onPress }) => (
+  <Pressable
+    onPress={onPress}
+    accessibilityRole="switch"
+    accessibilityLabel="Torch"
+    accessibilityState={{ checked: on }}
+    hitSlop={8}
+    className={`mr-2 h-10 min-w-[96px] items-center justify-center rounded-full px-3 active:opacity-70 ${on ? 'bg-white' : 'bg-white/20'}`}
+  >
+    <Text className={`text-[15px] font-semibold ${on ? 'text-ink' : 'text-white'}`}>{on ? 'Torch On' : 'Torch Off'}</Text>
+  </Pressable>
+)
+
+/** Zoom out / in above the shutter; works while recording. `zoom` is 0 to 1 of the phone's maximum. */
+export const ZoomControl: React.FC<{ zoom: number; onOut: () => void; onIn: () => void }> = ({ zoom, onOut, onIn }) => {
+  const step = (label: string, sign: string, onPress: () => void, disabled: boolean) => (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      hitSlop={6}
+      className={`h-11 w-11 items-center justify-center rounded-full bg-white/20 active:opacity-70 ${disabled ? 'opacity-40' : ''}`}
+    >
+      <Text className="text-[24px] font-semibold leading-[28px] text-white">{sign}</Text>
+    </Pressable>
+  )
+  return (
+    <View className="mb-4 flex-row items-center gap-4">
+      {step('Zoom out', '−', onOut, zoom <= 0)}
+      <Text className="min-w-[96px] text-center text-[15px] font-semibold text-white" style={{ fontVariant: ['tabular-nums'] }} accessibilityLiveRegion="polite">
+        {zoom > 0 ? `Zoom ${Math.round(zoom * 100)}%` : 'No zoom'}
+      </Text>
+      {step('Zoom in', '+', onIn, zoom >= 1)}
+    </View>
+  )
+}
 
 /** Large round shutter. Photo: white disc; video: red disc; recording: red square (Stop). */
 export const Shutter: React.FC<{

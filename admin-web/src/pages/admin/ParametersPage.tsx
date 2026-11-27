@@ -34,6 +34,7 @@ import { DataState } from '../../components/common/DataState'
 import { StatusBadge } from '../../components/common/StatusBadge'
 import { useToast } from '../../components/common/Toast'
 import { Field, FormError, MultiSelectList, Select, TextInput, Toggle } from '../../components/common/Form'
+import { MultiSelect } from '../../components/common/FilterBar'
 import { Card, EmptyState, InfoTip } from '../../components/ui/Card'
 import { IconButton, ResultCount, SearchInput, Toolbar, ToolbarSpacer } from '../../components/ui/Toolbar'
 
@@ -205,7 +206,8 @@ export const ParametersPage: React.FC = () => {
   const { data: departments } = useApi<Department[]>('/api/departments')
 
   const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState<ParameterType | 'ALL'>('ALL')
+  // Input types, several at once (comma-separated); empty = all.
+  const [typeFilter, setTypeFilter] = useState('')
   const [showDisabled, setShowDisabled] = useState(true)
 
   const [formOpen, setFormOpen] = useState(false)
@@ -224,7 +226,7 @@ export const ParametersPage: React.FC = () => {
     const q = search.trim().toLowerCase()
     return parameters.filter((p) => {
       if (!showDisabled && !p.isActive) return false
-      if (typeFilter !== 'ALL' && p.type !== typeFilter) return false
+      if (typeFilter && !typeFilter.split(',').includes(p.type)) return false
       if (!q) return true
       return [p.name, p.code, p.departmentNames.join(' '), p.rule ?? '', p.description ?? ''].some((s) => s.toLowerCase().includes(q))
     })
@@ -371,7 +373,7 @@ export const ParametersPage: React.FC = () => {
   }
 
   const departmentOptions = (departments ?? []).filter((d) => d.isActive || form.departmentIds.includes(d.id))
-  const filtersActive = search.trim() !== '' || typeFilter !== 'ALL'
+  const filtersActive = search.trim() !== '' || typeFilter !== ''
 
   return (
     <div className="space-y-5">
@@ -399,19 +401,7 @@ export const ParametersPage: React.FC = () => {
         <Card className="overflow-hidden">
           <Toolbar>
             <SearchInput value={search} onChange={setSearch} label="Search parameters" placeholder="Search parameters…" />
-            <Select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as ParameterType | 'ALL')}
-              aria-label="Filter by parameter type"
-              className="sm:w-40"
-            >
-              <option value="ALL">All input types</option>
-              {PARAMETER_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {PARAMETER_TYPE_LABEL[t]}
-                </option>
-              ))}
-            </Select>
+            <MultiSelect hideLabel label="Input type" value={typeFilter} onChange={setTypeFilter} allLabel="All input types" className="w-full sm:w-40" options={PARAMETER_TYPES.map((t) => ({ value: t, label: PARAMETER_TYPE_LABEL[t] }))} />
             <button
               type="button"
               aria-pressed={showDisabled}

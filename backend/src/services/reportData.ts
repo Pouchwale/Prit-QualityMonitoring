@@ -400,7 +400,11 @@ export async function buildQualityReport(
   const company = (setting('company')?.name as string) ?? 'Gujarat Print Pack Publications Pvt. Ltd.'
   const plant = (setting('plant')?.name as string) ?? null
   // The report's department: the one it is filtered to, else the company setting, else every department.
-  const filteredDepartment = filters.departmentId ? checks.find((c) => c.departmentId === filters.departmentId)?.departmentName : null
+  // Several departments chosen (multi-select): their names together.
+  const wantedDepartments = filters.departmentId ? ([] as string[]).concat(filters.departmentId) : []
+  const filteredDepartment = wantedDepartments.length
+    ? [...new Set(wantedDepartments.map((id) => checks.find((c) => c.departmentId === id)?.departmentName).filter(Boolean))].join(', ') || null
+    : null
   const department = filteredDepartment ?? (setting('company')?.department as string) ?? 'Quality – all departments'
 
   const limits = new Map(allParameters.map((p) => [p.id, { min: p.minValue, max: p.maxValue }]))

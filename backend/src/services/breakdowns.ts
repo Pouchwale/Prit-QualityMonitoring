@@ -9,7 +9,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/http'
 import { loadActions } from '../lib/permissions'
 import { addDays, dateKey, formatLocalTime, startOfDay } from '../lib/time'
 import { invalidateCheckGeneration } from './checkGenerator'
-import { assertWorkerInScope, departmentScope, scopedWorkerIds, type DepartmentScope } from './departmentScope'
+import { assertWorkerInScope, departmentManagersOf, departmentScope, scopedWorkerIds, type DepartmentScope } from './departmentScope'
 import { workerDayPlans } from './leave'
 import { sendToUser } from './notifications'
 import { shiftBlocksAt, workerShiftList } from './workerShifts'
@@ -308,9 +308,11 @@ async function approverIds(workerId: string) {
     .from(users)
     .where(and(inArray(users.role, ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'HOD']), eq(users.isActive, true)))
   const result: string[] = []
+  // Hierarchy: only the worker's own department manager(s), never another department's.
+  const deptManagers = new Set((await departmentManagersOf(workerId)).map((m) => m.id))
   for (const u of staff) {
     if (u.id === workerId) continue
-    if (u.role === 'MANAGER' && !((await scopedWorkerIds(await departmentScope({ id: u.id, role: 'MANAGER' }))) ?? []).includes(workerId)) continue
+    if (u.role === 'MANAGER' && !deptManagers.has(u.id)) continue
     if (u.role === 'SUPER_ADMIN' || (await loadActions(u.id, u.role)).breakdowns.approve) result.push(u.id)
   }
   return result

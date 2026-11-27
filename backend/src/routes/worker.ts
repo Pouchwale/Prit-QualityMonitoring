@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, ne, or, sql, type SQL } from 'drizzle-orm'
 import { config } from '../config'
-import { db } from '../db/client'
+import { db, withDbRetry } from '../db/client'
 import {
   activities,
   activityParameters,
@@ -71,7 +71,9 @@ import {
   fieldParameterId,
   filesByField,
   removeStored,
+  stageUpload,
   storeEvidence,
+  withStagedFiles,
   type EvidenceInput,
   type StoredEvidence,
   type UploadedFiles
@@ -84,6 +86,8 @@ import { shiftAt } from '../services/shiftTime'
 import { loadProfile } from './auth'
 import { webPushPublicKey } from '../services/webPush'
 import { machineClosureOn, machineClosuresOn, type MachineClosure } from '../services/machineDays'
+import { onDutyDays, ownWeeklyOffWorkers } from '../services/dayOffs'
+import { workerDayPlans } from '../services/leave'
 
 export const workerRouter = Router()
 
@@ -406,8 +410,19 @@ const notRunningMessage = (closure: MachineClosure) =>
  * started even on a closed day.
  */
 async function assertMachineRuns(machineId: string, at: Date, userId: string) {
-  const closure = await machineClosureOn(machineId, at, await workerShiftTimes(userId))
+  const [shift, works] = await Promise.all([workerShiftTimes(userId), worksClosedDay(userId, at)])
+  const closure = await machineClosureOn(machineId, at, shift, works)
   if (closure) throw badRequest(notRunningMessage(closure))
+}
+
+/**
+ * Whether the worker works on a closed day: 'ON_DUTY' (approved On Duty on that date), true (their
+ * department has its own weekly day off, so the plant's weekly off is a working day), or false.
+ */
+async function worksClosedDay(userId: string, at = new Date()): Promise<boolean | 'ON_DUTY'> {
+  const key = dateKey(at)
+  const [own, onDuty] = await Promise.all([ownWeeklyOffWorkers(), onDutyDays(key, key)])
+  return onDuty.has(`${userId}|${key}`) ? 'ON_DUTY' : own.has(userId)
 }
 
 /** The times of the worker's shift: a night shift keeps running into a Weekly Off until it ends. */
@@ -487,7 +502,7 @@ workerRouter.get('/machines', async (req, res) => {
       .where(and(inArray(qualityChecks.machineId, ids), eq(qualityChecks.status, 'COMPLETED')))
       .groupBy(qualityChecks.machineId, qualityChecks.activityId),
     runningJobs(ids),
-    workerShiftTimes(req.user!.id).then((shift) => machineClosuresOn(ids, new Date(), shift)),
+    Promise.all([workerShiftTimes(req.user!.id), worksClosedDay(req.user!.id)]).then(([shift, works]) => machineClosuresOn(ids, new Date(), shift, works)),
     plannedJobs(ids),
     jobCheckTypes(ids),
     jobDepartmentOptions(ids)
@@ -1074,7 +1089,16 @@ workerRouter.post('/machines/:machineId/checks', async (req, res) => {
  */
 workerRouter.get('/plant-status', async (req, res) => {
   const ids = await workableMachineIds(req.user!.id)
-  const { plan, closure } = await machineClosuresOn(ids, new Date(), await workerShiftTimes(req.user!.id))
+  const today = dateKey(new Date())
+  const [shift, own, dayPlans] = await Promise.all([workerShiftTimes(req.user!.id), ownWeeklyOffWorkers(), workerDayPlans([req.user!.id], today, today)])
+  // The worker's own day off (department or personal, services/dayOffs.ts): closed for them today.
+  const myDayOff = dayPlans.get(req.user!.id)?.get(today)?.dayOff
+  if (myDayOff) {
+    return res.json({ closed: true, date: today, type: 'CLOSED', label: myDayOff, reason: 'You have no tasks today.', weeklyOff: false, machinePlan: null })
+  }
+  // Approved On Duty: the worker works today although it is their day off.
+  const onDuty = !!dayPlans.get(req.user!.id)?.get(today)?.onDuty
+  const { plan, closure } = await machineClosuresOn(ids, new Date(), shift, onDuty ? 'ON_DUTY' : own.has(req.user!.id))
   const plantClosed = closure
     ? { closed: true, date: closure.date, type: closure.type, label: closure.label, reason: closure.reason, weeklyOff: closure.weeklyOff }
     : null
@@ -1399,7 +1423,17 @@ const submitUpload: import('express').RequestHandler = async (req, res, next) =>
   }
 }
 
-workerRouter.post('/checks/:id/submit', submitUpload, async (req, res) => {
+/**
+ * A photo or video sent as soon as it is taken (services/uploads.ts withStagedFiles), so the
+ * submission itself only carries the readings. Nothing is checked or stored here yet.
+ */
+workerRouter.post('/uploads', stageUpload, (req, res) => {
+  const uploadId = (req as { uploadId?: string }).uploadId
+  if (!uploadId || !filesByField(req.files as UploadedFiles | undefined).size) throw badRequest('No photo or video was sent')
+  res.status(201).json({ uploadId })
+})
+
+workerRouter.post('/checks/:id/submit', submitUpload, withStagedFiles, async (req, res) => {
   const uploaded = req.files as UploadedFiles | undefined
   let stored: StoredEvidence[] = []
   // Once the submission is saved its files belong to it: a later step failing must not delete them.
@@ -1609,7 +1643,9 @@ workerRouter.post('/checks/:id/submit', submitUpload, async (req, res) => {
     const submissionType = check.submissionType ?? 'NOTIFICATION'
     let nextDueAt: Date | null = null
 
-    await db.transaction(async (tx) => {
+    // Short transaction, files already stored; repeated once or twice on a deadlock / lock timeout
+    // (it rolls back as a whole, so repeating is safe).
+    await withDbRetry(() => db.transaction(async (tx) => {
       const updated = await tx
         .update(qualityChecks)
         .set({
@@ -1669,7 +1705,7 @@ workerRouter.post('/checks/:id/submit', submitUpload, async (req, res) => {
         },
         tx
       )
-    })
+    }))
     committed = true
 
     // Videos are compressed in the background once the answer has gone to the worker, so it never
@@ -1710,7 +1746,7 @@ workerRouter.post('/checks/:id/submit', submitUpload, async (req, res) => {
   }
 })
 
-workerRouter.post('/checks/:id/exception', evidenceUpload, async (req, res) => {
+workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, async (req, res) => {
   const files = req.files as UploadedFiles | undefined
   let stored: StoredEvidence[] = []
   let committed = false

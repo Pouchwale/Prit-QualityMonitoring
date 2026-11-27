@@ -1,5 +1,5 @@
-import React, { useId, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
+import React, { useEffect, useId, useRef, useState } from 'react'
+import { ChevronDown, RotateCcw } from 'lucide-react'
 import type { Activity, Department, Machine, Shift, User } from '../../types'
 import { useApi } from '../../lib/useApi'
 import { addDaysKey, dateKey } from '../../lib/format'
@@ -17,13 +17,34 @@ export interface MonitoringFilters {
   activityId: string
   departmentId: string
   status: string
-  module?: 'IPQC' | 'QC' | ''
+  /** Readings: WITHIN (all within limits), OUTSIDE (one outside limits), NA (a Not Applicable value), NONE (no readings yet). */
+  value?: string
+  /** IPQC, QC or both, comma-separated like the other multi-select filters. */
+  module?: string
   /** Whole Item Code / PO No. (case-insensitive); only on pages that show these fields. */
   itemCode?: string
   jobNo?: string
 }
 
-export type FilterField = 'shift' | 'machine' | 'worker' | 'activity' | 'department' | 'status' | 'itemCode' | 'jobNo' | 'module'
+export type FilterField = 'shift' | 'machine' | 'worker' | 'activity' | 'department' | 'status' | 'itemCode' | 'jobNo' | 'module' | 'value'
+
+/** The Value filter's choices (the readings of a check against their limits). */
+export const VALUE_OPTIONS = [
+  { value: 'WITHIN', label: 'Passed (within limits)' },
+  { value: 'OUTSIDE', label: 'Failed (outside limits)' },
+  { value: 'NA', label: 'Not applicable' },
+  { value: 'NONE', label: 'No readings yet' }
+]
+
+/** Whether a check's readings match the Value filter (any chosen choice; none chosen: all). */
+export function matchesValueFilter(values: { result: string; notApplicable?: boolean }[], chosen: string[]) {
+  if (!chosen.length) return true
+  const readings = values.filter((v) => !v.notApplicable)
+  const outside = readings.some((v) => v.result === 'FAIL')
+  return chosen.some((c) =>
+    c === 'OUTSIDE' ? outside : c === 'WITHIN' ? readings.length > 0 && !outside : c === 'NA' ? values.some((v) => v.notApplicable) : c === 'NONE' ? values.length === 0 : false
+  )
+}
 
 interface FilterBarProps {
   value: MonitoringFilters
@@ -128,70 +149,40 @@ export const FilterBar: React.FC<FilterBarProps> = ({ value, onChange, onReset, 
           />
         )}
 
+        {/* Every list filter takes several values at once (kept as "a,b,c"; empty = all). */}
         {has('module') && (
-          <FilterSelect label="Quality Type" value={value.module ?? ''} onChange={(module) => set({ module: module as 'IPQC' | 'QC' | '' })} allLabel="All (IPQC & QC)">
-            <option value="IPQC">IPQC</option>
-            <option value="QC">QC</option>
-          </FilterSelect>
+          <MultiSelect label="Quality Type" value={value.module ?? ''} onChange={(module) => set({ module: module as MonitoringFilters['module'] })} allLabel="All (IPQC & QC)" options={[{ value: 'IPQC', label: 'IPQC' }, { value: 'QC', label: 'QC' }]} />
         )}
         {has('shift') && (
-          <FilterSelect label="Shift" value={value.shiftId} onChange={(shiftId) => set({ shiftId })} allLabel="All shifts">
-            {(shifts.data ?? []).map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </FilterSelect>
+          <MultiSelect label="Shift" value={value.shiftId} onChange={(shiftId) => set({ shiftId })} allLabel="All shifts" options={(shifts.data ?? []).map((s) => ({ value: s.id, label: s.name }))} />
         )}
         {has('machine') && (
-          <FilterSelect label="Machine" value={value.machineId} onChange={(machineId) => set({ machineId })} allLabel="All machines">
-            {(machines.data ?? []).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} ({m.code})
-              </option>
-            ))}
-          </FilterSelect>
+          <MultiSelect label="Machine" value={value.machineId} onChange={(machineId) => set({ machineId })} allLabel="All machines" options={(machines.data ?? []).map((m) => ({ value: m.id, label: `${m.name} (${m.code})` }))} />
         )}
         {has('worker') && (
-          <FilterSelect label="Worker" value={value.workerId} onChange={(workerId) => set({ workerId })} allLabel="All workers">
-            {(workers.data ?? []).map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name} ({w.employeeId})
-              </option>
-            ))}
-          </FilterSelect>
+          <MultiSelect label="Worker" value={value.workerId} onChange={(workerId) => set({ workerId })} allLabel="All workers" options={(workers.data ?? []).map((w) => ({ value: w.id, label: `${w.name} (${w.employeeId})` }))} />
         )}
         {has('activity') && (
-          <FilterSelect label="Check type" value={value.activityId} onChange={(activityId) => set({ activityId })} allLabel="All check types">
-            {(activities.data ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </FilterSelect>
+          <MultiSelect label="Check type" value={value.activityId} onChange={(activityId) => set({ activityId })} allLabel="All check types" options={(activities.data ?? []).map((a) => ({ value: a.id, label: a.name }))} />
         )}
         {has('department') && (
-          <FilterSelect label="Department" value={value.departmentId} onChange={(departmentId) => set({ departmentId })} allLabel="All departments">
-            {(departments.data ?? []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </FilterSelect>
+          <MultiSelect label="Department" value={value.departmentId} onChange={(departmentId) => set({ departmentId })} allLabel="All departments" options={(departments.data ?? []).map((d) => ({ value: d.id, label: d.name }))} />
+        )}
+        {has('value') && (
+          <MultiSelect label="Value" value={value.value ?? ''} onChange={(v) => set({ value: v })} allLabel="All values" options={VALUE_OPTIONS} />
         )}
         {has('status') && (
-          <FilterSelect label={statusLabel} value={value.status} onChange={(status) => set({ status })} allLabel={`All ${statusLabel === 'Status' ? 'statuses' : `${statusLabel.toLowerCase()}s`}`}>
-            {statusOptions.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </FilterSelect>
+          <MultiSelect
+            label={statusLabel}
+            value={value.status}
+            onChange={(status) => set({ status })}
+            allLabel={`All ${statusLabel === 'Status' ? 'statuses' : `${statusLabel.toLowerCase()}s`}`}
+            options={statusOptions}
+          />
         )}
-
         {onReset && (
           <Button size="field" variant="ghost" onClick={onReset} icon={<RotateCcw className="w-3 h-3" />}>
-            Reset
+            Clear Filters
           </Button>
         )}
         {children && <div className="col-span-2 sm:ml-auto flex flex-wrap items-end gap-2">{children}</div>}
@@ -200,21 +191,110 @@ export const FilterBar: React.FC<FilterBarProps> = ({ value, onChange, onReset, 
   )
 }
 
-const FilterSelect: React.FC<{
+/**
+ * A dropdown of checkboxes: pick any number of values. Nothing picked means "all". The value is
+ * the picked ids joined with commas, as the API reads them.
+ */
+export const MultiSelect: React.FC<{
   label: string
   value: string
   allLabel: string
+  options: { value: string; label: string }[]
   onChange: (value: string) => void
-  children: React.ReactNode
-}> = ({ label, value, allLabel, onChange, children }) => (
-  <label className="min-w-0">
-    <span className="block text-[12.5px] font-medium text-ink-muted mb-1">{label}</span>
-    <select value={value} onChange={(e) => onChange(e.target.value)} className={`${selectClass} ${value ? 'border-accent bg-accent-soft/40' : ''}`}>
-      <option value="">{allLabel}</option>
-      {children}
-    </select>
-  </label>
-)
+  /** In a toolbar: no label above (it stays for screen readers), as the plain dropdowns there. */
+  hideLabel?: boolean
+  /** Width classes; the button then fills that width. */
+  className?: string
+}> = ({ label, value, allLabel, options, onChange, hideLabel, className }) => {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  const picked = value ? value.split(',').filter(Boolean) : []
+  const listId = useId()
+
+  // Closes on a click outside or Escape.
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const toggle = (v: string) => onChange((picked.includes(v) ? picked.filter((p) => p !== v) : [...picked, v]).join(','))
+  const shown = query.trim() ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase())) : options
+  const summary = !picked.length
+    ? allLabel
+    : picked.length === 1
+      ? (options.find((o) => o.value === picked[0])?.label ?? '1 selected')
+      : `${picked.length} selected`
+
+  return (
+    <div className={`min-w-0 relative ${className ?? ''}`} ref={box}>
+      <span className={hideLabel ? 'sr-only' : 'block text-[12.5px] font-medium text-ink-muted mb-1'}>{label}</span>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-label={`${label}: ${summary}`}
+        onClick={() => setOpen((o) => !o)}
+        className={`${selectClass} ${className ? 'sm:w-full sm:max-w-none' : ''} w-full flex items-center justify-between gap-1.5 text-left ${picked.length ? 'border-accent bg-accent-soft/40' : ''}`}
+      >
+        <span className="truncate">{summary}</span>
+        <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-ink-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+      </button>
+      {open && (
+        <div className="absolute z-30 mt-1 left-0 w-[min(280px,90vw)] rounded-lg border border-line-strong bg-surface shadow-[var(--shadow-pop,0_8px_24px_rgba(0,0,0,.12))]">
+          {options.length > 8 && (
+            <div className="p-2 border-b border-line">
+              <input
+                type="search"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={`Search ${label.toLowerCase()}…`}
+                aria-label={`Search ${label.toLowerCase()}`}
+                className={`${inputClass} w-full`}
+              />
+            </div>
+          )}
+          <ul id={listId} role="listbox" aria-multiselectable="true" aria-label={label} className="max-h-64 overflow-y-auto py-1">
+            {shown.map((o) => {
+              const on = picked.includes(o.value)
+              return (
+                <li key={o.value} role="option" aria-selected={on}>
+                  <label className="flex items-center gap-2 px-3 py-1.5 text-[13.5px] text-ink cursor-pointer hover:bg-subtle">
+                    <input type="checkbox" checked={on} onChange={() => toggle(o.value)} className="accent-[var(--color-accent,#0E7BAB)] w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{o.label}</span>
+                  </label>
+                </li>
+              )
+            })}
+            {shown.length === 0 && <li className="px-3 py-2 text-[13px] text-ink-muted">Nothing matches</li>}
+          </ul>
+          <div className="flex items-center justify-between gap-2 px-3 py-2 border-t border-line text-[13px]">
+            <button type="button" className="font-medium text-accent hover:underline disabled:opacity-40" disabled={!picked.length} onClick={() => onChange('')}>
+              Clear
+            </button>
+            <button type="button" className="font-medium text-accent hover:underline" onClick={() => onChange(options.map((o) => o.value).join(','))}>
+              Select all
+            </button>
+            <button type="button" className="font-medium text-ink-secondary hover:text-ink" onClick={() => setOpen(false)}>
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 /**
  * A typed filter with suggestions from the recorded values. It applies when the user picks a
