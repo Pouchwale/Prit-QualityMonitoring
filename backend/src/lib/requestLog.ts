@@ -32,7 +32,9 @@ function out() {
   if (stream && day === streamDay) return stream
   stream?.end()
   fs.mkdirSync(config.logDir, { recursive: true })
-  stream = fs.createWriteStream(path.join(config.logDir, `app-${day}.jsonl`), { flags: 'a' })
+  // One file per service and day (app- for the API, upload-, media-): processes never share a file.
+  const prefix = config.services.name === 'api' ? 'app' : config.services.name
+  stream = fs.createWriteStream(path.join(config.logDir, `${prefix}-${day}.jsonl`), { flags: 'a' })
   stream.on('error', () => undefined)
   streamDay = day
   void pruneLogs()
@@ -53,7 +55,7 @@ async function pruneLogs() {
   const names = await fsp.readdir(config.logDir).catch(() => [] as string[])
   const cutoff = Date.now() - config.logKeepDays * 24 * 60 * 60_000
   for (const n of names) {
-    const m = /^app-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(n)
+    const m = /^(?:app|upload|media)-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(n)
     if (m && Date.parse(m[1]) < cutoff) await fsp.rm(path.join(config.logDir, n), { force: true }).catch(() => undefined)
   }
 }
@@ -70,7 +72,7 @@ let uploadsInFlight = 0
 let aborted = 0
 const startedAt = Date.now()
 
-const isUpload = (p: string) => p === '/api/worker/uploads' || /\/api\/worker\/checks\/[^/]+\/(submit|exception)$/.test(p) || p === '/api/worker/breakdowns' || p.startsWith('/api/worker/leave/')
+const isUpload = (p: string) => p === '/api/worker/uploads' || p.startsWith('/api/worker/upload-sessions') || /\/api\/worker\/checks\/[^/]+\/(submit|exception)$/.test(p) || p === '/api/worker/breakdowns' || p.startsWith('/api/worker/leave/')
 
 function trim(list: Sample[]) {
   const cutoff = Date.now() - WINDOW_MS

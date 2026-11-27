@@ -39,6 +39,8 @@ import { serveSignedMedia } from './lib/mediaLinks'
 import { gzipJson, gzipStatic } from './lib/gzip'
 import { requestLogger } from './lib/requestLog'
 import { systemRouter } from './routes/system'
+import { proxyToService } from './lib/serviceProxy'
+import { createUploadRouter } from './microservices/upload/app'
 
 export function createApp() {
   const app = express()
@@ -65,6 +67,14 @@ export function createApp() {
       })
     })
   )
+  // Resumable uploads (Phase 4): the upload service, before the JSON parser so the body is passed on
+  // untouched. With the services split it is its own process (forwarded); otherwise it runs here.
+  app.use('/api/worker/upload-sessions', (_req, res, next) => {
+    if (!isMaintenance()) return next()
+    res.status(503).json({ error: 'The system is being restored from a backup. Please try again in a few minutes.', code: 'MAINTENANCE' })
+  })
+  if (config.services.split) app.use('/api/worker/upload-sessions', proxyToService('upload', config.services.uploadPort))
+  else app.use('/api/worker/upload-sessions', authenticate, requireRole('WORKER'), createUploadRouter())
   app.use(express.json({ limit: '1mb' }))
   // JSON answers gzipped: lists and screens load faster on the factory Wi-Fi (lib/gzip.ts).
   app.use(gzipJson)

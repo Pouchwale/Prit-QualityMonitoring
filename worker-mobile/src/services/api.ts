@@ -30,6 +30,7 @@ import {
 } from '../types'
 import { tokenStorage } from './storage'
 import { normalizeServerUrl } from './serverUrl'
+import { chunkUploadAvailable, openChunks, sendChunk, type ChunkSource } from './chunks'
 
 export { normalizeServerUrl }
 
@@ -728,24 +729,129 @@ const STAGED_MISSING = 'STAGED_UPLOAD_MISSING'
 export function sendAhead(kind: 'photo' | 'video', capture: Capture) {
   if (sentAhead.has(capture.uri)) return
   const entry: SentAhead = { progress: 0, done: Promise.resolve(null) }
-  entry.done = upload<{ uploadId?: string }>(
-    '/api/worker/uploads',
-    () => {
-      const form = new FormData()
-      appendFile(form, kind, capture)
-      return form
-    },
-    (f) => {
-      entry.progress = f
-    }
-  )
-    .then((r) => (typeof r?.uploadId === 'string' ? r.uploadId : null))
+  const progress = (f: number) => {
+    entry.progress = f
+  }
+  // Resumable chunks first; the whole file in one request when this server or build cannot.
+  entry.done = resumableUpload(kind, capture, progress)
+    .catch((err) => {
+      if (!(err instanceof NoResumableUpload)) throw err
+      progress(0)
+      return upload<{ uploadId?: string }>(
+        '/api/worker/uploads',
+        () => {
+          const form = new FormData()
+          appendFile(form, kind, capture)
+          return form
+        },
+        progress
+      ).then((r) => (typeof r?.uploadId === 'string' ? r.uploadId : null))
+    })
     .catch(() => {
       // Sent with the submission instead.
       sentAhead.delete(capture.uri)
       return null
     })
   sentAhead.set(capture.uri, entry)
+}
+
+// ---- Resumable uploads (the server's upload service) ----
+//
+// A photo or video goes in chunks (2 MB by default). When the Wi-Fi drops, the app waits a moment,
+// asks the server how many bytes arrived and goes on from there, for up to 15 minutes, instead of
+// sending a whole video again. The server keeps the bytes of an unfinished upload for hours.
+
+/** This server (an older one) or this app build cannot take chunks: send the whole file instead. */
+class NoResumableUpload extends Error {}
+
+interface UploadSessionState {
+  uploadId: string
+  size: number
+  offset: number
+  complete: boolean
+  chunkSize: number
+}
+
+const SESSIONS = '/api/worker/upload-sessions'
+const RESUME_WAIT_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
+const RESUME_GIVE_UP_MS = 15 * 60_000
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function resumableUpload(kind: 'photo' | 'video', capture: Capture, onProgress: UploadProgress): Promise<string> {
+  if (!chunkUploadAvailable()) throw new NoResumableUpload()
+  let source: ChunkSource
+  try {
+    source = openChunks(capture)
+  } catch {
+    throw new NoResumableUpload()
+  }
+  try {
+    let session: UploadSessionState
+    try {
+      session = await request<UploadSessionState>('POST', SESSIONS, { kind, size: source.size, mimeType: capture.mimeType })
+    } catch (err) {
+      // An older server (no such address) or its upload service is down.
+      if (err instanceof ApiError && (err.status === 404 || err.status === 503)) throw new NoResumableUpload()
+      throw err
+    }
+    const id = session.uploadId
+    let offset = session.offset
+    const started = Date.now()
+    let failures = 0
+    while (offset < source.size) {
+      onProgress(offset / source.size)
+      try {
+        await ensureFreshAccessToken()
+        const body = await source.read(offset, session.chunkSize)
+        const res = await sendChunk(`${apiUrl}${SESSIONS}/${id}?offset=${offset}`, {
+          method: 'PUT',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream', ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}) },
+          body
+        })
+        const data = (await res.json().catch(() => null)) as (Partial<UploadSessionState> & { error?: string; code?: string }) | null
+        if (res.ok && typeof data?.offset === 'number') {
+          offset = data.offset
+          failures = 0
+          if (data.complete) break
+          continue
+        }
+        // Out of step with the server (an answer that never arrived): go on from where it is.
+        if (res.status === 409 && typeof data?.offset === 'number') {
+          offset = data.offset
+          continue
+        }
+        if (res.status === 401) {
+          if (data?.code !== SHIFT_ENDED && (await tryRefresh())) continue
+          throw new ApiError(401, data?.error ?? 'Session expired. Please sign in again.', data?.code)
+        }
+        // The session is gone (removed after hours of nothing): send the whole file instead.
+        if (res.status === 404) throw new NoResumableUpload()
+        // A refusal that sending again will not change (too large, too many waiting).
+        if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 409 && res.status !== 429) {
+          throw new ApiError(res.status, data?.error ?? `Server error (${res.status})`, data?.code)
+        }
+        throw new Error(`chunk refused (${res.status})`)
+      } catch (err) {
+        if (err instanceof NoResumableUpload || (err instanceof ApiError && err.status !== 0)) throw err
+        // Wi-Fi dropped, server busy or restarting: wait, then ask where the upload is.
+        failures++
+        if (Date.now() - started > RESUME_GIVE_UP_MS) throw new ApiError(0, 'Sending took too long. Check the Wi-Fi and try again.')
+        await sleep(RESUME_WAIT_MS[Math.min(failures - 1, RESUME_WAIT_MS.length - 1)])
+        try {
+          const now = await request<UploadSessionState>('GET', `${SESSIONS}/${id}`)
+          offset = now.offset
+          if (now.complete) break
+        } catch (asked) {
+          if (asked instanceof ApiError && asked.status === 404) throw new NoResumableUpload()
+          // Still unreachable: the next round tries the chunk again from the same place.
+        }
+      }
+    }
+    onProgress(1)
+    return id
+  } finally {
+    source.close()
+  }
 }
 
 /**

@@ -18,12 +18,29 @@ systemRouter.use((req, _res, next) =>
   req.user?.role === 'SUPER_ADMIN' || req.user?.role === 'ADMIN' ? next() : next(new HttpError(403, 'For the Super Admin and Admins only'))
 )
 
+/** A service's own health answer (src/supervisor.ts), or why it did not answer. */
+async function serviceHealth(port: number) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) })
+    return { up: res.ok, ...((await res.json()) as Record<string, unknown>) }
+  } catch (err) {
+    return { up: false, error: (err as Error).message }
+  }
+}
+
 systemRouter.get('/metrics', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store')
+  const [upload, media, videoQueue] = await Promise.all([
+    config.services.split ? serviceHealth(config.services.uploadPort) : null,
+    config.services.split ? serviceHealth(config.services.mediaPort) : null,
+    mediaQueueStats().catch(() => null)
+  ])
   res.json({
     ...metricsSnapshot(),
     database: { poolMax: config.db.poolMax, open: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount },
-    videoQueue: await mediaQueueStats().catch(() => null)
+    videoQueue,
+    // Services split: each process's health. Otherwise everything runs in the API.
+    services: config.services.split ? { api: { up: true, pid: process.pid }, upload, media } : { mode: 'single process' }
   })
 })
 

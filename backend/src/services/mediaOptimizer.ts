@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import sharp, { type Metadata } from 'sharp'
 import ffmpegStatic from 'ffmpeg-static'
-import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import { config } from '../config'
 import { db } from '../db/client'
 import { media } from '../db/schema'
@@ -147,9 +147,14 @@ export interface VideoInfo {
  * priority: on a PC kept busy by other programs, a below-normal process may get no CPU at all and
  * was killed by its time limit before it printed anything ("not a readable video" for good files).
  */
+/** ffmpeg processes running now, stopped with the media service (stopVideoWork). */
+const ffmpegChildren = new Set<ReturnType<typeof spawn>>()
+
 function runFfmpeg(args: string[], timeoutMs: number, lowPriority = true): Promise<{ code: number | null; stderr: string; timedOut: boolean }> {
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath()!, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
+    ffmpegChildren.add(child)
+    child.once('exit', () => ffmpegChildren.delete(child))
     if (lowPriority) {
       try {
         if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
@@ -242,6 +247,22 @@ const MAX_ATTEMPTS = config.media.videoMaxAttempts
 const RETRY_AFTER_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
 /** A claimed video whose worker died (crash, restart) becomes due again after this long. */
 const LEASE_MS = 30 * 60_000
+/** This process, as written on the videos it claims (media.processing_worker). */
+const WORKER_ID = `${os.hostname()}:${process.pid}:${Date.now().toString(36)}`
+
+/**
+ * At the media service's start: videos another (now stopped) media process was compressing go back
+ * to the queue at once, their unfinished try not counted. The supervisor runs one media service, so
+ * every claim but this process's own is left over from a crash.
+ */
+export async function releaseAbandonedVideos() {
+  const released = await db
+    .update(media)
+    .set({ processingAttempts: sql`greatest(${media.processingAttempts} - 1, 0)`, processingRetryAt: null, processingWorker: null })
+    .where(and(eq(media.processing, 'PENDING'), isNotNull(media.processingWorker), ne(media.processingWorker, WORKER_ID)))
+    .returning({ id: media.id })
+  return released.length
+}
 
 /**
  * Compresses one stored video and swaps it in. On success the row leaves PENDING (COMPRESSED or
@@ -253,7 +274,7 @@ async function optimizeStoredVideo(row: MediaRow) {
   const finish = (processing: MediaProcessing, extra: Partial<MediaRow> = {}) =>
     db
       .update(media)
-      .set({ processing, processedAt: new Date(), processingRetryAt: null, processingError: null, ...extra })
+      .set({ processing, processedAt: new Date(), processingRetryAt: null, processingError: null, processingWorker: null, ...extra })
       .where(and(eq(media.id, row.id), eq(media.processing, 'PENDING')))
   const source = storage.localPath(row.path)
   const out = path.join(config.uploadDir, '.tmp', `video-${randomUUID()}.mp4`)
@@ -283,7 +304,7 @@ async function optimizeStoredVideo(row: MediaRow) {
     const hash = await sha256File(storage.localPath(saved.path))
     const updated = await db
       .update(media)
-      .set({ path: saved.path, mimeType: 'video/mp4', sizeBytes: size, sha256: hash, processing: 'COMPRESSED', width: after.width, height: after.height, processedAt: new Date(), processingRetryAt: null, processingError: null })
+      .set({ path: saved.path, mimeType: 'video/mp4', sizeBytes: size, sha256: hash, processing: 'COMPRESSED', width: after.width, height: after.height, processedAt: new Date(), processingRetryAt: null, processingError: null, processingWorker: null })
       .where(and(eq(media.id, row.id), eq(media.path, row.path), eq(media.processing, 'PENDING')))
       .returning({ id: media.id })
     // Deleted (or changed) meanwhile: the new file is not needed.
@@ -298,7 +319,7 @@ async function optimizeStoredVideo(row: MediaRow) {
     if (attempt < MAX_ATTEMPTS) {
       // A passing problem (file still being scanned, CPU starved): try again later.
       const retryAt = new Date(Date.now() + RETRY_AFTER_MS[Math.min(attempt - 1, RETRY_AFTER_MS.length - 1)])
-      await db.update(media).set({ processingRetryAt: retryAt, processingError: message }).where(and(eq(media.id, row.id), eq(media.processing, 'PENDING')))
+      await db.update(media).set({ processingRetryAt: retryAt, processingError: message, processingWorker: null }).where(and(eq(media.id, row.id), eq(media.processing, 'PENDING')))
       console.warn(`Video compression failed for ${row.path} (attempt ${attempt} of ${MAX_ATTEMPTS}), trying again at ${retryAt.toISOString()}: ${message}`)
       logEvent('warn', 'video_compress_retry', { mediaId: row.id, attempt, retryAt, error: message })
     } else {
@@ -326,7 +347,7 @@ async function claimNext(): Promise<MediaRow | null> {
     if (!row) return null
     const [claimed] = await tx
       .update(media)
-      .set({ processingAttempts: row.processingAttempts + 1, processingRetryAt: new Date(Date.now() + LEASE_MS) })
+      .set({ processingAttempts: row.processingAttempts + 1, processingRetryAt: new Date(Date.now() + LEASE_MS), processingWorker: WORKER_ID })
       .where(eq(media.id, row.id))
       .returning()
     return claimed
@@ -335,12 +356,17 @@ async function claimNext(): Promise<MediaRow | null> {
 
 let running: Promise<void> | null = null
 let again = false
+/** Set by stopVideoWork: no new video is taken. */
+let stopping = false
+/** The video being compressed now. */
+let current: string | null = null
 
 /**
  * Compresses every video that is due, oldest first, one at a time. Called after a submission, at
  * start-up and every minute (videos waiting for a retry). Returns when nothing is due.
  */
 export function kickVideoOptimization(): Promise<void> {
+  if (stopping) return Promise.resolve()
   if (running) {
     again = true
     return running
@@ -349,16 +375,21 @@ export function kickVideoOptimization(): Promise<void> {
     try {
       do {
         again = false
-        for (;;) {
+        while (!stopping) {
           const row = await claimNext()
           if (!row) break
           if (!videoOptimizationEnabled() || row.kind !== 'VIDEO') {
             await db.update(media).set({ processing: 'ORIGINAL', processedAt: new Date(), processingRetryAt: null }).where(eq(media.id, row.id))
             continue
           }
-          await optimizeStoredVideo(row)
+          current = row.id
+          try {
+            await optimizeStoredVideo(row)
+          } finally {
+            current = null
+          }
         }
-      } while (again)
+      } while (again && !stopping)
     } catch (err) {
       // Database unavailable: the videos stay waiting and are picked up on the next kick.
       console.error('Video compression queue stopped', err)
@@ -368,6 +399,37 @@ export function kickVideoOptimization(): Promise<void> {
     }
   })()
   return running
+}
+
+/**
+ * Stops compressing (the media service is shutting down): no new video is taken, ffmpeg is stopped,
+ * and the video it was working on goes straight back to the queue without counting as a failed try,
+ * so the next start picks it up at once instead of after its 30-minute lease.
+ */
+export async function stopVideoWork() {
+  stopping = true
+  const interrupted = current
+  for (const child of ffmpegChildren) child.kill('SIGKILL')
+  await running?.catch(() => undefined)
+  if (interrupted) {
+    await db
+      .update(media)
+      .set({ processingAttempts: sql`greatest(${media.processingAttempts} - 1, 0)`, processingRetryAt: null, processingError: null, processingWorker: null })
+      .where(and(eq(media.id, interrupted), eq(media.processing, 'PENDING')))
+  }
+}
+
+/** Channel the API uses to tell the media service a new video is waiting (PostgreSQL LISTEN/NOTIFY). */
+export const MEDIA_JOBS_CHANNEL = 'media_jobs'
+
+/**
+ * A submission stored a video that waits for compression. With the services split (src/supervisor.ts)
+ * the media service is told over PostgreSQL NOTIFY (it also looks every minute, so a lost message only
+ * delays it); the API on its own compresses in this process, as before.
+ */
+export function requestVideoProcessing() {
+  if (!config.services.split) return void kickVideoOptimization()
+  void db.execute(sql.raw(`NOTIFY ${MEDIA_JOBS_CHANNEL}`)).catch((err) => console.error('Telling the media service failed (it looks again within a minute)', err))
 }
 
 /** The queue's state for the metrics page: waiting, due, failed, and recent waiting times. */

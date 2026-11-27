@@ -112,6 +112,24 @@ export const config = {
   httpsPort: Number(process.env.HTTPS_PORT ?? 4443),
   httpsKeyFile: process.env.HTTPS_KEY_FILE ? path.resolve(process.cwd(), process.env.HTTPS_KEY_FILE) : null,
   httpsCertFile: process.env.HTTPS_CERT_FILE ? path.resolve(process.cwd(), process.env.HTTPS_CERT_FILE) : null,
+  /**
+   * Services (src/supervisor.ts). `npm start` runs three processes: the API (index.ts), the upload
+   * service (resumable chunked uploads) and the media service (video compression queue). The two
+   * services listen on this PC only (127.0.0.1); phones reach the upload service through the API's
+   * port (lib/serviceProxy.ts). Started on its own (`npm run dev`), the API does everything itself.
+   */
+  services: {
+    /** Set by the supervisor: the upload and media services run as their own processes. */
+    split: process.env.QM_SERVICES === '1',
+    /** This process's name, for its log file (api, upload, media). */
+    name: process.env.QM_SERVICE_NAME || 'api',
+    uploadPort: envNumber('UPLOAD_SERVICE_PORT', 4011, 1, 65535),
+    mediaPort: envNumber('MEDIA_SERVICE_PORT', 4012, 1, 65535),
+    /** Size of one chunk of a resumable upload (UPLOAD_CHUNK_KB). */
+    chunkBytes: envNumber('UPLOAD_CHUNK_KB', 2048, 256, 16384) * 1024,
+    /** An unfinished upload is removed when nothing was sent for this long. */
+    sessionKeepMs: envNumber('UPLOAD_SESSION_KEEP_HOURS', 6, 1, 72) * 60 * 60_000
+  },
   /** GP3 Home (GPP User Master) sign-in for the accounts in MASTER_LOGIN_ACCOUNTS (services/masterLogin.ts). */
   masterLogin: {
     url: process.env.MASTER_URL ?? '',

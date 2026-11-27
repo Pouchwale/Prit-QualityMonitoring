@@ -648,6 +648,11 @@ export const media = pgTable('media', {
   processingAttempts: integer('processing_attempts').notNull().default(0),
   processingRetryAt: timestamp('processing_retry_at', { withTimezone: true }),
   processingError: text('processing_error'),
+  /**
+   * The media service process compressing it now (null when nobody is). A restarted media service
+   * takes back the videos a crashed one left half done, instead of waiting out their 30-minute lease.
+   */
+  processingWorker: text('processing_worker'),
   /** When compression finished (for the queue's waiting-time figures). */
   processedAt: timestamp('processed_at', { withTimezone: true })
 }, (t) => [
@@ -658,6 +663,27 @@ export const media = pgTable('media', {
   index('media_original_sha256_idx').on(t.originalSha256),
   index('media_processing_pending_idx').on(t.createdAt).where(sql`${t.processing} = 'PENDING'`)
 ])
+
+/**
+ * Resumable uploads (upload service, src/microservices/upload). The phone opens a session for one
+ * photo or video, sends it in chunks and, after a dropped connection, asks how much arrived and goes
+ * on from there. The bytes are in uploads/.tmp/part-<id> until complete; then the file becomes a
+ * staged upload (services/uploads.ts) with the same id, used by the check submission. Owned by the
+ * upload service: nothing else writes this table.
+ */
+export const uploadSessions = pgTable('upload_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  kind: mediaKindEnum('kind').notNull(),
+  totalBytes: integer('total_bytes').notNull(),
+  mimeType: text('mime_type'),
+  /** OPEN while bytes arrive, COMPLETE when every byte is there. */
+  status: text('status').$type<'OPEN' | 'COMPLETE'>().notNull().default('OPEN'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  /** The last chunk (an unfinished session idle for config.services.sessionKeepMs is removed). */
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp('completed_at', { withTimezone: true })
+}, (t) => [index('upload_sessions_user_idx').on(t.userId, t.status), index('upload_sessions_updated_idx').on(t.updatedAt)])
 
 /**
  * Devices that receive "check is due" notifications, one row per device a worker signs in on.

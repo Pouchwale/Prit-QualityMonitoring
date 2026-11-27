@@ -290,14 +290,14 @@ export async function cleanupTemp(files: UploadedFiles | undefined) {
 // of carrying the files. A file sent ahead goes through exactly the same checks at submission
 // (type, size, capture time, never used before) as one sent with it. Only its owner can use it.
 
-const TMP_DIR = path.join(config.uploadDir, '.tmp')
-const STAGED_PREFIX = 'staged-'
+export const TMP_DIR = path.join(config.uploadDir, '.tmp')
+export const STAGED_PREFIX = 'staged-'
 /** A worker cannot fill the server's disk with files that are never submitted. */
-const MAX_STAGED_PER_USER = 40
+export const MAX_STAGED_PER_USER = 40
 export const STAGED_MISSING = 'STAGED_UPLOAD_MISSING'
 
 const isStaged = (filePath: string) => path.basename(filePath).startsWith(STAGED_PREFIX)
-const stagedName = (userId: string, uploadId: string, kind: 'PHOTO' | 'VIDEO') => `${STAGED_PREFIX}${userId}-${uploadId}-${kind.toLowerCase()}`
+export const stagedName = (userId: string, uploadId: string, kind: 'PHOTO' | 'VIDEO') => `${STAGED_PREFIX}${userId}-${uploadId}-${kind.toLowerCase()}`
 
 /** Receives one `photo` or `video` file and keeps it for this worker's next submission. */
 export const stageUpload = multer({

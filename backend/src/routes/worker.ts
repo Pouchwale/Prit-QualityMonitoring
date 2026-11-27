@@ -78,7 +78,7 @@ import {
   type StoredEvidence,
   type UploadedFiles
 } from '../services/uploads'
-import { kickVideoOptimization } from '../services/mediaOptimizer'
+import { requestVideoProcessing } from '../services/mediaOptimizer'
 import { overallScores, performanceOf, weeklyScores } from '../services/performance'
 import { markOnNetwork } from '../services/wifiRule'
 import { performanceRange } from './performance'
@@ -1710,7 +1710,7 @@ workerRouter.post('/checks/:id/submit', submitUpload, withStagedFiles, async (re
 
     // Videos are compressed in the background once the answer has gone to the worker, so it never
     // waits for it and the compression never competes with this submission's own work.
-    if (stored.some((m) => m.processing === 'PENDING')) res.once('finish', () => void kickVideoOptimization())
+    if (stored.some((m) => m.processing === 'PENDING')) res.once('finish', requestVideoProcessing)
 
     // The job moves on: active after its Job Start check, completed after its Job End check.
     let jobActivated = false
@@ -1876,7 +1876,7 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
     committed = true
 
     // A video is compressed after the answer is sent, as for checks.
-    if (stored.some((m) => m.processing === 'PENDING')) res.once('finish', () => void kickVideoOptimization())
+    if (stored.some((m) => m.processing === 'PENDING')) res.once('finish', requestVideoProcessing)
     const [result] = await listChecks({ ids: [checkId] })
     res.json(summary(result))
   } catch (err) {

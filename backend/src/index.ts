@@ -29,6 +29,11 @@ import { processReportEmailRetries } from './services/reportDelivery'
 import { purgeExpiredRevokedTokens } from './routes/auth'
 import { runShiftLoginTick } from './services/workerShifts'
 import { cleanLeftovers, isMaintenance } from './services/backup'
+import { cleanUploadSessions } from './microservices/upload/app'
+import { onShutdown } from './microservices/shared/lifecycle'
+
+// Under the supervisor: stop cleanly when it asks (or when its window is closed).
+if (config.services.split) onShutdown('api', () => undefined)
 
 // Bring the database up to date before serving requests. New code can reach a running backend
 // (e.g. `npm run dev` reloads on save) before anyone runs `npm run db:migrate`; without this the
@@ -150,17 +155,21 @@ forUploads(http.createServer(app)).listen(config.port, '0.0.0.0', () => {
     console.log(`Worker web app: ${lan[0]}/app/ (set HTTPS_KEY_FILE/HTTPS_CERT_FILE for iPhone camera preview and notifications)`)
   }
 
-  // Videos left waiting for compression by a restart, and old temporary upload files.
-  if (config.media.optimize && !videoOptimizationEnabled()) console.warn('Video compression is off: ffmpeg was not found (set FFMPEG_PATH).')
-  cleanOldTempFiles()
-    .then(() => kickVideoOptimization())
-    .catch((err) => console.error('Media clean-up failed', err))
-  // Videos waiting for a retry of their compression: checked every minute.
-  setInterval(() => void kickVideoOptimization(), 60_000)
-  // Photos and videos sent ahead but never submitted, and other old temporary files: every hour.
-  setInterval(() => {
-    Promise.all([cleanStagedFiles(), cleanOldTempFiles()]).catch((err) => console.error('Media clean-up failed', err))
-  }, 60 * 60_000)
+  // With the services split (src/supervisor.ts) the media service compresses videos and cleans
+  // temporary files, and the upload service removes files sent ahead but never submitted.
+  if (!config.services.split) {
+    // Videos left waiting for compression by a restart, and old temporary upload files.
+    if (config.media.optimize && !videoOptimizationEnabled()) console.warn('Video compression is off: ffmpeg was not found (set FFMPEG_PATH).')
+    cleanOldTempFiles()
+      .then(() => kickVideoOptimization())
+      .catch((err) => console.error('Media clean-up failed', err))
+    // Videos waiting for a retry of their compression: checked every minute.
+    setInterval(() => void kickVideoOptimization(), 60_000)
+    // Photos and videos sent ahead but never submitted, and other old temporary files: every hour.
+    setInterval(() => {
+      Promise.all([cleanStagedFiles(), cleanOldTempFiles(), cleanUploadSessions()]).catch((err) => console.error('Media clean-up failed', err))
+    }, 60 * 60_000)
+  }
   // Work left by a backup or restore stopped by a restart (temporary database, unfinished files).
   cleanLeftovers().catch((err) => console.error('Backup clean-up failed', err))
   removeLegacyPlantLabel().catch((err) => console.error('Settings cleanup failed', err))

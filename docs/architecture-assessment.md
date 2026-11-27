@@ -153,6 +153,37 @@ Not claimed: support for 50–100 concurrent users. That is only stated after Ph
 - Metrics and logs verified on the test server; compression retries verified (rescheduled with backoff, ffmpeg reason logged).
 - **Follow-up fix after going live:** on the live server the requeued videos failed again with an empty reason. Cause: every ffmpeg ran at below-normal priority, including the quick file check, so on the saturated PC the check got no CPU and was killed at its 30-s limit before printing anything. The check now runs at normal priority with a 2-min limit and logs "did not answer within 2 minutes (the PC is too busy)" when that happens; only the long compression stays at below-normal priority. Not yet verified live (needs a restart).
 
+## 9. Phases 3 + 4: services split, media service, resumable uploads (27/11/2026)
+
+**Services.** `npm start` (run by `server.bat`) now starts `src/supervisor.ts`, which runs the backend as three processes and restarts any that stops (1, 2, 5, 10, 30 s back-off):
+
+| Service | Entry | Listens | Owns |
+|---|---|---|---|
+| api | `src/index.ts` | 4000 / 5000 / 4443 (public, unchanged) | every screen and check, schedulers, push, reports; forwards `/api/worker/upload-sessions` to the upload service (`lib/serviceProxy.ts`) |
+| upload | `src/microservices/upload/` | 127.0.0.1:4011 | resumable uploads, table `upload_sessions`, staged-file clean-up |
+| media | `src/microservices/media/` | 127.0.0.1:4012 (health) | video compression queue (`media.processing*`), temp-file clean-up |
+
+They share the one PostgreSQL database (each owns its own tables/columns) and talk over HTTP on this PC and PostgreSQL `NOTIFY media_jobs`. The supervisor runs the migrations once before starting them. Each writes its own log file (`app-`, `upload-`, `media-YYYY-MM-DD.jsonl`). `/api/system/metrics` shows each service's health. Started on its own (`npm run dev`, `npm run start:api-only`) the API does everything in one process, as before. Photos are still compressed during the submission (sharp, worker threads): reports need them upright at once.
+
+**Phase 3 – media service.** The API no longer runs ffmpeg. After a submission it sends `NOTIFY`; the media service picks the video up within a second (it also looks every minute). Claims are `FOR UPDATE SKIP LOCKED` with the process recorded in `media.processing_worker`; a restarted media service takes back videos a crashed one left half done (no 30-minute wait), and a clean stop puts the current video back in the queue without counting the try.
+
+**Phase 4 – resumable uploads.** `POST /api/worker/upload-sessions` → `PUT …/:id?offset=N` (2 MB chunks) → `GET …/:id` after a failure tells the app where to go on. Bytes that arrived before a cut are kept; a chunk hanging on a dead connection is ended by the next one. The finished file becomes the same staged upload the submission already uses, so every check on the evidence is unchanged. Unfinished sessions are removed after 6 h without a chunk. Older apps keep using `POST /api/worker/uploads`; the new app falls back to it when the server or its upload service cannot take chunks (404/503). App side (OTA): `services/chunks.ts` (Expo native fetch + file handle; web: `Blob.slice`), retries with back-off for up to 15 minutes.
+
+**Tests (isolated copy: test database, test secrets, own uploads folder, ports 64429–64431, never 4100).** Loopback only, so the 100 Mbps link and Wi-Fi are not in the times. 15/15 passed:
+
+| Test | Result |
+|---|---|
+| Connection cut half-way through a chunk | bytes that arrived kept (offset 2,797,152 of a 2 MB chunk boundary 2,097,152); wrong offset answered 409 with the right one; finished file identical (SHA-256) |
+| Chunk hanging on a dead connection | next chunk accepted in 0.16 s |
+| Another worker / no sign-in / too large | 404 / 401 / 400 |
+| Old whole-file upload (older apps) | still works (201) |
+| Media service told by NOTIFY | video taken in 0.6 s, compressed 11 → 8.5 MB in 14–16 s |
+| Media service killed mid-compression | restarted by the supervisor, same video finished 16 s later (no 30-min lease wait), try not counted twice |
+| Upload service killed | API answers 503 `SERVICE_UNAVAILABLE` (app sends the whole file instead); back in 4–5 s |
+| 25 workers, 1-minute video each, at once, every third with a cut connection | **25/25 complete**, 9 resumed after the cut, avg 2.2 s, P95 2.6 s, 0 errors (Phase 0 baseline at 25: 6 errors and 19 lost videos in 2 of 3 runs) |
+
+**Not done:** captures do not survive the app being closed (check drafts keep readings only, not photos/videos), so an upload resumes after a Wi-Fi drop or a server restart but not after the app is killed. 50/100-user runs and real-phone tests are Phase 5.
+
 ### Before going further
 
 - Move the unrelated workloads (Playwright/Chrome, mockup-pipeline, rendering jobs) **off the server PC**, or stop them during shifts; then re-run the baseline. Without this, no software change can give predictable performance.

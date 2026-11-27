@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts",
+    "start": "tsx src/supervisor.ts",
+    "start:api-only": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "test:rbac": "tsx tests/rbac.mts",
     "test:rbac-v2": "tsx tests/rbac-v2.mts",
