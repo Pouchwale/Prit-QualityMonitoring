@@ -1,5 +1,6 @@
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
+import { clearRecentCodes, setRecentOwner } from './recentCodes'
 import {
   AssignedMachine,
   Capture,
@@ -11,6 +12,7 @@ import {
   HistoryFilterOptions,
   HistoryPage,
   HistoryQuery,
+  MissedNotice,
   MyPerformance,
   MyOverall,
   MyWeek,
@@ -155,6 +157,9 @@ async function saveTokens(tokens: { accessToken: string; refreshToken: string })
 async function clearTokens() {
   accessToken = null
   refreshToken = null
+  // Signed out (or the shift ended): this worker's Item Codes / PO Nos. of the shift go too.
+  setRecentOwner(null)
+  await clearRecentCodes()
   await tokenStorage.remove(ACCESS_KEY)
   await tokenStorage.remove(REFRESH_KEY)
 }
@@ -389,6 +394,7 @@ export async function login(employeeId: string, password: string, shiftId?: stri
   const data = await res.json()
   if (data.needsShift) return data as ShiftPrompt
   await saveTokens(data)
+  setRecentOwner(data.user)
   return data.user
 }
 
@@ -402,7 +408,9 @@ export async function restoreSession(): Promise<Profile | null> {
   if (!accessToken && !refreshToken) return null
   try {
     // Works for every role and includes the module permissions.
-    return await request<Profile>('GET', '/api/auth/me')
+    const profile = await request<Profile>('GET', '/api/auth/me')
+    setRecentOwner(profile)
+    return profile
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return null
     throw err
@@ -683,6 +691,10 @@ export const setVoiceLanguage = (language: VoiceLanguage) =>
 
 export const deletePushToken = (token: string) => request<void>('DELETE', '/api/worker/push-token', { token })
 export const getCheckRecord = (checkId: string) => request<CheckRecord>('GET', `/api/worker/checks/${checkId}/record`)
+/** Tasks marked as missed by the Super Admin that this worker has not seen yet, and closing one. */
+export const getMissedNotices = () => request<MissedNotice[]>('GET', '/api/worker/missed-notices')
+export const markMissedNoticeSeen = (id: string, markedAt: string) => request<void>('POST', `/api/worker/missed-notices/${id}/seen`, { markedAt })
+
 export const getCheckForm = (checkId: string) => request<CheckForm>('GET', `/api/worker/checks/${checkId}`)
 
 const deviceInfo = () =>
@@ -962,7 +974,7 @@ export function submitCheck(checkId: string, data: CheckSubmission, onProgress?:
 
 export function submitException(
   checkId: string,
-  data: { reason: string; remark: string; readingValue?: string; photo: Capture | null; video: Capture | null; itemCode: string; jobNo: string; machineId?: string },
+  data: { reason: string; remark: string; readingValue?: string; result?: 'PASS' | 'FAIL'; photo: Capture | null; video: Capture | null; itemCode: string; jobNo: string; machineId?: string },
   onProgress?: UploadProgress
 ) {
   const items = [
@@ -981,6 +993,7 @@ export function submitException(
       if (data.machineId) form.append('machineId', data.machineId)
       form.append('deviceInfo', deviceInfo())
       if (data.readingValue) form.append('readingValue', data.readingValue)
+      if (data.result) form.append('result', data.result)
       if (data.photo) form.append('photoCapturedAt', data.photo.capturedAt)
       if (data.video) {
         form.append('videoCapturedAt', data.video.capturedAt)

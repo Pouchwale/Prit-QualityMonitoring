@@ -5,7 +5,7 @@ import type { Attachment } from 'nodemailer/lib/mailer'
 import { config } from '../config'
 import type { CrystalReportCheck } from './crystalReportPdf'
 import { formatDate, formatDateTime } from './reportData'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { db } from '../db/client'
 import { departments, users } from '../db/schema'
 import { workerPerformance } from './performance'
@@ -209,7 +209,8 @@ export async function scoreSummary(from?: Date, to?: Date): Promise<ScoreRow[] |
       .select({ id: users.id, name: users.name, employeeId: users.employeeId, isActive: users.isActive, department: departments.name })
       .from(users)
       .leftJoin(departments, eq(departments.id, users.departmentId))
-      .where(eq(users.role, 'WORKER'))
+      // Test accounts are never in a report email.
+      .where(and(eq(users.role, 'WORKER'), eq(users.isTestAccount, false)))
       .orderBy(asc(users.name))
   ])
   const figures = new Map(workers.map((w) => [w.workerId, w]))

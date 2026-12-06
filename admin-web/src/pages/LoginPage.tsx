@@ -3,9 +3,9 @@ import { AlertCircle, ArrowRight, Clock3, Eye, EyeOff, Info, Lock, LockKeyhole, 
 import { useAuth } from '../lib/auth'
 import { API_URL, ApiError, errorText } from '../lib/api'
 import { sessionEnded } from '../lib/routes'
+import { openDialog } from '../components/common/AppDialog'
 import { Button } from '../components/common/Button'
 import { TextInput } from '../components/common/Form'
-import { ThemeSwitch } from '../components/common/ThemeSwitch'
 
 /**
  * The sign-in screen (design-system/MASTER.md). Presentation only: signing in is `useAuth().login`
@@ -16,6 +16,31 @@ import { ThemeSwitch } from '../components/common/ThemeSwitch'
  */
 
 type Notice = { tone: 'error' | 'locked' | 'info'; title: string; message?: string }
+
+const GP3_HINT_KEY = 'qm.login.gp3HomeHintShown'
+const GP3_HINT_TIMES = 3
+
+/**
+ * Tells HODs and Managers to sign in with their GP3 Home account, the first few times this browser
+ * opens the sign-in page. Who is signing in is not known yet, so the popup names them. A browser that
+ * cannot save the count is not shown it, or it would come back every time.
+ */
+function showGp3HomeHint(onClose: () => void) {
+  try {
+    const shown = Number(localStorage.getItem(GP3_HINT_KEY)) || 0
+    if (shown >= GP3_HINT_TIMES) return
+    localStorage.setItem(GP3_HINT_KEY, String(shown + 1))
+  } catch {
+    return
+  }
+  openDialog({
+    tone: 'info',
+    title: 'Sign in with GP3 Home',
+    message: 'HODs and Managers: please sign in with your GP3 Home ID and password.',
+    // Cancel style: Escape and a click outside close it the same way.
+    actions: [{ label: 'OK', variant: 'cancel', onClick: onClose }]
+  })
+}
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth()
@@ -34,6 +59,13 @@ export const LoginPage: React.FC = () => {
   })
   const idRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
+  // Once per visit to this page (React's development mode runs effects twice).
+  const hinted = useRef(false)
+  useEffect(() => {
+    if (hinted.current) return
+    hinted.current = true
+    showGp3HomeHint(() => idRef.current?.focus())
+  }, [])
   // After a refused sign-in the password field gets focus again, once it is enabled (not loading).
   const refocusPassword = useRef(false)
   useEffect(() => {
@@ -89,7 +121,6 @@ export const LoginPage: React.FC = () => {
               <div className="text-[13px] font-bold text-ink-muted leading-tight">Admin Panel</div>
             </div>
           </div>
-          <ThemeSwitch />
         </header>
 
         <div className="flex-1 flex items-center justify-center px-5 py-10 sm:px-8">

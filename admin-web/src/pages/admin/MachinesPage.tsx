@@ -197,7 +197,7 @@ export const MachinesPage: React.FC = () => {
             ? `${machines.length} ${machines.length === 1 ? 'machine' : 'machines'} · ${counts.MAINTENANCE} in maintenance`
             : 'Production machines and their check types'
         }
-        info="Production machines and the quality check types performed on each. Set how often each check runs on the Schedules page."
+        info="Production machines and the quality check types performed on each. Set how often each check runs in Check Types."
         actions={
           canCreate && (
             <Button size="sm" variant="primary" onClick={openNew} icon={<Plus className="w-3.5 h-3.5" />}>
@@ -406,7 +406,7 @@ export const MachinesPage: React.FC = () => {
               emptyText={activitiesApi.loading ? 'Loading check types…' : 'No check types configured yet'}
             />
             <span className="block text-[12.5px] text-ink-muted mt-1">
-              The quality checks performed on this machine. Set how often each runs on the Schedules page.
+              The quality checks performed on this machine. Set how often each runs in Check Types.
             </span>
           </div>
 

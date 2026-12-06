@@ -8,6 +8,8 @@ import { config } from '../config'
 export interface MasterLink {
   username: string
   employeeId: string
+  /** GP3 Home's employee code when this app's Employee ID is not one (e.g. "JASWANT"); written as a third part. */
+  masterCode?: string
 }
 
 const lower = (value: string) => value.trim().toLowerCase()
@@ -16,8 +18,8 @@ const codeKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '')
 const links: MasterLink[] = config.masterLogin.accounts
   .split(',')
   .map((entry) => entry.split(':').map((part) => part.trim()))
-  .filter((parts) => parts.length === 2 && parts[0] && parts[1])
-  .map(([username, employeeId]) => ({ username, employeeId }))
+  .filter((parts) => (parts.length === 2 || (parts.length === 3 && parts[2])) && parts[0] && parts[1])
+  .map(([username, employeeId, masterCode]) => ({ username, employeeId, ...(masterCode ? { masterCode } : {}) }))
 
 /** The linked account for what was typed at sign-in: its GP3 Home username or its Employee ID. */
 export function masterLinkFor(typedId: string): MasterLink | null {
@@ -42,7 +44,7 @@ export async function verifyMasterLogin(link: MasterLink, password: string): Pro
     const employee = data?.employee
     if (typeof data?.token !== 'string' || !data.token || !employee) return false
     if (employee.status !== undefined && employee.status !== 'active') return false
-    if (typeof employee.employeeCode === 'string' && codeKey(employee.employeeCode) !== codeKey(link.employeeId)) return false
+    if (typeof employee.employeeCode === 'string' && codeKey(employee.employeeCode) !== codeKey(link.masterCode ?? link.employeeId)) return false
     if (typeof employee.username === 'string' && lower(employee.username) !== lower(link.username)) return false
     return true
   } catch (err) {

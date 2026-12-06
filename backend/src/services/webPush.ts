@@ -48,6 +48,8 @@ async function vapidKeys(): Promise<{ publicKey: string; privateKey: string }> {
 async function ensureConfigured() {
   if (configured) return configured
   const { publicKey, privateKey } = await vapidKeys()
+  // Apple (iPhone web app) answers 403 BadJwtToken to a subject on localhost: it must be a real
+  // https URL or mailto address (VAPID_SUBJECT in backend/.env).
   webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:quality@localhost', publicKey, privateKey)
   configured = { publicKey }
   return configured

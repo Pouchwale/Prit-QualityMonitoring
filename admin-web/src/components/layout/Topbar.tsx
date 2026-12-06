@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Bell, Building2, ChevronDown, LogOut, Menu, UserRound } from 'lucide-react'
 import type { CurrentUser } from '../../types'
 import { ROLE_LABEL } from '../../lib/auth'
-import { ThemeSwitch } from '../common/ThemeSwitch'
 import { formatDate, formatTime } from '../../lib/format'
 
 interface TopbarProps {
@@ -76,8 +75,6 @@ export const Topbar: React.FC<TopbarProps> = ({ user, plantName, pageTitle, miss
           <span className="text-[14.5px] font-extrabold text-ink tabular-nums">{formatTime(now)}</span>
           <span className="text-[12.5px] text-ink-muted tabular-nums">{formatDate(now)}</span>
         </div>
-
-        <ThemeSwitch />
 
         <button
           onClick={onOpenAlerts}

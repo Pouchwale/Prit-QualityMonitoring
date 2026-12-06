@@ -1,8 +1,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { ChevronDown, RotateCcw } from 'lucide-react'
+import { ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import type { Activity, Department, Machine, Shift, User } from '../../types'
 import { useApi } from '../../lib/useApi'
 import { addDaysKey, dateKey } from '../../lib/format'
+import { checkTypeOptions } from '../../lib/checkTypes'
 import { Button } from './Button'
 import { inputClass } from './Form'
 import { DateInput } from './DateTimeInputs'
@@ -61,14 +62,33 @@ interface FilterBarProps {
   children?: React.ReactNode
 }
 
+/** With more filters than this, only the simplest ones show at first; the rest are behind "More filters". */
+const FEW_FILTERS = 3
+const SIMPLE_FILTERS: FilterField[] = ['worker', 'activity']
+
+/** Shows or hides a page's other filters, and says how many of them are set while they are hidden. */
+export const MoreFiltersButton: React.FC<{ open: boolean; active: number; onToggle: () => void }> = ({ open, active, onToggle }) => (
+  <Button type="button" size="field" variant="outline" aria-expanded={open} onClick={onToggle} icon={<SlidersHorizontal className="w-3.5 h-3.5" />}>
+    {open ? 'Fewer filters' : active ? `More filters (${active} on)` : 'More filters'}
+  </Button>
+)
+
 const selectClass = `${inputClass} px-2 sm:w-auto sm:min-w-[130px] sm:max-w-[190px]`
 
 /** Date range plus master-data filters. Loads its own option lists. */
 export const FilterBar: React.FC<FilterBarProps> = ({ value, onChange, onReset, fields, statusOptions = [], statusLabel = 'Status', showDates = true, children }) => {
-  const has = (f: FilterField) => fields.includes(f)
+  const valueOf: Record<FilterField, string | undefined> = {
+    shift: value.shiftId, machine: value.machineId, worker: value.workerId, activity: value.activityId, department: value.departmentId,
+    status: value.status, itemCode: value.itemCode, jobNo: value.jobNo, module: value.module, value: value.value
+  }
+  const extra = fields.length > FEW_FILTERS ? fields.filter((f) => !SIMPLE_FILTERS.includes(f)) : []
+  const extraActive = extra.filter((f) => valueOf[f]).length
+  // Open when the page starts with one of them set, so nothing is filtered out of sight.
+  const [more, setMore] = useState(extraActive > 0)
+  const has = (f: FilterField) => fields.includes(f) && (more || !extra.includes(f))
   const shifts = useApi<Shift[]>(has('shift') ? '/api/shifts' : null)
   const machines = useApi<Machine[]>(has('machine') ? '/api/machines' : null)
-  const workers = useApi<User[]>(has('worker') ? '/api/users' : null, { role: 'WORKER' })
+  const workers = useApi<User[]>(has('worker') ? '/api/users' : null, { role: 'WORKER', excludeTest: '1' })
   const activities = useApi<Activity[]>(has('activity') ? '/api/activities' : null)
   const departments = useApi<Department[]>(has('department') ? '/api/departments' : null)
   // Item Codes and PO Nos. recorded in the period, offered as suggestions (typing any value works too).
@@ -163,7 +183,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({ value, onChange, onReset, 
           <MultiSelect label="Worker" value={value.workerId} onChange={(workerId) => set({ workerId })} allLabel="All workers" options={(workers.data ?? []).map((w) => ({ value: w.id, label: `${w.name} (${w.employeeId})` }))} />
         )}
         {has('activity') && (
-          <MultiSelect label="Check type" value={value.activityId} onChange={(activityId) => set({ activityId })} allLabel="All check types" options={(activities.data ?? []).map((a) => ({ value: a.id, label: a.name }))} />
+          <MultiSelect label="Check type" value={value.activityId} onChange={(activityId) => set({ activityId })} allLabel="All check types" options={checkTypeOptions(activities.data ?? [])} />
         )}
         {has('department') && (
           <MultiSelect label="Department" value={value.departmentId} onChange={(departmentId) => set({ departmentId })} allLabel="All departments" options={(departments.data ?? []).map((d) => ({ value: d.id, label: d.name }))} />
@@ -180,6 +200,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({ value, onChange, onReset, 
             options={statusOptions}
           />
         )}
+        {extra.length > 0 && <MoreFiltersButton open={more} active={extraActive} onToggle={() => setMore((m) => !m)} />}
         {onReset && (
           <Button size="field" variant="ghost" onClick={onReset} icon={<RotateCcw className="w-3 h-3" />}>
             Clear Filters
@@ -227,13 +248,17 @@ export const MultiSelect: React.FC<{
     }
   }, [open])
 
-  const toggle = (v: string) => onChange((picked.includes(v) ? picked.filter((p) => p !== v) : [...picked, v]).join(','))
+  // An option may stand for a group ("a,b,c"): it is on when all of its values are picked, and
+  // ticking it picks or drops them all.
+  const valuesOf = (v: string) => v.split(',').filter(Boolean)
+  const isOn = (v: string) => valuesOf(v).every((x) => picked.includes(x))
+  const toggle = (v: string) => {
+    const vs = valuesOf(v)
+    onChange((isOn(v) ? picked.filter((p) => !vs.includes(p)) : [...picked, ...vs.filter((x) => !picked.includes(x))]).join(','))
+  }
   const shown = query.trim() ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase())) : options
-  const summary = !picked.length
-    ? allLabel
-    : picked.length === 1
-      ? (options.find((o) => o.value === picked[0])?.label ?? '1 selected')
-      : `${picked.length} selected`
+  const chosen = options.filter((o) => isOn(o.value))
+  const summary = !picked.length ? allLabel : chosen.length === 1 ? chosen[0].label : `${chosen.length || picked.length} selected`
 
   return (
     <div className={`min-w-0 relative ${className ?? ''}`} ref={box}>
@@ -267,7 +292,7 @@ export const MultiSelect: React.FC<{
           )}
           <ul id={listId} role="listbox" aria-multiselectable="true" aria-label={label} className="max-h-64 overflow-y-auto py-1">
             {shown.map((o) => {
-              const on = picked.includes(o.value)
+              const on = isOn(o.value)
               return (
                 <li key={o.value} role="option" aria-selected={on}>
                   <label className="flex items-center gap-2 px-3 py-1.5 text-[13.5px] text-ink cursor-pointer hover:bg-subtle">

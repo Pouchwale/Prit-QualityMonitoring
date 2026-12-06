@@ -5,7 +5,7 @@ import { useCountUp } from '../../lib/useCountUp'
 const TONE = {
   neutral: { icon: 'bg-subtle text-ink', value: 'text-ink', spark: 'var(--color-chart-primary)' },
   accent: { icon: 'bg-pw-pink text-pw-ink', value: 'text-ink', spark: 'var(--color-chart-primary)' },
-  success: { icon: 'bg-success-line text-pw-ink', value: 'text-ink', spark: 'var(--color-chart-completed)' },
+  success: { icon: 'bg-[var(--color-chart-completed)] text-pw-ink', value: 'text-ink', spark: 'var(--color-chart-completed)' },
   missed: { icon: 'bg-pw-orange text-pw-ink', value: 'text-missed', spark: 'var(--color-chart-missed)' },
   exception: { icon: 'bg-pw-yellow text-pw-ink', value: 'text-exception', spark: 'var(--color-chart-exception)' },
   due: { icon: 'bg-pw-blue text-pw-ink', value: 'text-ink', spark: 'var(--color-chart-open)' }
@@ -28,6 +28,8 @@ interface StatCardProps {
   alert?: boolean
   onClick?: () => void
   title?: string
+  /** The tile is the filter in use (a pink ring). */
+  selected?: boolean
 }
 
 /**
@@ -35,7 +37,7 @@ interface StatCardProps {
  * meta line and trend. The value's colour only changes for Missed / Exception, so the numbers that
  * need action stand out and everything else stays calm.
  */
-export const StatCard: React.FC<StatCardProps> = ({ label, value, icon, tone = 'neutral', meta, trend, footer, alert, onClick, title }) => {
+export const StatCard: React.FC<StatCardProps> = ({ label, value, icon, tone = 'neutral', meta, trend, footer, alert, onClick, title, selected }) => {
   const t = TONE[tone]
   // The figure counts up to its value when the card appears.
   const shown = useCountUp(value)
@@ -62,7 +64,8 @@ export const StatCard: React.FC<StatCardProps> = ({ label, value, icon, tone = '
       {footer && <div className="mt-2.5">{footer}</div>}
     </>
   )
-  const cls = `card p-3.5 text-left min-w-0 ${alert ? 'bg-missed-bg' : ''}`
+  // Fills its grid cell, so a row of tiles lines up whatever the numbers are.
+  const cls = `card p-3.5 text-left min-w-0 w-full h-full ${alert ? 'bg-missed-bg' : ''} ${selected ? 'ring-[3px] ring-pw-pink ring-offset-2' : ''}`
   return onClick ? (
     <button type="button" onClick={onClick} title={title} className={`${cls} card-lift`}>
       {body}

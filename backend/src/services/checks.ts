@@ -160,6 +160,82 @@ export async function countChecks(filters: CheckFilters) {
   return row?.n ?? 0
 }
 
+/**
+ * The photos and videos of the matching checks and of their exceptions, newest check first, a page
+ * at a time: only what a photo wall shows, so a day with hundreds of photos still opens fast.
+ */
+export async function listPhotos(filters: CheckFilters, { limit, offset, kind }: { limit: number; offset: number; kind?: 'PHOTO' | 'VIDEO' }) {
+  const where = and(buildWhere(filters), kind ? eq(media.kind, kind) : undefined)
+  // A check has at most one exception (unique), so no file is listed twice.
+  const ofCheck = or(eq(media.checkId, qualityChecks.id), eq(media.exceptionId, checkExceptions.id))!
+  const [rows, [total]] = await Promise.all([
+    db
+      .select({
+        media,
+        checkId: qualityChecks.id,
+        status: qualityChecks.status,
+        machineName: machines.name,
+        activityName: activities.name,
+        workerName: sql<string | null>`coalesce(${submitter.name}, ${worker.name})`,
+        takenAt: sql<string>`coalesce(${qualityChecks.submittedAt}, ${qualityChecks.scheduledAt})`,
+        reason: checkExceptions.reason,
+        // The check's own PO No., or its job's when it has none.
+        jobNo: sql<string | null>`coalesce(nullif(trim(${qualityChecks.jobNo}), ''), (select ${jobs.jobNo} from ${jobs} where ${jobs.id} = ${qualityChecks.jobId}))`
+      })
+      .from(qualityChecks)
+      .leftJoin(checkExceptions, eq(checkExceptions.checkId, qualityChecks.id))
+      .innerJoin(media, ofCheck)
+      .innerJoin(activities, eq(qualityChecks.activityId, activities.id))
+      .leftJoin(machines, eq(qualityChecks.machineId, machines.id))
+      .leftJoin(worker, eq(qualityChecks.workerId, worker.id))
+      .leftJoin(submitter, eq(qualityChecks.submittedById, submitter.id))
+      .where(where)
+      // Photos before videos within a check; the ids keep the order the same on every page.
+      .orderBy(sql`coalesce(${qualityChecks.submittedAt}, ${qualityChecks.scheduledAt}) desc`, qualityChecks.id, media.kind, media.createdAt, media.id)
+      .limit(limit)
+      .offset(offset),
+    db.select({ n: count() }).from(qualityChecks).leftJoin(checkExceptions, eq(checkExceptions.checkId, qualityChecks.id)).innerJoin(media, ofCheck).where(where)
+  ])
+  return {
+    total: total?.n ?? 0,
+    rows: rows.map((r) => ({
+      ...mediaDto(r.media),
+      checkId: r.checkId,
+      result: resultOf(r.status),
+      machineName: r.machineName,
+      activityName: r.activityName,
+      workerName: r.workerName,
+      takenAt: new Date(r.takenAt).toISOString(),
+      reason: r.reason,
+      jobNo: r.jobNo
+    }))
+  }
+}
+
+/**
+ * How many photos and videos each worker's matching checks have (the worker the check was given to),
+ * with the same filters as listPhotos: the Score Dashboard's Photos and Videos columns.
+ */
+export async function photoCounts(filters: CheckFilters) {
+  const ofCheck = or(eq(media.checkId, qualityChecks.id), eq(media.exceptionId, checkExceptions.id))!
+  const rows = await db
+    .select({ workerId: qualityChecks.workerId, kind: media.kind, n: count() })
+    .from(qualityChecks)
+    .leftJoin(checkExceptions, eq(checkExceptions.checkId, qualityChecks.id))
+    .innerJoin(media, ofCheck)
+    .where(buildWhere(filters))
+    .groupBy(qualityChecks.workerId, media.kind)
+  const byWorker = new Map<string, { workerId: string; photos: number; videos: number }>()
+  for (const r of rows) {
+    if (!r.workerId) continue
+    const w = byWorker.get(r.workerId) ?? { workerId: r.workerId, photos: 0, videos: 0 }
+    if (r.kind === 'VIDEO') w.videos += r.n
+    else w.photos += r.n
+    byWorker.set(r.workerId, w)
+  }
+  return [...byWorker.values()]
+}
+
 /** Lists checks with names, submitted values, media and exception details. */
 export async function listChecks(filters: CheckFilters, options: ListOptions = {}) {
   const { order = 'asc', orderBy = 'scheduledAt', limit = 5000, offset = 0 } = options
@@ -276,6 +352,10 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
           : null,
       /** Excused checks: the approved Late Entry / Early Exit, its time and who approved it (audit). */
       leaveExcuse: r.check.leaveRequestId && r.leaveExcuse?.id ? r.leaveExcuse : null,
+      /** Submitted, then marked as missed by the Super Admin (services/markMissed.ts); null otherwise. */
+      markedMissed: r.check.missedFromStatus
+        ? { fromStatus: r.check.missedFromStatus, reason: r.check.missedReason, byName: r.check.missedByName, at: r.check.missedMarkedAt }
+        : null,
       itemCode: r.check.itemCode,
       jobNo: r.check.jobNo,
       /** MANUAL when the worker started the check, NOTIFICATION when the scheduler did. */
@@ -321,8 +401,9 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
             id: exc.exception.id,
             reason: exc.exception.reason,
             remark: exc.exception.remark,
-            /** The reading the reason asked for, e.g. "Viscosity: 21.5 sec" (null: none), and its parts. */
+            /** What the reason asked for, e.g. "Fail" or "Viscosity: 21.5 sec" (null: nothing), and its parts. */
             reading: readingText(exc.exception),
+            result: exc.exception.result,
             readingLabel: exc.exception.readingLabel,
             readingValue: exc.exception.readingValue,
             readingUnit: exc.exception.readingUnit,

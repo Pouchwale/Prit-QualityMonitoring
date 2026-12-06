@@ -11,6 +11,8 @@ interface Props extends Omit<TextInputProps, 'className'> {
   /** "filled" (grey) inside a white group; "outlined" (white with a hairline) on the grey page. */
   variant?: 'filled' | 'outlined'
   className?: string
+  /** A button at the right end of the field, e.g. show / hide the password. */
+  accessory?: React.ReactNode
 }
 
 export const PLACEHOLDER_COLOR = '#5F5F5F' // ink-faint
@@ -20,7 +22,7 @@ export const ACCENT = '#D52A6C'
 
 /** Large input used across the worker app: grey fill, accent outline while typing. */
 export const TextField = forwardRef<TextInput, Props>(
-  ({ suffix, multiline, invalid = false, variant = 'filled', className = '', onFocus, onBlur, ...props }, ref) => {
+  ({ suffix, multiline, invalid = false, variant = 'filled', className = '', accessory, onFocus, onBlur, ...props }, ref) => {
     const [focused, setFocused] = useState(false)
     const reveal = useRevealInput()
     const frame = invalid ? 'border-missed bg-surface' : focused ? 'border-pw-pink bg-surface' : 'border-ink bg-surface'
@@ -53,6 +55,7 @@ export const TextField = forwardRef<TextInput, Props>(
           {...props}
         />
         {suffix ? <Text className="ml-2 text-[17px] text-ink-muted">{suffix}</Text> : null}
+        {accessory}
       </View>
     )
   }

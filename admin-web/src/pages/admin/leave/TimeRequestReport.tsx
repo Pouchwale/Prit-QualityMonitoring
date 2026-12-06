@@ -83,7 +83,7 @@ export const TimeRequestReport: React.FC<{ canExport: boolean }> = ({ canExport 
   const params = { from, to, workerId: workerId || undefined, kind: kind || undefined, status: status || undefined }
   const valid = !!from && !!to && from <= to
   const { data, error, loading, reload } = useApi<TimeReport>(valid ? '/api/leave/time-report' : null, params)
-  const workers = useApi<User[]>('/api/users', { role: 'WORKER' })
+  const workers = useApi<User[]>('/api/users', { role: 'WORKER', excludeTest: '1' })
   const [downloading, setDownloading] = useState(false)
   const notify = useToast()
   const filtered = !!(workerId || kind || status)

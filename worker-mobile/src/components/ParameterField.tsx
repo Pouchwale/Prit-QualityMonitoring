@@ -176,6 +176,18 @@ const Segmented: React.FC<{
   </View>
 )
 
+/** Pass or Fail, as two large buttons; `forName` is what a screen reader says it is for. */
+export const PassFailInput: React.FC<{ value: string; forName: string; onChange: (value: 'PASS' | 'FAIL') => void; invalid?: boolean }> = ({ onChange, ...rest }) => (
+  <Segmented
+    {...rest}
+    onChange={(v) => onChange(v === 'PASS' ? 'PASS' : 'FAIL')}
+    options={[
+      { value: 'PASS', label: 'Pass', tone: 'success', icon: 'checkmark' },
+      { value: 'FAIL', label: 'Fail', tone: 'missed', icon: 'close' }
+    ]}
+  />
+)
+
 /** The input itself, without a label: number, text, pass/fail, yes/no or a dropdown. */
 export const ParameterInput: React.FC<Props> = ({ parameter: p, value, onChange, invalid = false }) => {
   const status = p.type === 'NUMBER' ? numberStatus(p, value) : null
@@ -247,18 +259,7 @@ export const ParameterInput: React.FC<Props> = ({ parameter: p, value, onChange,
         </View>
       ) : null}
 
-      {p.type === 'PASS_FAIL' && !hasMeasures(p) && (
-        <Segmented
-          value={value}
-          forName={p.name}
-          onChange={onChange}
-          invalid={invalid}
-          options={[
-            { value: 'PASS', label: 'Pass', tone: 'success', icon: 'checkmark' },
-            { value: 'FAIL', label: 'Fail', tone: 'missed', icon: 'close' }
-          ]}
-        />
-      )}
+      {p.type === 'PASS_FAIL' && !hasMeasures(p) && <PassFailInput value={value} forName={p.name} onChange={onChange} invalid={invalid} />}
 
       {p.type === 'YES_NO' && (
         <Segmented

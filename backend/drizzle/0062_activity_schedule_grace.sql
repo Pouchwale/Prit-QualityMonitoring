@@ -1,0 +1,1 @@
+ALTER TABLE "activities" ADD COLUMN "schedule_grace_minutes" integer;

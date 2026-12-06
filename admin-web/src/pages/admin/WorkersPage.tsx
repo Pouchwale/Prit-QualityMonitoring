@@ -68,6 +68,9 @@ const QualityRoleBadge: React.FC<{ role: WorkerQualityRole }> = ({ role }) => (
   </Pill>
 )
 
+/** Open tasks removed when an account's access is turned off; nothing when there were none. */
+const tasksRemovedText = (n = 0) => (n ? `${n} open task${n === 1 ? '' : 's'} removed.` : '')
+
 /** Mobile app sign-in: allowed or blocked, with an icon so it does not rely on colour. */
 const AppAccessBadge: React.FC<{ allowed: boolean }> = ({ allowed }) => (
   <Pill className={allowed ? 'bg-surface text-ink-secondary ring-line-strong' : 'bg-subtle text-ink-muted ring-line'} title={allowed ? 'Can sign in to the mobile app' : 'Mobile app blocked'}>
@@ -268,17 +271,45 @@ export const WorkersPage: React.FC = () => {
         await api.post('/api/users', body)
         notify('success', 'User created', `${body.name} can sign in with employee ID ${body.employeeId}.`)
       } else if (editing) {
-        const saved = await api.put<User & { scheduleSync?: { schedules: number; removedUpcomingChecks: number } }>(`/api/users/${editing.id}`, body)
+        const saved = await api.put<
+          User & {
+            scheduleSync?: { schedules: number; removedUpcomingChecks: number }
+            removedTasks?: number
+            departmentSchedules?: { noTemplate: boolean; copiedFrom: string | null; copied: number; skipped: number; switchedOff: number } | null
+          }
+        >(`/api/users/${editing.id}`, body)
+        // A new department: the worker gets that department's Check Schedules, copied from a worker there.
+        const ds = saved.departmentSchedules
+        const deptName = departments.find((d) => d.id === body.departmentId)?.name ?? 'the new department'
+        const deptText = !ds
+          ? null
+          : ds.noTemplate
+            ? `No worker in ${deptName} has check schedules to copy, so their schedules did not change. Set them up in Check Types (Edit, step 3).`
+            : !ds.copied
+              ? `${ds.copiedFrom}'s check schedules in ${deptName} are not for their IPQC / QC role, so their schedules did not change. Set them up in Check Types (Edit, step 3).`
+              : [
+                `${ds.copied} check schedule${ds.copied === 1 ? '' : 's'} of ${deptName} copied from ${ds.copiedFrom}.`,
+                ds.switchedOff ? `${ds.switchedOff} old schedule${ds.switchedOff === 1 ? '' : 's'} switched off (kept).` : null,
+                ds.skipped ? `${ds.skipped} left out: not their IPQC / QC role.` : null
+              ]
+                .filter(Boolean)
+                .join(' ')
         // A new shift moves the worker's Check Schedules with it (saved together on the server).
         const moved = saved.scheduleSync?.schedules ?? 0
         const shiftName = shifts.find((s) => s.id === body.shiftId)?.name
+        // Tasks follow the account's access: active, and allowed in the mobile app.
+        const hadAccess = editing.isActive && editing.appAccess
+        const nowAccess = body.isActive && body.appAccess
         notify(
           'success',
           'User updated',
           [
             body.name,
             form.password ? 'Password changed; they have been signed out.' : null,
-            moved ? `${moved} check schedule${moved === 1 ? '' : 's'} moved to ${shiftName ?? 'the new shift'}.` : null
+            hadAccess && !nowAccess ? `${tasksRemovedText(saved.removedTasks)} No tasks until access is back on.` : null,
+            !hadAccess && nowAccess && editing.role === 'WORKER' ? 'Their tasks start again from now, during their shift.' : null,
+            moved ? `${moved} check schedule${moved === 1 ? '' : 's'} moved to ${shiftName ?? 'the new shift'}.` : null,
+            deptText
           ]
             .filter(Boolean)
             .join(' ')
@@ -296,8 +327,8 @@ export const WorkersPage: React.FC = () => {
   const disable = async () => {
     if (!disabling) return
     try {
-      await api.del(`/api/users/${disabling.id}`)
-      notify('success', 'User disabled', `${disabling.name} can no longer sign in. Their check history is kept.`)
+      const { removedTasks } = await api.del<{ removedTasks?: number }>(`/api/users/${disabling.id}`)
+      notify('success', 'User disabled', `${disabling.name} can no longer sign in. ${tasksRemovedText(removedTasks)} Their check history is kept.`)
       usersApi.reload()
     } catch (err) {
       notify('error', 'Could not disable user', errorText(err))
@@ -676,7 +707,7 @@ export const WorkersPage: React.FC = () => {
               onChange={(v) => set('isActive', v)}
               disabled={isSelf || !canActivate}
               label="Active"
-              description={!canActivate ? ACTIVATION_HINT : isSelf ? 'You cannot disable your own account' : 'Disabled users cannot sign in'}
+              description={!canActivate ? ACTIVATION_HINT : isSelf ? 'You cannot disable your own account' : 'Disabled users cannot sign in and get no tasks'}
             />
             {form.role !== 'HOD' && (
               <Toggle
@@ -707,7 +738,8 @@ export const WorkersPage: React.FC = () => {
         message={
           <>
             Disable <span className="font-semibold text-ink">{disabling?.name}</span> ({disabling?.employeeId})? They are signed out and can no
-            longer sign in. Their check history and name stay on every record; you can re-enable them later from Edit.
+            longer sign in. Their open tasks are removed and no new ones are made, so nothing becomes Missed. Their check history and name
+            stay on every record. Re-enable them later from Edit and their tasks start again.
           </>
         }
         onConfirm={disable}

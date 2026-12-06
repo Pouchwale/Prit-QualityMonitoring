@@ -81,6 +81,8 @@ export interface CheckSummary {
   /** Whether the worker can submit or raise an exception right now. */
   canSubmit: boolean
   message: string | null
+  /** Submitted, then marked as missed by the Super Admin: why (null or missing otherwise). */
+  missedReason?: string | null
   exceptionReason?: string | null
   /** The exception's reading, e.g. "Viscosity: 21.5 sec". */
   exceptionReading?: string | null
@@ -295,6 +297,16 @@ export interface FormParameter {
   requireVideo: boolean
   /** The worker may mark this parameter Not Applicable with a reason. */
   allowNa: boolean
+  /** Not Applicable only when every Item Code starts with one of these (IPQC Viscosity: FGLA, FGSL); missing/null: any. */
+  naItemCodes?: string[] | null
+  /** The parameter's photo is still required when it is marked Not Applicable. */
+  naNeedsPhoto?: boolean
+  /** Left out of the form once every Item Code starts with one of these (IPQC Viscosity: FGLA, FGSL); the server records it as Not Applicable. */
+  skipItemCodes?: string[] | null
+  /** When skipped, its photo is still asked (it is the check's only reading). */
+  skipKeepsPhoto?: boolean
+  /** Set on the phone: skipped by the Item Code, only its photo is taken (no reading). */
+  photoOnly?: boolean
   appliesWhen: AppliesWhen
   /** False when the parameter only counts during a job and no job is running: it is auto N/A. */
   applicable: boolean
@@ -332,7 +344,7 @@ export interface CheckForm {
   /** Which reasons need the PO No. / Item Code as well as the machine (set by the Super Admin). Older servers leave it out. */
   exceptionReasonRules?: ExceptionReasonRule[]
   /** Active Item Code prefixes and their departments (Department Configuration); absent on older servers. */
-  itemCodeDepartments?: { prefix: string; name: string }[]
+  itemCodeDepartments?: { prefix: string; name: string; productName?: string | null }[]
   maxVideoSeconds: number
   captureFreshnessMinutes?: number
   machines?: { id: string; name: string; code?: string }[]
@@ -370,6 +382,8 @@ export interface ExceptionReasonRule {
   /** A reading the worker must enter with this reason (e.g. "Viscosity"), and its unit; null: none. */
   readingLabel?: string | null
   readingUnit?: string | null
+  /** The worker must choose Pass or Fail with this reason (e.g. Registration). */
+  requiresResult?: boolean
 }
 
 export interface Capture {
@@ -476,8 +490,10 @@ export interface ExceptionInfo {
   id: string
   reason: string
   remark: string | null
-  /** The reading the reason asked for, e.g. "Viscosity: 21.5 sec". */
+  /** What the reason asked for, e.g. "Fail" or "Viscosity: 21.5 sec". */
   reading?: string | null
+  /** Pass or Fail, when the reason asked for it (it is in `reading` too). */
+  result?: 'PASS' | 'FAIL' | null
   status: 'UNDER_REVIEW' | 'ACKNOWLEDGED' | 'ACTION_TAKEN' | 'RESOLVED'
   resolutionNotes: string | null
   createdAt: string
@@ -515,6 +531,17 @@ export interface HistoryQuery {
 export interface HistoryFilterOptions {
   machines: { id: string; name: string }[]
   departments: { id: string; name: string }[]
+}
+
+/** A task the Super Admin marked as missed, still to be shown in a popup (GET /api/worker/missed-notices). */
+export interface MissedNotice {
+  id: string
+  code: string
+  activityName: string
+  machineName: string | null
+  scheduledAt: string
+  reason: string
+  markedAt: string
 }
 
 /** A submitted record with everything the worker sent. */

@@ -62,13 +62,14 @@ const DayChip: React.FC<{ day: string }> = ({ day }) => (
  * replaces the plant's weekly off for its workers; a worker can be off every week on a weekday or
  * on one date. A Manager sets these for their own department only (the server checks the same).
  */
-export const DayOffsTab: React.FC = () => {
+/** `startAdding` opens the Add form for that kind straight away (from the calendar's Add menu). */
+export const DayOffsTab: React.FC<{ startAdding?: Kind | null }> = ({ startAdding = null }) => {
   const { canWrite } = useModuleActions('calendar')
   const notify = useToast()
   const { data, error, loading, reload } = useApi<DayOffsResponse>('/api/plant-closures/day-offs')
   const departments = useApi<Department[]>('/api/departments')
   const workers = useApi<User[]>('/api/users', { role: 'WORKER' })
-  const [adding, setAdding] = useState<Kind | null>(null)
+  const [adding, setAdding] = useState<Kind | null>(startAdding)
   const [deleting, setDeleting] = useState<DayOff | null>(null)
 
   const rows = data?.rows ?? []

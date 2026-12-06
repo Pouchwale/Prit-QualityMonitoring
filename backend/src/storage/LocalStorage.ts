@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { dateKey } from '../lib/time'
+import { removeReportCopy } from '../services/reportPhotoCache'
 import type { StorageService, StoredFile, StorageCategory } from './StorageService'
 
 /** Stores files under <uploadDir>/<category>/<YYYY-MM-DD>/<uuid>.<ext> on the backend PC. */
@@ -25,6 +26,8 @@ export class LocalStorage implements StorageService {
 
   async remove(relativePath: string): Promise<void> {
     await fs.rm(this.localPath(relativePath), { force: true })
+    // The photo's report-sized copy goes with it (services/reportPhotoCache.ts).
+    await removeReportCopy(relativePath)
   }
 
   localPath(relativePath: string): string {

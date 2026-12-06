@@ -20,11 +20,12 @@ import { DepartmentsSection } from './DepartmentsSection'
 
 interface FormState {
   prefix: string
+  productName: string
   departmentId: string
   isActive: boolean
 }
 
-const emptyForm: FormState = { prefix: '', departmentId: '', isActive: true }
+const emptyForm: FormState = { prefix: '', productName: '', departmentId: '', isActive: true }
 
 type Pending = { kind: 'deactivate' | 'delete'; mapping: DepartmentMapping }
 
@@ -58,7 +59,7 @@ export const DepartmentConfigPage: React.FC = () => {
   const activeCount = mappings.filter((m) => m.isActive).length
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return mappings.filter((m) => matchesStatus(statusTab, m.isActive) && (!q || [m.prefix, m.departmentName, m.departmentCode].some((v) => v?.toLowerCase().includes(q))))
+    return mappings.filter((m) => matchesStatus(statusTab, m.isActive) && (!q || [m.prefix, m.productName ?? '', m.departmentName, m.departmentCode].some((v) => v?.toLowerCase().includes(q))))
   }, [mappings, search, statusTab])
   // Inactive departments are offered only when the mapping already uses one.
   const departmentOptions = (departmentsApi.data ?? []).filter((d) => d.isActive || (editing !== 'new' && editing?.departmentId === d.id))
@@ -70,7 +71,7 @@ export const DepartmentConfigPage: React.FC = () => {
   }
 
   const openEdit = (m: DepartmentMapping) => {
-    setForm({ prefix: m.prefix, departmentId: m.departmentId, isActive: m.isActive })
+    setForm({ prefix: m.prefix, productName: m.productName ?? '', departmentId: m.departmentId, isActive: m.isActive })
     setFormError(null)
     setEditing(m)
   }
@@ -88,10 +89,10 @@ export const DepartmentConfigPage: React.FC = () => {
     setFormError(null)
     try {
       if (editing === 'new') {
-        await api.post('/api/department-mappings', { prefix, departmentId: form.departmentId, isActive: form.isActive })
+        await api.post('/api/department-mappings', { prefix, productName: form.productName.trim(), departmentId: form.departmentId, isActive: form.isActive })
         notify('success', 'Mapping added', prefix)
       } else if (editing) {
-        await api.patch(`/api/department-mappings/${editing.id}`, { prefix, departmentId: form.departmentId })
+        await api.patch(`/api/department-mappings/${editing.id}`, { prefix, productName: form.productName.trim(), departmentId: form.departmentId })
         notify('success', 'Mapping updated', prefix)
       }
       setEditing(null)
@@ -156,7 +157,7 @@ export const DepartmentConfigPage: React.FC = () => {
         />
         <DataState flush loading={loading} error={error} onRetry={reload} empty={data ? false : undefined}>
           <Toolbar>
-            <SearchInput value={search} onChange={setSearch} label="Search mappings" placeholder="Prefix or department…" />
+            <SearchInput value={search} onChange={setSearch} label="Search mappings" placeholder="Prefix, product or department…" />
             <Segmented<StatusTab>
               label="Filter by status"
               value={statusTab}
@@ -189,6 +190,7 @@ export const DepartmentConfigPage: React.FC = () => {
                 <thead>
                   <tr>
                     <th>Item Code prefix</th>
+                    <th>Product</th>
                     <th>Department</th>
                     <th>Example</th>
                     <th>Status</th>
@@ -209,6 +211,9 @@ export const DepartmentConfigPage: React.FC = () => {
                           {m.prefix}
                         </CodeChip>
                       </td>
+                      <td className="whitespace-nowrap" data-empty={m.productName ? undefined : ''}>
+                        {m.productName ? <span className="font-semibold text-ink">{m.productName}</span> : <span className="text-ink-faint">—</span>}
+                      </td>
                       <td className="whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <span className="font-medium text-ink">{m.departmentName}</span>
@@ -224,7 +229,7 @@ export const DepartmentConfigPage: React.FC = () => {
                         <span className="inline-flex items-center gap-1.5 font-mono text-[13.5px] text-ink-muted">
                           {m.prefix}12345
                           <ArrowRight className="w-3 h-3 text-ink-faint" aria-label="maps to" />
-                          <span className="font-sans text-ink-secondary">{m.departmentName}</span>
+                          <span className="font-sans text-ink-secondary">{m.productName ? `${m.productName} · ${m.departmentName}` : m.departmentName}</span>
                         </span>
                       </td>
                       <td className="whitespace-nowrap">
@@ -308,6 +313,9 @@ export const DepartmentConfigPage: React.FC = () => {
               className="font-mono uppercase"
               autoFocus
             />
+          </Field>
+          <Field label="Product" hint="What these Item Codes are, shown to the worker when they type one, e.g. Label, Sleeve or Pouch.">
+            <TextInput value={form.productName} onChange={(e) => setForm({ ...form, productName: e.target.value })} placeholder="e.g. Label" maxLength={60} />
           </Field>
           <Field label="Department" required hint="A new department is added in the Departments list above first.">
             <Select value={form.departmentId} onChange={(e) => setForm({ ...form, departmentId: e.target.value })} disabled={departmentsApi.loading && !departmentsApi.data}>

@@ -4,12 +4,13 @@ setlocal
 set "ROOT=%~dp0"
 
 rem Production run on the plant server (10.192.193.14). Unlike start.bat (development),
-rem this builds both web apps once and runs the backend as three services (backend\src\supervisor.ts):
+rem this builds both web apps once and runs the backend as four services (backend\src\supervisor.ts):
 rem   port 4000  API + worker web app (/app)  - Android APK, phone browsers
 rem   port 5000  admin panel                  - desktop browsers
 rem   port 4443  HTTPS worker web app         - iPhones (only when HTTPS_* is set in backend\.env)
 rem   127.0.0.1:4011  upload service (resumable uploads; phones reach it through port 4000)
 rem   127.0.0.1:4012  media service (video compression queue)
+rem   127.0.0.1:4013  report service (PDFs, Excel files, scheduled report emails; reached through port 4000)
 rem The supervisor restarts a service that stops; closing this window stops all of them.
 
 where node >nul 2>nul

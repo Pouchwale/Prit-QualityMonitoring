@@ -1,4 +1,4 @@
-import { Router, type Request } from 'express'
+import { Router } from 'express'
 import { z } from 'zod'
 import { eq, lt, sql } from 'drizzle-orm'
 import { db } from '../db/client'
@@ -16,9 +16,7 @@ import {
 } from '../lib/auth'
 import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from '../lib/loginLimiter'
 import { chosenShiftWindow, offShiftMessage, recordShiftLogin, recordShiftLogout, shiftChoices, signInWindow, type SignInWindow } from '../services/workerShifts'
-import { moveRemainingChecks } from '../services/shiftTaskCarry'
-import { syncWorkerSchedules } from '../services/workerScheduleSync'
-import { invalidateCheckGeneration } from '../services/checkGenerator'
+import { applyShiftChoice, choiceLocked, lockedMessage } from '../services/shiftChoice'
 import { HttpError, notFound } from '../lib/http'
 import { audit } from '../lib/audit'
 import { loadAccess } from '../lib/permissions'
@@ -66,29 +64,6 @@ export async function loadProfile(userId: string) {
   return { ...row, ...(await loadAccess(row.id, row.role)) }
 }
 
-/**
- * The worker chose another shift at sign-in: it becomes their shift, their Check Schedules and the
- * Pending / Missed checks left from the previous shift move with it, all or nothing. It stays their
- * shift until they choose again, so on a day they do not sign in (or after a weekly off) their
- * checks are still created from the last shift they worked.
- */
-async function applyShiftChoice(req: Request, worker: typeof users.$inferSelect, shiftId: string) {
-  if (worker.shiftId === shiftId) return
-  try {
-    await db.transaction(async (tx) => {
-      await tx.update(users).set({ shiftId }).where(eq(users.id, worker.id))
-      await syncWorkerSchedules(tx, req, worker, shiftId)
-      await moveRemainingChecks(tx, req, worker.id, worker.shiftId, shiftId)
-      await audit(req, 'SELECT_SHIFT_AT_LOGIN', 'User', worker.id, { oldValue: { shiftId: worker.shiftId }, newValue: { shiftId } }, tx)
-    })
-  } catch (err) {
-    if (err instanceof HttpError && err.status === 409) {
-      throw new HttpError(409, 'Your checks could not be moved to this shift. Choose your previous shift or ask your supervisor.', 'SHIFT_CHOICE_FAILED')
-    }
-    throw err
-  }
-  invalidateCheckGeneration()
-}
 
 authRouter.post('/login', async (req, res) => {
   const body = z
@@ -119,8 +94,9 @@ authRouter.post('/login', async (req, res) => {
   // An unknown employee ID takes as long as a wrong password, so the answer time does not tell
   // which employee IDs exist.
   let passwordOk = await verifyPassword(body.password, user?.passwordHash ?? (await dummyHash))
-  // This app's own password still works; otherwise a linked Worker's GP3 Home password is checked there.
-  if (!passwordOk && masterLink && user?.role === 'WORKER') passwordOk = await verifyMasterLogin(masterLink, body.password)
+  // This app's own password still works; otherwise a linked account's GP3 Home password is checked
+  // there. MASTER_LOGIN_ACCOUNTS decides who is linked, whatever the role.
+  if (!passwordOk && masterLink && user) passwordOk = await verifyMasterLogin(masterLink, body.password)
   if (!user || !passwordOk) {
     recordLoginFailure(ip, loginId)
     throw new HttpError(401, 'Wrong employee ID or password')
@@ -157,7 +133,14 @@ authRouter.post('/login', async (req, res) => {
 
   // Password is right: the worker now chooses a shift (answered without tokens), then signs in with it.
   let chosenWindow: SignInWindow | null = null
-  if (user.role === 'WORKER' && app === 'mobile' && (body.askShift || body.shiftId)) {
+  // A shift is picked once per day (services/shiftChoice.ts): while that pick holds, no picker and
+  // the saved shift is used; a different shift is refused.
+  const pickLocked = user.role === 'WORKER' && choiceLocked(user.shiftChoiceLockedUntil, now)
+  if (pickLocked && body.shiftId && body.shiftId !== user.shiftId) {
+    const [saved] = user.shiftId ? await db.select({ name: shifts.name }).from(shifts).where(eq(shifts.id, user.shiftId)) : []
+    throw new HttpError(409, lockedMessage(saved?.name ?? null, user.shiftChoiceLockedUntil!), 'SHIFT_ALREADY_CHOSEN')
+  }
+  if (!pickLocked && user.role === 'WORKER' && app === 'mobile' && (body.askShift || body.shiftId)) {
     const choices = await shiftChoices(user.id, now)
     if (choices && !body.shiftId) return res.json({ needsShift: true, ...choices })
     if (choices && body.shiftId) {

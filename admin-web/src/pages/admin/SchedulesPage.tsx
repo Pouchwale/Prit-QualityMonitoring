@@ -70,8 +70,11 @@ const QUALITY_ROLE_LABEL: Record<WorkerQualityRole, string> = {
 
 type TabType = 'ALL' | 'IPQC' | 'QC'
 
+/** DEPARTMENT is for adding only: it makes one worker schedule for each matching worker of the department. */
+type TargetType = 'WORKER' | 'DEPARTMENT' | 'MACHINE'
+
 interface FormState {
-  targetType: 'WORKER' | 'MACHINE'
+  targetType: TargetType
   workerId: string
   module: QualityModule
   departmentId: string
@@ -200,7 +203,7 @@ export const SchedulesPage: React.FC = () => {
     })
   }, [schedules, tab, workerFilter, departmentFilter, search])
   const page = usePagination(filtered, 25, `${tab}|${workerFilter}|${departmentFilter}|${search}`)
-  const activeCount = schedules.filter((s) => s.isActive).length
+  const activeCount = schedules.filter((s) => s.isActive && !s.workerDisabled).length
 
   const openNew = () => {
     const firstWorker = workers[0]
@@ -286,8 +289,20 @@ export const SchedulesPage: React.FC = () => {
     }))
   }
 
-  const onTargetTypeChange = (targetType: 'WORKER' | 'MACHINE') => {
-    if (targetType === 'WORKER') {
+  const onTargetTypeChange = (targetType: TargetType) => {
+    if (targetType === 'DEPARTMENT') {
+      const targetShift = resolveShift(form.shiftId, null)
+      setForm((f) => ({
+        ...f,
+        targetType,
+        workerId: '',
+        machineId: '',
+        departmentId: f.departmentId || departments[0]?.id || '',
+        shiftId: targetShift?.id ?? f.shiftId,
+        startTime: targetShift?.startTime ?? f.startTime,
+        endTime: targetShift?.endTime ?? f.endTime
+      }))
+    } else if (targetType === 'WORKER') {
       const w = workers.find((u) => u.id === form.workerId) ?? workers[0]
       const targetShift = resolveShift(w?.shiftId, w?.id)
       setForm((f) => ({
@@ -339,62 +354,138 @@ export const SchedulesPage: React.FC = () => {
     }))
   }
 
+  /** Active workers of the chosen department whose quality role covers the chosen module. */
+  const departmentWorkers = useMemo(
+    () =>
+      form.targetType !== 'DEPARTMENT' || !form.departmentId
+        ? []
+        : workers.filter((w) => {
+            const role = w.workerQualityRole ?? 'IPQC'
+            return w.departmentId === form.departmentId && (role === 'BOTH' || role === form.module)
+          }),
+    [workers, form.targetType, form.departmentId, form.module]
+  )
+
   const interval = Number(form.intervalMinutes)
   const intervalValid = Number.isInteger(interval) && interval >= 5 && interval <= 1440
   const windowValid = HHMM.test(form.startTime) && HHMM.test(form.endTime) && form.startTime !== form.endTime
 
+  /** The checks picked in the form: several when adding, one when editing. */
+  const pickedActivityIds = form.activityId ? form.activityId.split(',').filter(Boolean) : []
+  /** How many schedules the Create button makes: one per check, times the workers for a department. */
+  const newCount = Math.max(pickedActivityIds.length, 1) * (form.targetType === 'DEPARTMENT' ? departmentWorkers.length : 1)
+  const activityName = (id: string) => activities.find((a) => a.id === id)?.name ?? 'Check'
+
+  /** Adds each schedule in turn; one that already exists is counted, not treated as an error. */
+  const createMany = async (items: { label: string; body: Record<string, unknown> }[]) => {
+    setSaving(true)
+    setFormError(null)
+    let created = 0
+    let existing = 0
+    const failed: string[] = []
+    for (const { label, body } of items) {
+      try {
+        await api.post('/api/schedules', body)
+        created++
+      } catch (err) {
+        if ((err as { status?: number })?.status === 409) existing++
+        else failed.push(`${label}: ${errorText(err)}`)
+      }
+    }
+    setSaving(false)
+    schedulesApi.reload()
+    const summary = `${created} created${existing ? `, ${existing} already existed` : ''}${failed.length ? `, ${failed.length} failed` : ''}`
+    if (failed.length) {
+      setFormError(`${summary}. ${failed.join(' · ')}`)
+      return
+    }
+    notify('success', created === 1 && !existing ? 'Schedule created' : 'Schedules added', summary)
+    setEditing(null)
+  }
+
+  /** One schedule per picked check for each worker of the department whose quality role covers the module, each on the worker's own shift. */
+  const addForDepartment = async () => {
+    if (!form.departmentId) return setFormError('Choose a department')
+    if (pickedActivityIds.length === 0) return setFormError('Choose at least one check name')
+    if (!intervalValid) return setFormError('Frequency must be a whole number of minutes between 5 and 1440')
+    if (departmentWorkers.length === 0) return setFormError(`No active ${form.module} workers in this department`)
+    const fallback = shifts.find((s) => s.id === form.shiftId)
+    if (departmentWorkers.some((w) => !w.shiftId) && !fallback) return setFormError('Some workers have no shift: choose a shift for them')
+
+    await createMany(
+      departmentWorkers.flatMap((w) => {
+        const shift = shifts.find((s) => s.id === w.shiftId) ?? fallback!
+        return pickedActivityIds.map((activityId) => ({
+          label: `${w.name} · ${activityName(activityId)}`,
+          body: {
+            workerId: w.id,
+            module: form.module,
+            departmentId: form.departmentId,
+            activityId,
+            machineId: null,
+            shiftId: shift.id,
+            mode: form.mode,
+            intervalMinutes: interval,
+            startTime: shift.startTime,
+            endTime: shift.endTime,
+            isActive: form.isActive
+          }
+        }))
+      })
+    )
+  }
+
   const submit = async (e: React.SyntheticEvent) => {
     e.preventDefault()
+    if (form.targetType === 'DEPARTMENT') return addForDepartment()
     if (!form.shiftId) return setFormError('Choose a shift for this schedule')
     if (form.targetType === 'WORKER') {
       if (!form.workerId) return setFormError('Choose a worker')
-      if (!form.activityId) return setFormError('Choose a check name')
+      if (pickedActivityIds.length === 0) return setFormError('Choose a check name')
       if (!windowValid) return setFormError('Valid start and end times are required from the selected shift')
       if (!intervalValid) return setFormError('Frequency must be a whole number of minutes between 5 and 1440')
     } else {
       if (!form.machineId) return setFormError('Choose a machine')
-      if (!form.activityId) return setFormError('Choose a check type')
+      if (pickedActivityIds.length === 0) return setFormError('Choose a check type')
       if (!windowValid) return setFormError('Valid start and end times are required from the selected shift')
       if (!intervalValid) return setFormError('Frequency must be between 5 and 1440 minutes')
+    }
+
+    let finalShiftId = form.shiftId
+    let finalStartTime = form.startTime
+    let finalEndTime = form.endTime
+    if (form.targetType === 'WORKER') {
+      const w = workers.find((u) => u.id === form.workerId)
+      const targetShift = shifts.find((s) => s.id === w?.shiftId)
+      if (targetShift) {
+        finalShiftId = targetShift.id
+        finalStartTime = targetShift.startTime
+        finalEndTime = targetShift.endTime
+      }
+    }
+    const bodyFor = (activityId: string) => ({
+      workerId: form.targetType === 'WORKER' ? form.workerId : null,
+      module: form.module,
+      departmentId: form.departmentId || null,
+      activityId,
+      machineId: form.targetType === 'MACHINE' ? form.machineId : null,
+      shiftId: finalShiftId,
+      mode: form.mode,
+      intervalMinutes: interval,
+      startTime: finalStartTime,
+      endTime: finalEndTime,
+      isActive: form.isActive
+    })
+    if (editing === 'new') {
+      await createMany(pickedActivityIds.map((id) => ({ label: activityName(id), body: bodyFor(id) })))
+      return
     }
 
     setSaving(true)
     setFormError(null)
     try {
-      let finalShiftId = form.shiftId
-      let finalStartTime = form.startTime
-      let finalEndTime = form.endTime
-
-      if (form.targetType === 'WORKER') {
-        const w = workers.find((u) => u.id === form.workerId)
-        if (w?.shiftId) {
-          const targetShift = shifts.find((s) => s.id === w.shiftId)
-          if (targetShift) {
-            finalShiftId = targetShift.id
-            finalStartTime = targetShift.startTime
-            finalEndTime = targetShift.endTime
-          }
-        }
-      }
-
-      const body = {
-        workerId: form.targetType === 'WORKER' ? form.workerId : null,
-        module: form.module,
-        departmentId: form.departmentId || null,
-        activityId: form.activityId,
-        machineId: form.targetType === 'MACHINE' ? form.machineId : null,
-        shiftId: finalShiftId,
-        mode: form.mode,
-        intervalMinutes: interval,
-        startTime: finalStartTime,
-        endTime: finalEndTime,
-        isActive: form.isActive
-      }
-      if (editing === 'new') {
-        await api.post('/api/schedules', body)
-        notify('success', 'Schedule created', 'Check reminders will be generated based on the configured schedule.')
-      } else if (editing) {
-        await api.put(`/api/schedules/${editing.id}`, body)
+      if (editing) {
+        await api.put(`/api/schedules/${editing.id}`, bodyFor(form.activityId))
         notify('success', 'Schedule updated', 'Upcoming checks were updated; completed history is kept.')
       }
       setEditing(null)
@@ -419,7 +510,7 @@ export const SchedulesPage: React.FC = () => {
 
   // Filtered check activities for the selected module
   const currentWorker = workers.find((w) => w.id === form.workerId)
-  const workerAllowedModules: QualityModule[] = currentWorker?.workerQualityRole === 'BOTH'
+  const workerAllowedModules: QualityModule[] = form.targetType !== 'WORKER' || currentWorker?.workerQualityRole === 'BOTH'
     ? ['IPQC', 'QC']
     : currentWorker?.workerQualityRole === 'QC'
       ? ['QC']
@@ -428,7 +519,7 @@ export const SchedulesPage: React.FC = () => {
   const eligibleActivities = useMemo(() => {
     return activities.filter((a) => {
       if (a.module !== form.module) return false
-      if (!a.isActive && a.id !== form.activityId) return false
+      if (!a.isActive && !form.activityId.split(',').includes(a.id)) return false
       return true
     })
   }, [activities, form.module, form.activityId])
@@ -576,7 +667,12 @@ export const SchedulesPage: React.FC = () => {
                           {s.lastSubmittedAt && <span className="block text-[13px] text-ink-muted">Last submitted {formatDateTime(s.lastSubmittedAt)}</span>}
                         </td>
                         <td>
-                          <StatusBadge status={s.isActive ? 'ACTIVE' : 'Paused'} size="sm" />
+                          <StatusBadge status={!s.isActive ? 'Paused' : s.workerDisabled ? 'DISABLED' : 'ACTIVE'} size="sm" />
+                          {s.isActive && s.workerDisabled && (
+                            <span className="block mt-0.5 text-[12.5px] text-ink-muted" title="Starts again when the worker's access is turned back on in Workers & Users">
+                              Worker access is off
+                            </span>
+                          )}
                         </td>
                         {canWrite && (
                           <td className="text-right whitespace-nowrap" data-label="">
@@ -613,7 +709,9 @@ export const SchedulesPage: React.FC = () => {
               Cancel
             </Button>
             <Button size="sm" variant="primary" type="submit" form="schedule-form" loading={saving}>
-              {editing === 'new' ? 'Create Schedule' : 'Save Changes'}
+              {editing !== 'new'
+                ? 'Save Changes'
+                : `Create ${newCount} Schedule${newCount === 1 ? '' : 's'}`}
             </Button>
           </>
         }
@@ -626,10 +724,12 @@ export const SchedulesPage: React.FC = () => {
             <Field label="Schedule Target" required>
               <Select
                 value={form.targetType}
-                onChange={(e) => onTargetTypeChange(e.target.value as 'WORKER' | 'MACHINE')}
+                onChange={(e) => onTargetTypeChange(e.target.value as TargetType)}
               >
                 <option value="WORKER">Worker Schedule (Schedule-Based IPQC/QC)</option>
-                <option value="MACHINE">Machine Schedule (Legacy)</option>
+                {editing === 'new' && <option value="DEPARTMENT">Whole Department (every worker in it)</option>}
+                {/* Machine schedules are no longer offered; the option stays only to show an old one being edited. */}
+                {form.targetType === 'MACHINE' && <option value="MACHINE">Machine Schedule (Legacy)</option>}
               </Select>
             </Field>
 
@@ -654,6 +754,25 @@ export const SchedulesPage: React.FC = () => {
                   ))}
                 </Select>
               </Field>
+            ) : form.targetType === 'DEPARTMENT' ? (
+              <Field
+                label="Department"
+                required
+                hint={
+                  form.departmentId
+                    ? `${departmentWorkers.length} active ${form.module} worker${departmentWorkers.length === 1 ? '' : 's'} will get the picked checks`
+                    : undefined
+                }
+              >
+                <Select value={form.departmentId} onChange={(e) => set('departmentId', e.target.value)} autoFocus>
+                  <option value="">Choose department…</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             ) : (
               <Field label="Machine" required>
                 <Select value={form.machineId} onChange={(e) => set('machineId', e.target.value)} autoFocus>
@@ -673,6 +792,8 @@ export const SchedulesPage: React.FC = () => {
               hint={
                 form.targetType === 'WORKER' && currentWorker?.shiftId
                   ? `Automatically selected from ${currentWorker.name}'s assigned shift (${currentWorker.shiftName || selectedShift?.name || 'Shift'})`
+                  : form.targetType === 'DEPARTMENT'
+                    ? "Each worker gets their own assigned shift; this one is used only for workers with no shift"
                   : form.targetType === 'WORKER'
                     ? 'Worker has no assigned shift in Workers master. Please select a shift.'
                     : 'Start and End times are taken directly from this shift'
@@ -706,42 +827,60 @@ export const SchedulesPage: React.FC = () => {
               </Select>
             </Field>
 
-            <div className="col-span-1 sm:col-span-2">
-              <Field label="Department">
-                <Select value={form.departmentId} onChange={(e) => set('departmentId', e.target.value)}>
-                  <option value="">Choose department (or inherit from check)…</option>
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
+            {form.targetType !== 'DEPARTMENT' && (
+              <div className="col-span-1 sm:col-span-2">
+                <Field label="Department">
+                  <Select value={form.departmentId} onChange={(e) => set('departmentId', e.target.value)}>
+                    <option value="">Choose department (or inherit from check)…</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              </div>
+            )}
 
             <div className="col-span-1 sm:col-span-2">
-              <Field label="Check Name / Parameters" required hint={`Configured ${form.module} check parameters`}>
-                <Select value={form.activityId} onChange={(e) => set('activityId', e.target.value)}>
-                  <option value="">Choose a check configuration…</option>
-                  {eligibleActivities.map((a) => {
-                    const paramsList = a.parameters
-                      .filter((p) => p.isEnabled)
-                      .map((p) => p.name)
-                      .join(', ')
-                    return (
-                      <option key={a.id} value={a.id}>
-                        {a.name} ({a.module}) — {paramsList || 'No parameters'}
-                      </option>
-                    )
-                  })}
-                </Select>
-                {activities.find((a) => a.id === form.activityId) && (
-                  <div className="mt-2 p-2.5 rounded-md bg-subtle/60 border border-line text-[13.5px]">
+              <Field
+                label="Check Name / Parameters"
+                required
+                hint={editing === 'new' ? `Pick one or more ${form.module} checks; each becomes its own schedule` : `Configured ${form.module} check parameters`}
+              >
+                {editing === 'new' ? (
+                  <MultiSelect
+                    hideLabel
+                    label="Check names"
+                    value={form.activityId}
+                    onChange={(v) => set('activityId', v)}
+                    allLabel="Choose checks…"
+                    className="w-full"
+                    options={eligibleActivities.map((a) => ({ value: a.id, label: `${a.name} (${a.module})` }))}
+                  />
+                ) : (
+                  <Select value={form.activityId} onChange={(e) => set('activityId', e.target.value)}>
+                    <option value="">Choose a check configuration…</option>
+                    {eligibleActivities.map((a) => {
+                      const paramsList = a.parameters
+                        .filter((p) => p.isEnabled)
+                        .map((p) => p.name)
+                        .join(', ')
+                      return (
+                        <option key={a.id} value={a.id}>
+                          {a.name} ({a.module}) — {paramsList || 'No parameters'}
+                        </option>
+                      )
+                    })}
+                  </Select>
+                )}
+                {activities.filter((a) => pickedActivityIds.includes(a.id)).map((picked) => (
+                  <div key={picked.id} className="mt-2 p-2.5 rounded-md bg-subtle/60 border border-line text-[13.5px]">
                     <span className="font-semibold text-ink block mb-1">
-                      Parameters for this check ({activities.find((a) => a.id === form.activityId)!.parameters.filter((p) => p.isEnabled).length}):
+                      {pickedActivityIds.length > 1 ? picked.name : 'Parameters for this check'} ({picked.parameters.filter((p) => p.isEnabled).length}):
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {activities.find((a) => a.id === form.activityId)!.parameters
+                      {picked.parameters
                         .filter((p) => p.isEnabled)
                         .map((p, idx) => (
                           <span
@@ -757,7 +896,7 @@ export const SchedulesPage: React.FC = () => {
                         ))}
                     </div>
                   </div>
-                )}
+                ))}
               </Field>
             </div>
 

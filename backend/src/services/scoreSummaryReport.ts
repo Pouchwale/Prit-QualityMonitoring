@@ -5,6 +5,7 @@ import { db } from '../db/client'
 import { activities, departments, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
 import { addDays, dateKey, formatDateKey, formatLocalDate, formatLocalTime } from '../lib/time'
 import { rate, scoreOf } from './performance'
+import { notTestAccount } from './testAccounts'
 import { getCompanyPlantName } from './automatedReports'
 import { C, logoDataUri } from './crystalReportPdf'
 
@@ -101,6 +102,8 @@ export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; wor
   ]
   if (opts.where) conditions.push(opts.where)
   if (opts.workerIds?.length) conditions.push(inArray(qualityChecks.workerId, opts.workerIds))
+  // Test accounts are left out unless asked for by name (a test account's own report).
+  else conditions.push(notTestAccount(qualityChecks.workerId))
   // The worker's own department (as the report groups them); "none" = workers without one.
   const deptIds = (opts.departmentIds ?? []).filter((d) => d !== 'none')
   if (opts.departmentIds?.length) {

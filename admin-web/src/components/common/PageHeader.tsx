@@ -1,5 +1,8 @@
-import React from 'react'
+import React, { useContext } from 'react'
+import { useLocation } from 'react-router-dom'
+import { ModuleTabsSlot } from '../layout/ModuleTabs'
 import { InfoTip } from '../ui/Card'
+import { MODULES, tabFromPath, type ModuleId } from '../../lib/routes'
 
 interface PageHeaderProps {
   title: string
@@ -14,29 +17,52 @@ interface PageHeaderProps {
   tabs?: React.ReactNode
 }
 
+/** Each module's band colour: the brand colours in turn, so moving between modules is felt. */
+const BAND: Record<ModuleId, 'pink' | 'blue' | 'orange'> = {
+  monitoring: 'pink',
+  machines: 'orange',
+  reports: 'blue',
+  people: 'blue',
+  leave: 'pink',
+  setup: 'orange'
+}
+
 /**
- * Page title row (design-system/MASTER.md "Page header"): title with optional icon and info tip, a
- * one-line description, actions on the right and the module's view tabs below.
+ * Page title as a PouchWale header band: a full-width brand colour field with the module's name
+ * above a big ALL CAPS title, a one-line description, actions on the right and a zigzag edge below
+ * (index.css .page-band). The module's view tabs, when given, follow under the band.
  */
-export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, info, icon, actions, tabs }) => (
-  <div className="flex flex-col gap-3">
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div className="flex items-center gap-3 min-w-0">
-        {icon && (
-          <span className="hidden sm:flex w-11 h-11 shrink-0 rounded-full border border-line-strong bg-pw-pink text-pw-ink items-center justify-center" aria-hidden>
-            {icon}
-          </span>
-        )}
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-1.5 text-[28px] sm:text-[34px] text-ink">
-            {title}
-            {info && <InfoTip text={info} />}
-          </h1>
-          {description && <p className="text-[14.5px] font-semibold text-ink-muted mt-1 line-clamp-2">{description}</p>}
+export const PageHeader: React.FC<PageHeaderProps> = ({ title, description, info, icon, actions, tabs }) => {
+  const { pathname } = useLocation()
+  const moduleTabs = useContext(ModuleTabsSlot)
+  const tab = tabFromPath(pathname)
+  const moduleId = (Object.keys(MODULES) as ModuleId[]).find((id) => tab && MODULES[id].views.includes(tab))
+  const color = moduleId ? BAND[moduleId] : 'pink'
+  const eyebrow = moduleId && MODULES[moduleId].label.toLowerCase() !== title.toLowerCase() ? MODULES[moduleId].label : null
+  return (
+    <>
+      <div className="page-band" style={{ '--band': `var(--color-band-${color})` } as React.CSSProperties}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            {icon && (
+              <span className="hidden sm:flex w-12 h-12 shrink-0 rounded-full border-2 border-pw-ink bg-white text-pw-ink items-center justify-center shadow-[3px_3px_0_0_#111111]" aria-hidden>
+                {icon}
+              </span>
+            )}
+            <div className="min-w-0">
+              {eyebrow && <div className="text-[12.5px] font-extrabold uppercase tracking-[0.08em] text-white/90 mb-1.5">{eyebrow}</div>}
+              <h1 className="flex items-center gap-2 text-[30px] sm:text-[40px] lg:text-[46px] leading-[0.92] text-white [&_button]:text-white">
+                {title}
+                {info && <InfoTip text={info} />}
+              </h1>
+              {description && <p className="text-[15.5px] sm:text-[17px] font-bold text-white mt-2 max-w-[760px] line-clamp-2">{description}</p>}
+            </div>
+          </div>
+          {actions && <div className="page-band-actions flex items-center gap-2 flex-wrap">{actions}</div>}
         </div>
       </div>
-      {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
-    </div>
-    {tabs}
-  </div>
-)
+      {moduleTabs}
+      {tabs}
+    </>
+  )
+}

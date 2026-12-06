@@ -24,13 +24,14 @@ import {
   users,
 } from '../db/schema'
 import { byShiftName } from '../lib/shiftOrder'
-import { exceptionDetailsError, idParam, readingText, validItemCode, validReading } from '../lib/validate'
+import { exceptionDetailsError, idParam, itemCodesMatch, readingText, validItemCode, validReading, VISCOSITY_NA_ITEM_CODES, VISCOSITY_SKIPPED_REASON, viscosityNaRule } from '../lib/validate'
 import { badRequest, conflict, forbidden, notFound } from '../lib/http'
 import { requireModule } from '../lib/permissions'
 import { audit } from '../lib/audit'
 import { MINUTE, addDays, dateKey, parseDateKey, startOfDay } from '../lib/time'
 import { checkLocked, checkLockedMessage } from '../services/checkLock'
 import { countChecks, listChecks, type CheckDto } from '../services/checks'
+import { missedSeen, unseenMissed } from '../services/markMissed'
 import {
   MIN_MANUAL_WINDOW_MINUTES,
   currentSchedule,
@@ -172,7 +173,7 @@ export async function workableMachineIds(userId: string): Promise<string[]> {
   return rows.map((r) => r.id)
 }
 
-function openState(check: { status: CheckDto['status']; scheduledAt: Date; leaveExcuse?: CheckDto['leaveExcuse'] }): { canSubmit: boolean; message: string | null } {
+function openState(check: { status: CheckDto['status']; scheduledAt: Date; leaveExcuse?: CheckDto['leaveExcuse']; markedMissed?: CheckDto['markedMissed'] }): { canSubmit: boolean; message: string | null } {
   switch (check.status) {
     case 'DUE':
     case 'IN_PROGRESS':
@@ -189,7 +190,10 @@ function openState(check: { status: CheckDto['status']; scheduledAt: Date; leave
     case 'EXCEPTION':
       return { canSubmit: false, message: 'An exception was already raised for this check.' }
     case 'MISSED':
-      return { canSubmit: false, message: 'This check was missed. The time window is over.' }
+      return {
+        canSubmit: false,
+        message: check.markedMissed ? `Marked as missed by the Super Admin: ${check.markedMissed.reason}` : 'This check was missed. The time window is over.'
+      }
     case 'EXCUSED':
       return { canSubmit: false, message: check.leaveExcuse ? `This check was excused: your ${check.leaveExcuse.typeName} was approved.` : 'This check was excused: the machine breakdown was approved.' }
   }
@@ -218,6 +222,8 @@ function summary(check: CheckDto) {
     jobId: check.jobId,
     nextDueAt: check.nextDueAt,
     submittedAt: check.submittedAt,
+    /** Submitted, then marked as missed by the Super Admin: why (null otherwise). */
+    missedReason: check.markedMissed?.reason ?? null,
     ...openState(check)
   }
 }
@@ -1008,6 +1014,11 @@ workerRouter.post('/machines/:machineId/checks', async (req, res) => {
   let checkId: string | null = null
   let created = false
   if (scheduled) {
+    // A check that came with its machine (machine rotation) is done on that machine only.
+    if (scheduled.machineId && scheduled.machineId !== machineId) {
+      const [own] = await db.select({ name: machines.name }).from(machines).where(eq(machines.id, scheduled.machineId))
+      throw conflict(`This ${activity.name} check is for ${own?.name ?? 'another machine'}. Open it from your tasks.`)
+    }
     // A check is due for this schedule: the worker fills that one in.
     await db
       .update(qualityChecks)
@@ -1218,14 +1229,15 @@ workerRouter.get('/checks/history', ownHistory, async (req, res) => {
 
   const statuses =
     q.kind === 'CHECK' ? (['COMPLETED'] as const) : q.kind === 'EXCEPTION' ? (['EXCEPTION'] as const) : (['COMPLETED', 'EXCEPTION'] as const)
+  // One marked as missed afterwards stays in the history (shown as Missed), under what it was.
+  const ofKind = or(inArray(qualityChecks.status, [...statuses]), inArray(qualityChecks.missedFromStatus, [...statuses]))!
 
   // Dates filter on the submission time, which is what the worker sees in the list.
-  const submitted: SQL[] = [eq(qualityChecks.submittedById, req.user!.id)]
+  const submitted: SQL[] = [eq(qualityChecks.submittedById, req.user!.id), ofKind]
   if (from) submitted.push(gte(qualityChecks.submittedAt, from))
   if (to) submitted.push(lt(qualityChecks.submittedAt, to))
 
   const filters = {
-    statuses: [...statuses],
     machineId: q.machineId,
     departmentId: q.departmentId,
     where: and(...submitted)
@@ -1257,6 +1269,17 @@ workerRouter.get('/checks/history', ownHistory, async (req, res) => {
     total,
     totalPages
   })
+})
+
+/** Checks the Super Admin marked as missed that this worker has not been shown yet: the app's popup. */
+workerRouter.get('/missed-notices', async (req, res) => {
+  res.json(await unseenMissed(req.user!.id))
+})
+
+workerRouter.post('/missed-notices/:id/seen', async (req, res) => {
+  const { markedAt } = z.object({ markedAt: z.iso.datetime() }).parse(req.body)
+  await missedSeen(req.user!.id, idParam(req), new Date(markedAt))
+  res.status(204).end()
 })
 
 /** One submitted record with all its values and evidence. */
@@ -1328,7 +1351,15 @@ workerRouter.get('/checks/:id', async (req, res) => {
       rule: ruleText(p),
       /** False for a "only while a job is running" parameter when no job runs: it is auto N/A. */
       applicable: p.appliesWhen === 'ALWAYS' || !!job,
-      notApplicableReason: p.appliesWhen === 'JOB_RUNNING' && !job ? NO_JOB_REASON : null
+      notApplicableReason: p.appliesWhen === 'JOB_RUNNING' && !job ? NO_JOB_REASON : null,
+      /** Not Applicable only when every Item Code starts with one of these (IPQC Viscosity: FGLA, FGSL); null: any. */
+      naItemCodes: p.allowNa && viscosityNaRule(p.name, check.module) ? VISCOSITY_NA_ITEM_CODES : null,
+      /** The parameter's photo is still required when it is marked Not Applicable. */
+      naNeedsPhoto: p.allowNa && viscosityNaRule(p.name, check.module),
+      /** Left out of the form when every Item Code starts with one of these (IPQC Viscosity: FGLA, FGSL); null: never. */
+      skipItemCodes: viscosityNaRule(p.name, check.module) ? VISCOSITY_NA_ITEM_CODES : null,
+      /** When skipped, its photo is still asked: it is the check's only reading (the White Viscosity check). */
+      skipKeepsPhoto: viscosityNaRule(p.name, check.module) && params.length === 1
     })),
     naReasons,
     job,
@@ -1342,14 +1373,15 @@ workerRouter.get('/checks/:id', async (req, res) => {
       photoEvidence: r.photoEvidence,
       videoEvidence: r.videoEvidence,
       readingLabel: r.readingLabel,
-      readingUnit: r.readingUnit
+      readingUnit: r.readingUnit,
+      requiresResult: r.requiresResult
     })),
     /**
      * Item Code prefixes in use (Department Configuration), so the form shows the department a typed
      * Item Code will give the check before it is sent (the server decides it again on submit).
      */
     itemCodeDepartments: await db
-      .select({ prefix: departmentMappings.prefix, name: departments.name })
+      .select({ prefix: departmentMappings.prefix, name: departments.name, productName: departmentMappings.productName })
       .from(departmentMappings)
       .innerJoin(departments, eq(departmentMappings.departmentId, departments.id))
       .where(and(eq(departmentMappings.isActive, true), eq(departments.isActive, true))),
@@ -1585,11 +1617,31 @@ workerRouter.post('/checks/:id/submit', submitUpload, withStagedFiles, async (re
         continue
       }
 
+      if (viscosityNaRule(p.name, check.module ?? activity.module) && itemCodesMatch(itemCode, VISCOSITY_NA_ITEM_CODES)) {
+        // Label / Sleeve item: no White Viscosity. Not Applicable (an older app's reading is ignored); its
+        // photo is still asked when it is the check's only reading (the White Viscosity check).
+        if (params.length === 1) {
+          const photo = evidenceFor(`photo:${p.id}`, `${p.name} photo`)
+          if (photo) evidence.push(photo)
+          else if (p.requirePhoto) missingMedia.push(`${p.name} photo`)
+        }
+        valueRows.push({ ...base, ...notApplicableValue(VISCOSITY_SKIPPED_REASON, null) })
+        continue
+      }
+
       if (entry?.notApplicable) {
         if (!p.allowNa) throw badRequest(`${p.name} cannot be marked Not Applicable`)
         const reason = reasons.find((r) => r.id === entry.naReasonId)
         if (!reason || !reason.isActive) throw badRequest(`Choose a reason for ${p.name}`)
         if (reason.requiresRemark && !entry.naRemark) throw badRequest(`Please write a remark for ${p.name}`)
+        if (viscosityNaRule(p.name, check.module ?? activity.module)) {
+          if (!itemCodesMatch(itemCode, VISCOSITY_NA_ITEM_CODES)) {
+            throw badRequest(`${p.name} can be Not Applicable only for FGLA or FGSL Item Codes. Enter the reading for FGPO.`)
+          }
+          const photo = evidenceFor(`photo:${p.id}`, `${p.name} photo`)
+          if (photo) evidence.push(photo)
+          else if (p.requirePhoto || p.isRequired) missingMedia.push(`${p.name} photo`)
+        }
         valueRows.push({ ...base, ...notApplicableValue(reason.label, entry.naRemark ?? null) })
         continue
       }
@@ -1764,6 +1816,8 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
         videoDurationSeconds: z.coerce.number().min(0).optional(),
         /** The reading the reason asks for (e.g. White Viscosity: the viscosity in sec), as typed. */
         readingValue: z.union([z.string().max(20), z.number()]).optional(),
+        /** Pass or Fail, when the reason asks for it (e.g. Registration). */
+        result: z.enum(['PASS', 'FAIL'], 'Choose Pass or Fail').optional(),
         deviceInfo: z.string().trim().max(200).optional()
       })
       .parse(req.body)
@@ -1771,6 +1825,11 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
     const reason = (await exceptionReasonsForWorker(req.user!.id)).find((r) => r.label === body.reason)
     if (!reason) throw badRequest('Please choose a reason')
     if (reason.requiresRemark && !body.remark) throw badRequest('Please write a remark')
+    // A reason that asks for Pass or Fail. An app without the choice yet says how to get it.
+    if (reason.requiresResult && !body.result) {
+      throw badRequest(`Choose Pass or Fail for ${reason.label}. If you do not see this choice, close the app and open it again to update it.`)
+    }
+    const result = reason.requiresResult ? (body.result ?? null) : null
     // A reason that asks for a reading (Check Types → Exception reasons) cannot be sent without a valid one.
     const reading = reason.readingLabel
       ? {
@@ -1859,6 +1918,7 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
           reason: body.reason,
           remark: body.remark || null,
           ...(reading ?? {}),
+          result,
           status: 'RESOLVED'
         })
         .returning()
@@ -1869,7 +1929,7 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
         'SUBMIT_EXCEPTION',
         'QualityCheck',
         check.code,
-        { oldValue: { status: check.status }, newValue: { status: 'EXCEPTION', reason: body.reason, remark: body.remark, ...(reading ? { reading: readingText(reading) } : {}) } },
+        { oldValue: { status: check.status }, newValue: { status: 'EXCEPTION', reason: body.reason, remark: body.remark, ...(reading ? { reading: readingText(reading) } : {}), ...(result ? { result } : {}) } },
         tx
       )
     })
@@ -1877,8 +1937,8 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
 
     // A video is compressed after the answer is sent, as for checks.
     if (stored.some((m) => m.processing === 'PENDING')) res.once('finish', requestVideoProcessing)
-    const [result] = await listChecks({ ids: [checkId] })
-    res.json(summary(result))
+    const [saved] = await listChecks({ ids: [checkId] })
+    res.json(summary(saved))
   } catch (err) {
     if (!committed) await removeStored(stored)
     throw err

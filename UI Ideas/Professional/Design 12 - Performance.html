@@ -1,0 +1,187 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--y:#F3E33F;--p:#FE4587;--ink:#111;--mut:#4A4A4A;--g:#1f9d55;--gbg:#E3F6EA;--pbg:#FFE9F1;--ybg:#FFF8C7}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1280px;background:#fff;font-family:Mulish,"Segoe UI",Arial,sans-serif;color:var(--ink);padding:24px 32px}
+.idea{display:none}
+h1{font-family:Mada,"Segoe UI",Arial,sans-serif;font-weight:900;text-transform:uppercase;font-size:28px;line-height:1}
+.why{font-size:15px;font-weight:600;color:var(--mut);margin:6px 0 16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.tag{display:inline-block;font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:6px 14px;border-radius:999px;border:2px solid var(--ink);margin-bottom:10px}
+.before .tag{background:#fff}.after .tag{background:var(--y)}
+.box{border:2px solid var(--ink);border-radius:14px;padding:14px;min-height:500px;box-shadow:4px 4px 0 0 var(--ink);background:#fff}
+.after .box{background:#FFFDF0}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sp{margin-left:auto}
+.sm{font-size:12px;color:var(--mut);font-weight:600}
+.xs{font-size:11px;color:var(--mut);font-weight:600}
+.h2{font-weight:800;font-size:14px;margin:10px 0 6px}
+.pill{border:2px solid var(--ink);border-radius:999px;padding:5px 12px;font-weight:800;font-size:12px;background:#fff;display:inline-block}
+.pk{background:var(--p);color:#fff}.ik{background:var(--ink);color:#fff}
+.field{border:1.5px solid #999;border-radius:8px;padding:5px 8px;font-size:11px;font-weight:600;background:#fff;display:inline-block;color:#333}
+.lab{font-size:10px;color:#777;font-weight:700;display:block;margin-bottom:2px}
+.f{display:inline-block;margin-right:6px;margin-bottom:6px;vertical-align:bottom}
+.card{border:1.5px solid #bbb;border-radius:10px;padding:8px;background:#fff}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:8px 0}
+.stat .v{font-size:20px;font-weight:800}.stat .l{font-size:10px;color:#666;font-weight:700}.stat .m{font-size:9px;color:#888}
+.donut{width:86px;height:86px;border-radius:50%;background:conic-gradient(var(--g) 0 62%,var(--y) 62% 80%,var(--p) 80% 95%,#ccc 95%);display:flex;align-items:center;justify-content:center}
+.donut span{width:56px;height:56px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.bar{height:9px;border-radius:5px;display:flex;overflow:hidden;background:#eee}
+.bar i{display:block;height:100%}
+.g{background:var(--g)}.y{background:var(--y)}.p{background:var(--p)}.gr{background:#ccc}
+table{border-collapse:collapse;width:100%;font-size:11px}
+th{font-size:10px;color:#666;text-align:left;padding:3px 4px;border-bottom:1.5px solid #bbb}
+td{padding:4px;border-bottom:1px solid #e3e3e3}
+.sq{display:inline-block;width:18px;height:18px;border-radius:4px;border:1.5px solid var(--ink);margin-right:2px;vertical-align:middle;font-size:9px;font-weight:800;text-align:center;line-height:15px}
+.big{font-family:Mada,Arial;font-weight:900;font-size:40px;line-height:1}
+.hero{border:2px solid var(--ink);border-radius:14px;background:#fff;padding:14px;box-shadow:4px 4px 0 0 var(--ink);margin:12px 0}
+.wk{border:2px solid var(--ink);border-radius:12px;background:#fff;padding:10px 12px;margin-bottom:8px;display:flex;align-items:center;gap:12px}
+.wk .n{font-weight:800;font-size:15px}
+.sc{font-family:Mada,Arial;font-weight:900;font-size:24px;min-width:56px;text-align:right}
+.red{color:#D52A6C}.grn{color:var(--g)}.amb{color:#A08A00}
+.legend{font-size:11px;font-weight:700;color:var(--mut)}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 10px;vertical-align:-1px}
+.note{border:2px dashed var(--ink);border-radius:12px;padding:10px 12px;background:#fff;margin-top:10px;font-size:13px}
+.tabs{display:flex;gap:6px;margin:10px 0}
+.panel{border:2px solid var(--ink);border-radius:14px;background:#fff;padding:14px;box-shadow:4px 4px 0 0 var(--ink)}
+.foot{margin-top:14px;font-size:12px;color:#6b6b6b;text-align:center;font-weight:600}
+.dim{opacity:.35}
+</style></head><body>
+
+<!-- ============ BEFORE (shared) ============ -->
+<template id="before">
+<div class="before"><span class="tag">Abhi</span><div class="box">
+  <div class="row"><b style="font-size:16px">Worker Performance</b><span class="sp pill pk" style="font-size:10px">Photos</span><span class="pill" style="font-size:10px">↻</span></div>
+  <div class="row" style="margin-top:6px"><b style="font-size:12px">Period summary</b><span class="sp xs">The filters apply to every section below · 30 Nov – 6 Dec</span></div>
+  <div class="card" style="margin-top:4px">
+    <span class="f"><span class="lab">From</span><span class="field">30-11-2026</span></span><span class="f"><span class="lab">To</span><span class="field">06-12-2026</span></span>
+    <span class="f"><span class="field">Today | Week | 7d | 30d</span></span>
+    <span class="f"><span class="lab">Check type</span><span class="field">All check types ▾</span></span><span class="f"><span class="lab">Worker</span><span class="field">All workers ▾</span></span>
+    <span class="f"><span class="field">More filters</span></span><span class="f"><span class="field">Reset</span></span>
+  </div>
+  <div class="stats">
+    <div class="card stat"><div class="l">WORKERS</div><div class="v">6</div><div class="m">In this period</div></div>
+    <div class="card stat"><div class="l">ASSIGNED</div><div class="v">412</div><div class="m">9 still open</div></div>
+    <div class="card stat"><div class="l">COMPLETED</div><div class="v">255</div><div class="m">62% completion</div></div>
+    <div class="card stat"><div class="l">EXCEPTIONS</div><div class="v">74</div><div class="m">Counted as done</div></div>
+    <div class="card stat"><div class="l">MISSED</div><div class="v red">62</div><div class="m">Not done in time</div></div>
+  </div>
+  <div class="row" style="align-items:stretch;gap:6px">
+    <div class="card" style="flex:5"><div class="xs">Total score · All shown workers</div><div class="row" style="margin-top:6px"><div class="donut"><span>-15%</span></div>
+      <div style="flex:1"><div class="xs">Completion <b style="float:right">80%</b></div><div class="bar" style="margin:4px 0"><i class="g" style="width:80%"></i></div>
+      <div class="xs">Completed 62% · 255</div><div class="xs">Exceptions 18% · 74</div><div class="xs">Missed 15% · 62</div><div class="xs">Open 2% · 9</div></div></div></div>
+    <div class="card" style="flex:7"><div class="xs">Score ranking · Lowest score first</div>
+      <div style="margin-top:6px">
+        <div class="xs">krunal nai <span style="float:right">-34%</span></div><div class="bar" style="margin:2px 0 5px"><i class="g" style="width:45%"></i><i class="y" style="width:21%"></i><i class="p" style="width:34%"></i></div>
+        <div class="xs">vajidmahammad.m <span style="float:right">-22%</span></div><div class="bar" style="margin:2px 0 5px"><i class="g" style="width:58%"></i><i class="y" style="width:20%"></i><i class="p" style="width:22%"></i></div>
+        <div class="xs">Afjalkhan baloch <span style="float:right">-11%</span></div><div class="bar" style="margin:2px 0 5px"><i class="g" style="width:70%"></i><i class="y" style="width:19%"></i><i class="p" style="width:11%"></i></div>
+        <div class="xs">parth.j <span style="float:right">-4%</span></div><div class="bar" style="margin:2px 0 5px"><i class="g" style="width:82%"></i><i class="y" style="width:14%"></i><i class="p" style="width:4%"></i></div>
+      </div></div>
+  </div>
+  <div class="h2" style="border-top:1px solid #ddd;padding-top:6px">Overall score <span class="xs" style="float:right">From each worker's first check up to today · follows the filters, not the dates</span></div>
+  <div class="card"><table><tr><th>Worker</th><th>Assigned</th><th>Done</th><th>Exc.</th><th>Missed</th><th>Score</th></tr>
+    <tr><td>krunal nai</td><td>1,204</td><td>690</td><td>201</td><td>313</td><td class="red">-26%</td></tr>
+    <tr><td>vajidmahammad.m</td><td>980</td><td>702</td><td>130</td><td>148</td><td class="red">-15%</td></tr>
+    <tr><td>Afjalkhan baloch</td><td>1,190</td><td>901</td><td>170</td><td>119</td><td class="amb">-10%</td></tr></table></div>
+  <div class="h2" style="border-top:1px solid #ddd;padding-top:6px">Weekly scores <span class="xs" style="float:right">Sunday to Saturday · follows the filters · shows the week of the To date…</span></div>
+  <div class="card"><table><tr><th>Worker</th><th>Su</th><th>Mo</th><th>Tu</th><th>We</th><th>Th</th><th>Fr</th><th>Sa</th><th>Week</th></tr>
+    <tr><td>krunal nai</td><td>-20</td><td>-41</td><td>-30</td><td>-38</td><td>-29</td><td>-36</td><td>·</td><td class="red">-34</td></tr>
+    <tr><td>vajidmahammad.m</td><td>-10</td><td>-25</td><td>-22</td><td>-18</td><td>-30</td><td>-21</td><td>·</td><td class="red">-22</td></tr></table></div>
+</div></div>
+</template>
+
+<!-- ============ IDEA 1: one score strip ============ -->
+<div class="idea" id="i1"><h1>Idea 1: one score, one bar, no repeats</h1>
+<div class="why">Abhi same numbers 3 baar dikhte hain: 5 stat cards, donut, aur uske neeche list. Naya: ek bada score, ek bar jisme done / exception / missed, aur sirf dates upar.</div>
+<div class="cols"><div data-before></div>
+<div class="after"><span class="tag">Naya</span><div class="box">
+  <div class="row"><b style="font-size:18px;font-family:Mada,Arial;font-weight:900;text-transform:uppercase">Worker Performance</b><span class="sp pill pk">Photos</span></div>
+  <div class="row" style="margin-top:12px"><span class="pill">Today</span><span class="pill ik">This week</span><span class="pill">7 days</span><span class="pill">30 days</span><span class="pill">Dates</span><span class="sp pill">More filters</span></div>
+  <div class="hero">
+    <div class="row" style="align-items:flex-end"><div><div class="xs" style="text-transform:uppercase;letter-spacing:.05em">Score · 6 workers · this week</div><div class="big red">-15%</div></div>
+      <div class="sp" style="text-align:right"><div style="font-size:14px;font-weight:800">329 of 412 checks done</div><div class="sm">9 still open, not counted yet</div></div></div>
+    <div class="bar" style="height:22px;border:2px solid var(--ink);border-radius:8px;margin-top:12px"><i class="g" style="width:62%"></i><i class="y" style="width:18%"></i><i class="p" style="width:15%"></i><i class="gr" style="width:5%"></i></div>
+    <div class="row" style="margin-top:8px;font-size:13px;font-weight:700"><span><b class="grn">255</b> done</span><span>·</span><span><b class="amb">74</b> with exception</span><span>·</span><span><b class="red">62</b> missed</span></div>
+  </div>
+  <div class="note"><b>Hata diya:</b> 5 stat cards, donut chart, completion bar aur status list. Inke saare numbers is ek card mein aa gaye.</div>
+</div></div></div>
+<div class="foot">Mock-up with made-up numbers</div></div>
+
+<!-- ============ IDEA 2: one worker list ============ -->
+<div class="idea" id="i2"><h1>Idea 2: one list of workers</h1>
+<div class="why">Abhi workers 3 jagah alag-alag hain: Score ranking, Overall score table, Weekly scores table. Naya: ek hi list, sabse kam score upar. Har row mein is hafte ka score, 7 din ke dabbe, aur shuru se ab tak ka score.</div>
+<div class="cols"><div data-before></div>
+<div class="after"><span class="tag">Naya</span><div class="box">
+  <div class="row"><b style="font-size:14px">Look at these first</b><span class="sp legend"><b class="g"></b>0%<b class="y"></b>to -20%<b class="p"></b>below -20%</span></div>
+  <div style="margin-top:10px">
+  <div class="wk"><div style="flex:1"><div class="n">krunal nai</div><div class="sm">Pouch · 62 missed this week</div></div>
+    <div><span class="sq y">S</span><span class="sq p">M</span><span class="sq p">T</span><span class="sq p">W</span><span class="sq p">T</span><span class="sq p">F</span><span class="sq" style="border-style:dashed">S</span></div>
+    <div class="sc red">-34%</div><div class="xs" style="width:70px;text-align:right">since start<br><b>-26%</b></div></div>
+  <div class="wk"><div style="flex:1"><div class="n">vajidmahammad.m</div><div class="sm">IPQC (Print) · 31 missed</div></div>
+    <div><span class="sq y">S</span><span class="sq p">M</span><span class="sq p">T</span><span class="sq y">W</span><span class="sq p">T</span><span class="sq p">F</span><span class="sq" style="border-style:dashed">S</span></div>
+    <div class="sc red">-22%</div><div class="xs" style="width:70px;text-align:right">since start<br><b>-15%</b></div></div>
+  <div class="wk"><div style="flex:1"><div class="n">Afjalkhan baloch</div><div class="sm">Pouch · 14 missed</div></div>
+    <div><span class="sq y">S</span><span class="sq y">M</span><span class="sq y">T</span><span class="sq g">W</span><span class="sq y">T</span><span class="sq y">F</span><span class="sq" style="border-style:dashed">S</span></div>
+    <div class="sc amb">-11%</div><div class="xs" style="width:70px;text-align:right">since start<br><b>-10%</b></div></div>
+  <div class="wk"><div style="flex:1"><div class="n">parth.j</div><div class="sm">IPQC (Print) · 2 missed</div></div>
+    <div><span class="sq g">S</span><span class="sq g">M</span><span class="sq y">T</span><span class="sq g">W</span><span class="sq g">T</span><span class="sq g">F</span><span class="sq" style="border-style:dashed">S</span></div>
+    <div class="sc amb">-4%</div><div class="xs" style="width:70px;text-align:right">since start<br><b>-6%</b></div></div>
+  <div class="row" style="justify-content:center;margin-top:6px"><span class="pill">Show all 6 workers</span></div>
+  </div>
+  <div class="note"><b>Ek list, teen sections ki jagah.</b> Excel / PDF button list ke upar rahega.</div>
+</div></div></div>
+<div class="foot">Mock-up with made-up numbers</div></div>
+
+<!-- ============ IDEA 3: click a worker ============ -->
+<div class="idea" id="i3"><h1>Idea 3: click a worker, see why</h1>
+<div class="why">Abhi kisi worker ke missed checks dekhne ke liye Checks page par jaake filter lagana padta hai. Naya: worker par click karo, side mein uska hafta, kaun si checks miss hui aur photos.</div>
+<div class="cols"><div data-before></div>
+<div class="after"><span class="tag">Naya</span><div class="box" style="display:flex;gap:10px">
+  <div style="flex:1" class="dim">
+    <div class="wk"><div style="flex:1"><div class="n">krunal nai</div></div><div class="sc red">-34%</div></div>
+    <div class="wk"><div style="flex:1"><div class="n">vajidmahammad.m</div></div><div class="sc red">-22%</div></div>
+    <div class="wk"><div style="flex:1"><div class="n">Afjalkhan</div></div><div class="sc amb">-11%</div></div>
+  </div>
+  <div class="panel" style="flex:1.5">
+    <div class="row"><div><div style="font-family:Mada,Arial;font-weight:900;font-size:20px;text-transform:uppercase">krunal nai</div><div class="sm">Pouch · Shift A</div></div><span class="sp sc red">-34%</span></div>
+    <div class="tabs"><span class="pill ik">Scores</span><span class="pill">Photos</span><span class="pill">Videos</span></div>
+    <div class="xs" style="text-transform:uppercase">This week</div>
+    <div style="margin:6px 0 10px"><span class="sq y">S</span><span class="sq p">M</span><span class="sq p">T</span><span class="sq p">W</span><span class="sq p">T</span><span class="sq p">F</span><span class="sq" style="border-style:dashed">S</span></div>
+    <div class="xs" style="text-transform:uppercase">Missed the most</div>
+    <table style="margin-top:4px;font-size:12px"><tr><td>Pouch leak · zhoutai</td><td style="text-align:right"><b class="red">18</b></td></tr>
+      <tr><td>Pouch leak · three side seal</td><td style="text-align:right"><b class="red">15</b></td></tr>
+      <tr><td>Pouch leak · center seal</td><td style="text-align:right"><b class="red">12</b></td></tr></table>
+    <div class="row" style="margin-top:12px"><span class="pill">Open missed checks</span></div>
+  </div>
+</div></div></div>
+<div class="foot">Mock-up with made-up numbers</div></div>
+
+<!-- ============ IDEA 4: merge into Score Dashboard ============ -->
+<div class="idea" id="i4"><h1>Idea 4: one page, not two</h1>
+<div class="why">Score Dashboard aur Worker Performance dono worker ka score dikhate hain, alag design mein. Naya: Performance ko Score Dashboard mein mila do. Jo is page par extra hai (since start score, Excel / PDF) woh dashboard ke worker panel mein.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box">
+  <div class="row" style="gap:16px;align-items:stretch">
+    <div class="panel" style="flex:1"><b>Score Dashboard</b><div class="sm" style="margin:6px 0">Workers to look at, rings, missed, photos</div><div class="bar"><i class="g" style="width:60%"></i><i class="y" style="width:20%"></i><i class="p" style="width:20%"></i></div></div>
+    <div class="panel" style="flex:1"><b>Worker Performance</b><div class="sm" style="margin:6px 0">Stats, donut, ranking, overall table, weekly table</div><div class="bar"><i class="g" style="width:62%"></i><i class="y" style="width:18%"></i><i class="p" style="width:20%"></i></div></div>
+  </div>
+  <div class="note">Do sidebar entries, do alag filters, same sawaal: "kaun sa worker theek nahi kar raha?"</div>
+</div></div>
+<div class="after"><span class="tag">Naya</span><div class="box">
+  <div class="panel"><b style="font-size:16px">Score Dashboard</b>
+    <div class="sm" style="margin:6px 0 10px">Ek hi jagah: sabse kam score wale workers upar</div>
+    <div class="wk"><div style="flex:1"><div class="n">krunal nai</div><div class="sm">click → Scores · Photos · Videos</div></div><div class="sc red">-34%</div></div>
+    <div class="xs" style="text-transform:uppercase;margin-top:8px">Worker panel mein naya</div>
+    <div class="row" style="margin-top:6px"><span class="pill">Since start: -26%</span><span class="pill">This week ▢▢▢▢▢▢▢</span><span class="pill">Excel</span><span class="pill">PDF</span></div>
+  </div>
+  <div class="note"><b>Sidebar se "Performance" hat jaayega.</b> Purana link dashboard par le jaayega. Ye sabse simple hai, lekin sabse bada change bhi.</div>
+</div></div>
+</div>
+<div class="foot">Mock-up with made-up numbers</div></div>
+
+<script>
+var n=(location.search.match(/n=(\d)/)||[0,1])[1];
+var b=document.getElementById('before').innerHTML;
+document.querySelectorAll('[data-before]').forEach(function(e){e.outerHTML=b});
+document.getElementById('i'+n).style.display='block';
+</script></body></html>

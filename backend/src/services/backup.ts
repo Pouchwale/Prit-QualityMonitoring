@@ -43,6 +43,7 @@ import { config } from '../config'
 import { pool } from '../db/client'
 import { localParts } from '../lib/time'
 import { CALENDAR_DOCS_DIR } from './calendarYears'
+import { REPORT_CACHE_DIR } from './reportPhotoCache'
 
 // ------------------------------------------------------------------------------------- locations
 
@@ -64,7 +65,7 @@ const FORMAT_VERSION = 1
 /** The project's file folders that go in a backup. */
 function fileSets() {
   return [
-    { key: 'uploads', label: 'Photos, videos and evidence', dir: config.uploadDir, skip: new Set(['.tmp']) },
+    { key: 'uploads', label: 'Photos, videos and evidence', dir: config.uploadDir, skip: new Set(['.tmp', REPORT_CACHE_DIR]) },
     { key: 'calendar-documents', label: 'Plant Calendar documents', dir: CALENDAR_DOCS_DIR, skip: new Set<string>() },
     { key: 'report-outbox', label: 'Report emails as sent', dir: config.reportOutboxDir, skip: new Set<string>() }
   ]

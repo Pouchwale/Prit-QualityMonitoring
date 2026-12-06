@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { KeyboardAvoider, KeyboardAwareScrollView, useRevealInput, type KeyboardAwareScrollViewHandle } from '../utils/keyboard'
 import { ApiError, endJob, getCheckForm, getCheckRecord, getTodayChecks, sendAhead, submitCheck, submitException } from '../services/api'
 import { draftStorage } from '../services/storage'
+import { loadRecentCodes, rememberRecentCode, type RecentCode } from '../services/recentCodes'
 import { showDialog, showError, showMissingItems, showSuccess } from '../utils/dialog'
 import type { DialogItem } from '../components/ui/AppDialog'
 import { describeError } from '../utils/friendlyError'
@@ -24,7 +25,7 @@ import { ProgressBar } from '../components/ui/ProgressBar'
 import { Icon } from '../components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '../components/ui/LoadState'
 import { RadioMark } from '../components/RadioMark'
-import { hasMaterial, hasMeasures, materialAnswer, measureMissing, numberStatus, passFailAnswer } from '../components/ParameterField'
+import { PassFailInput, hasMaterial, hasMeasures, materialAnswer, measureMissing, numberStatus, passFailAnswer } from '../components/ParameterField'
 import { ParameterCard, needsPhoto, type NaChoice } from '../components/ParameterCard'
 import { EvidenceField } from '../components/EvidenceField'
 import { NaReasonSheet } from '../components/NaReasonSheet'
@@ -45,12 +46,25 @@ interface Props {
 /** Which camera is open and which multipart field the capture belongs to. */
 type CameraTarget = { mode: 'photo' | 'video'; field: string; label: string }
 
+/** Whether Not Applicable may be chosen for this Item Code (IPQC Viscosity: FGLA / FGSL only, as the server checks). */
+const naAllowedFor = (p: FormParameter, itemCode: string) =>
+  p.allowNa && (!p.naItemCodes?.length || (splitItemCodes(itemCode).length > 0 && splitItemCodes(itemCode).every((c) => p.naItemCodes!.some((x) => c.startsWith(x)))))
+
+/** Whether the Item Code takes this parameter off the form (White Viscosity on FGLA / FGSL items, as the server does). */
+const skippedFor = (p: FormParameter, itemCode: string) => {
+  const codes = splitItemCodes(itemCode)
+  return !!p.skipItemCodes?.length && codes.length > 0 && codes.every((c) => p.skipItemCodes!.some((x) => c.startsWith(x)))
+}
+
 const photoField = (parameterId: string) => `photo:${parameterId}`
 const videoField = (parameterId: string) => `video:${parameterId}`
 
 /** Everything a parameter still needs, empty when it is complete. */
 function whatIsMissing(p: FormParameter, value: string, na: NaChoice | null, media: Record<string, Capture>): string[] {
-  if (!p.applicable || na) return []
+  if (!p.applicable) return []
+  if (p.photoOnly) return needsPhoto(p) && !media[photoField(p.id)] ? ['Photo'] : []
+  // Not Applicable still needs its photo for some parameters (IPQC Viscosity).
+  if (na) return p.naNeedsPhoto && needsPhoto(p) && !media[photoField(p.id)] ? ['Photo'] : []
   const missing: string[] = []
   if (p.isRequired && p.type !== 'PHOTO' && !value.trim()) missing.push('Value')
   // A dropdown that asks for a material needs both halves before it counts as answered.
@@ -73,7 +87,9 @@ function whatIsMissing(p: FormParameter, value: string, na: NaChoice | null, med
  * Applicable automatically, so it counts towards the progress.
  */
 function isDone(p: FormParameter, value: string, na: NaChoice | null, media: Record<string, Capture>): boolean {
-  if (!p.applicable || na) return true
+  if (!p.applicable) return true
+  if (p.photoOnly) return !!media[photoField(p.id)] || !needsPhoto(p)
+  if (na) return whatIsMissing(p, value, na, media).length === 0
   const answered = !!value.trim() || !!media[photoField(p.id)] || !!media[videoField(p.id)]
   return answered && whatIsMissing(p, value, na, media).length === 0
 }
@@ -118,6 +134,11 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   // Check form
   const [itemCode, setItemCode] = useState('')
   const [jobNo, setJobNo] = useState('')
+  /** Item Codes / PO Nos. this worker sent this shift, offered with one tap (services/recentCodes.ts). */
+  const [recentCodes, setRecentCodes] = useState<RecentCode[]>([])
+  useEffect(() => {
+    loadRecentCodes().then(setRecentCodes).catch(() => undefined)
+  }, [])
   const [selectedMachineId, setSelectedMachineId] = useState('')
   const [machinesList, setMachinesList] = useState<{ id: string; name: string; code?: string }[]>([])
   const [machineModalOpen, setMachineModalOpen] = useState(false)
@@ -128,12 +149,18 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   const [naFor, setNaFor] = useState<FormParameter | null>(null)
   const [missing, setMissing] = useState<Record<string, string[]>>({})
   const [missingOverall, setMissingOverall] = useState<string[]>([])
+  /** Guided mode: 0 = Check details, 1..N = one reading each, N+1 = Whole check evidence (when the check has it). */
+  const [step, setStep] = useState(0)
 
   // Exception form
   const [reason, setReason] = useState<string | null>(null)
   const [remark, setRemark] = useState('')
   /** The reading the chosen reason asks for (e.g. White Viscosity: the viscosity), as typed. */
   const [readingValue, setReadingValue] = useState('')
+  /** Pass or Fail, when the chosen reason asks for it (e.g. Registration). */
+  const [exceptionResult, setExceptionResult] = useState<'PASS' | 'FAIL' | null>(null)
+  /** Sending without it was tried: it is drawn as still needed. */
+  const [resultMissing, setResultMissing] = useState(false)
   /** Readings typed earlier (before the app closed or the shift ended) were put back. */
   const [restoredDraft, setRestoredDraft] = useState(false)
   const [exceptionPhoto, setExceptionPhoto] = useState<Capture | null>(null)
@@ -227,6 +254,20 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   /** QC checks ask for the PO No. only; IPQC checks ask for the Item Code as well. */
   const asksItemCode = form?.check.module !== 'QC'
   const poLabel = asksItemCode ? 'PO No. / Item Code' : 'PO No.'
+  /** The Item Code the check is saved with: the job's during a job, otherwise the one typed. */
+  const checkItemCode = form?.job ? (form.job.itemCode ?? '') : form?.check.jobId && form.check.jobNo ? (form.check.itemCode ?? '') : itemCode
+
+  // A Not Applicable the Item Code no longer allows (changed to FGPO) is undone: the reading is needed.
+  useEffect(() => {
+    if (!form) return
+    const blocked = form.parameters.filter((p) => na[p.id] && !naAllowedFor(p, checkItemCode)).map((p) => p.id)
+    if (!blocked.length) return
+    setNa((prev) => {
+      const next = { ...prev }
+      for (const id of blocked) delete next[id]
+      return next
+    })
+  }, [form, na, checkItemCode])
 
   const hasInput = !!(
     Object.keys(media).length ||
@@ -238,6 +279,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     reason ||
     remark ||
     readingValue ||
+    exceptionResult ||
     exceptionPhoto ||
     exceptionVideo
   )
@@ -279,7 +321,16 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     if (err instanceof ApiError && err.status === 409) load()
   }
 
-  const parameters = form?.parameters ?? []
+  // The form follows the Item Code as it is typed: a Label / Sleeve item (FGLA, FGSL) has no White Viscosity.
+  // The White Viscosity check (its only reading) keeps the photo, with no reading.
+  const parameters = useMemo(
+    () =>
+      (form?.parameters ?? []).flatMap((p) =>
+        !skippedFor(p, checkItemCode) ? [p] : p.skipKeepsPhoto ? [{ ...p, photoOnly: true }] : []
+      ),
+    [form, checkItemCode]
+  )
+  const skippedNames = (form?.parameters ?? []).filter((p) => skippedFor(p, checkItemCode) && !p.skipKeepsPhoto).map((p) => p.name)
   const doneCount = useMemo(
     () => parameters.filter((p) => isDone(p, values[p.id] ?? '', na[p.id] ?? null, media)).length,
     [parameters, values, na, media]
@@ -288,6 +339,19 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     () => machinesList.find((m) => m.id === selectedMachineId),
     [machinesList, selectedMachineId]
   )
+
+  /**
+   * Guided mode: one reading per screen. Only for a check with 2 or more readings; with 0 or 1 the
+   * form is the one long page as before. Validation, photos, exceptions and submit are unchanged.
+   */
+  const guided = !!form && form.check.canSubmit && mode === 'check' && parameters.length >= 2
+  const hasWholeStep = !!form && (form.activity.requirePhoto || form.activity.requireVideo)
+  const lastStep = parameters.length + (hasWholeStep ? 1 : 0)
+  const stepNow = Math.min(step, lastStep)
+  const goStep = (n: number) => {
+    setStep(Math.max(0, Math.min(n, lastStep)))
+    scroller.current?.scrollTo({ y: 0, animated: false })
+  }
 
   /** After a failed submit: jump to the first card that still needs something. */
   const scrollToFirst = (parameterId: string | null) => {
@@ -330,14 +394,20 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     setMissingOverall(overall)
     if (Object.keys(perParameter).length || overall.length) {
       const first = parameters.find((p) => perParameter[p.id])
-      scrollToFirst(overall.length ? null : (first?.id ?? null))
+      if (guided) {
+        // Guided: open the step that still needs something (details, the first reading, or the whole check).
+        const detailsBad = overall.some((o) => o === 'PO No.' || o === 'Machine' || o === 'Item Code')
+        goStep(detailsBad ? 0 : first ? parameters.indexOf(first) + 1 : lastStep)
+      } else {
+        scrollToFirst(overall.length ? null : (first?.id ?? null))
+      }
       explainMissing(perParameter, overall)
       return
     }
 
     const submitValues: SubmitValue[] = []
     for (const p of parameters) {
-      if (!p.applicable) continue
+      if (!p.applicable || p.photoOnly) continue
       const choice = na[p.id]
       if (choice) {
         submitValues.push({
@@ -350,7 +420,11 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
         submitValues.push({ parameterId: p.id, value: values[p.id].trim() })
       }
     }
-    const files: EvidenceUpload[] = Object.entries(media).map(([field, capture]) => ({ field, capture }))
+    // Photos and videos of a reading the Item Code took off the form are not sent.
+    const shown = new Set(['photo', 'video', ...parameters.flatMap((p) => [photoField(p.id), videoField(p.id)])])
+    const files: EvidenceUpload[] = Object.entries(media)
+      .filter(([field]) => shown.has(field))
+      .map(([field, capture]) => ({ field, capture }))
 
     sendingRef.current = true
     setSending(true)
@@ -369,6 +443,8 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
         setProgress
       )
       dropDraft()
+      // Typed (not the job's): offered on the next check of this shift.
+      if (!form.job && !(form.check.jobId && form.check.jobNo)) rememberRecentCode(asksItemCode ? itemCode : '', jobNo).catch(() => undefined)
       setResult(submitted)
       if (submitted.askContinue && submitted.job) setAskJob(true)
       // Checks may have been cancelled or moved by this submission: rebuild the local alerts.
@@ -481,6 +557,9 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     // A reading the reason asks for: a number above 0 with at most 2 decimals (the server checks the same).
     const readingError = rule.reading ? readingProblem(readingValue, rule.reading) : null
     if (readingError) items.push(rule.reading!.label)
+    const needResult = rule.result && !exceptionResult
+    if (needResult) items.push('Pass or Fail')
+    setResultMissing(needResult)
     if (needPhoto) items.push('Photo')
     if (needVideo) items.push('Video')
     // Same rule and wording as the server (backend lib/validate.ts exceptionDetailsError).
@@ -515,10 +594,14 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
           ...(!reason ? [{ label: 'Reason', detail: 'Choose why the check could not be done', icon: 'list-outline' as const }] : []),
           ...(rule.remark && !remark.trim() ? [{ label: 'Remark', detail: 'Describe the problem', icon: 'create-outline' as const }] : []),
           ...(readingError && rule.reading ? [{ label: readingTitle(rule.reading), detail: readingError, icon: 'speedometer-outline' as const }] : []),
+          ...(needResult ? [{ label: `${reason} result`, detail: 'Choose Pass or Fail', icon: 'checkmark-circle-outline' as const }] : []),
           ...(needPhoto ? [{ label: 'Exception photo', detail: 'Photo required', icon: 'camera-outline' as const }] : []),
           ...(needVideo ? [{ label: 'Exception video', detail: 'Video required', icon: 'videocam-outline' as const }] : [])
         ],
-        fix: needPhoto
+        // With Pass or Fail still to choose, OK goes back to the form instead of on to the camera.
+        fix: needResult
+          ? undefined
+          : needPhoto
           ? { text: 'Take Photo', icon: 'camera-outline', onPress: () => setCamera({ mode: 'photo', field: 'exception', label: 'Exception photo' }) }
           : needVideo
           ? { text: 'Record Video', icon: 'videocam-outline', onPress: () => setCamera({ mode: 'video', field: 'exception-video', label: 'Exception video' }) }
@@ -538,6 +621,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
           remark: remark.trim(),
           // Only when the reason asks for it (a value typed for an earlier choice is left out).
           readingValue: rule.reading ? readingValue.trim() : undefined,
+          result: rule.result ? (exceptionResult ?? undefined) : undefined,
           // Only the evidence this reason asks for (something taken for an earlier choice is left out).
           photo: rule.photo !== 'OFF' ? exceptionPhoto : null,
           video: rule.video !== 'OFF' ? exceptionVideo : null,
@@ -549,6 +633,9 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
         setProgress
       )
       dropDraft()
+      if (!machineProblem && !form?.job && !(form?.check.jobId && form?.check.jobNo)) {
+        rememberRecentCode(asksItemCode ? itemCode : '', jobNo).catch(() => undefined)
+      }
       showSuccess('Exception recorded', 'The exception has been recorded.', () => onClose(true))
     } catch (err) {
       // The first try may have been recorded with only its answer lost.
@@ -646,8 +733,9 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   // The next photo/video to take, in form order: drawn in the accent tint so the next step is obvious.
   let nextStep: { parameterId: string; kind: 'photo' | 'video' } | null = null
   for (const p of parameters) {
-    if (!p.applicable || na[p.id]) continue
+    if (!p.applicable || (na[p.id] && !p.naNeedsPhoto)) continue
     if (needsPhoto(p) && !media[photoField(p.id)]) nextStep = { parameterId: p.id, kind: 'photo' }
+    else if (na[p.id]) continue
     else if (p.requireVideo && !media[videoField(p.id)]) nextStep = { parameterId: p.id, kind: 'video' }
     if (nextStep) break
   }
@@ -692,7 +780,14 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     (form.itemCodeDepartments ?? []).filter((m) => code.startsWith(m.prefix.toUpperCase())).sort((a, b) => b.prefix.length - a.prefix.length)[0]
   // Several Item Codes must be of one department (the server refuses a mix): a mix is shown as such.
   const typedDepartments = [...new Set(typedCodes.map((c) => departmentOf(c)?.name).filter((n): n is string => !!n))]
+  // What the typed Item Codes are (FGLA -> Label, FGSL -> Sleeve, FGPO -> Pouch), from Department Configuration.
+  const typedProducts = [...new Set(typedCodes.map((c) => departmentOf(c)?.productName).filter((n): n is string => !!n))]
   const departmentShown = typedDepartments.length > 1 ? `Different departments (${typedDepartments.join(', ')})` : typedDepartments[0] ?? check.departmentName
+
+  /** This shift's codes this form can use (a QC check asks the PO No. only: one chip per PO No.). */
+  const shiftCodes = asksItemCode
+    ? recentCodes
+    : recentCodes.filter((c, i) => c.jobNo && recentCodes.findIndex((o) => o.jobNo === c.jobNo) === i)
 
   /** Item Code, PO No. and machine: the same rows on the check form and the exception form. */
   const detailsGroup = (
@@ -742,11 +837,43 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
           onPress={() => setMachineModalOpen(true)}
         />
       )}
+      {typedProducts.length ? (
+        <LockedRow key="product" label="Product" value={typedProducts.join(', ')} note="set from the Item Code" />
+      ) : null}
       {departmentShown ? (
         <LockedRow key="department" label="Department" value={departmentShown} note={typedDepartments.length ? 'set from the Item Code' : 'set by the check type'} />
       ) : null}
     </ListGroup>
     {itemCodeBad && !machineOnly && asksItemCode ? <Text className="mt-2 px-4 text-[13px] font-medium text-missed">{ITEM_CODE_ERROR}</Text> : null}
+    {/* This shift's Item Codes / PO Nos.: one tap fills both; a new one is still typed above. */}
+    {!machineOnly && !jobFixed && shiftCodes.length ? (
+      <View className="mt-3 px-1">
+        <Text className="mb-2 px-3 text-[13px] font-semibold uppercase tracking-[0.4px] text-ink-muted">Used this shift: tap to fill</Text>
+        <View className="flex-row flex-wrap gap-2">
+          {shiftCodes.map((c) => {
+            const label = [asksItemCode ? c.itemCode : '', c.jobNo].filter(Boolean).join('  ·  ')
+            const chosen = (!asksItemCode || c.itemCode === itemCode.trim().toUpperCase()) && c.jobNo === jobNo.trim()
+            return (
+              <Pressable
+                key={`${c.itemCode}|${c.jobNo}`}
+                onPress={() => {
+                  if (asksItemCode) setItemCode(c.itemCode)
+                  setJobNo(c.jobNo)
+                  clearPoItem('Item Code')
+                  clearPoItem('PO No.')
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: chosen }}
+                accessibilityLabel={`Use ${label}`}
+                className={`min-h-[44px] justify-center rounded-full border-2 border-ink px-4 active:opacity-60 ${chosen ? 'bg-pw-pink' : 'bg-surface'}`}
+              >
+                <Text className={`text-[15px] font-semibold ${chosen ? 'text-white' : 'text-ink'}`}>{label}</Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      </View>
+    ) : null}
     </>
   )
 
@@ -778,7 +905,32 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                   {activity.name}
                 </Text>
                 <Text className="mt-1 text-[15px] text-ink-secondary">{startedBy}</Text>
-                {check.canSubmit && parameters.length > 0 ? (
+                {check.canSubmit && guided ? (
+                  <View className="mt-5 items-center">
+                    <View className="flex-row flex-wrap justify-center gap-2" accessibilityRole="tablist">
+                      {parameters.map((p, i) => {
+                        const current = stepNow === i + 1
+                        const done = isDone(p, values[p.id] ?? '', na[p.id] ?? null, media)
+                        return (
+                          <Pressable
+                            key={p.id}
+                            onPress={() => goStep(i + 1)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Reading ${i + 1}: ${p.name}`}
+                            accessibilityState={{ selected: current }}
+                            className={`h-9 w-9 items-center justify-center rounded-full border-2 border-ink ${current ? 'bg-pw-pink' : done ? 'bg-pw-yellow' : 'bg-surface'}`}
+                          >
+                            <Text className={`text-[14px] font-bold ${current ? 'text-white' : 'text-ink'}`}>{i + 1}</Text>
+                          </Pressable>
+                        )
+                      })}
+                    </View>
+                    <Text className="mt-2 text-[14px] font-medium text-ink-muted" accessibilityLiveRegion="polite">
+                      {stepNow === 0 ? `Check details · ${doneCount} of ${parameters.length} readings done` : stepNow <= parameters.length ? `Reading ${stepNow} of ${parameters.length}` : 'Whole check'}
+                    </Text>
+                  </View>
+                ) : null}
+                {check.canSubmit && !guided && parameters.length > 0 ? (
                   <View className="mt-5">
                     <ProgressBar done={doneCount} total={parameters.length} label={`${doneCount} of ${parameters.length} done`} />
                   </View>
@@ -802,17 +954,22 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                 />
               ) : (
                 <View className="gap-7">
-                  <View>
+                  {!guided || stepNow === 0 ? <View>
                     <SectionHeader title="Check details" />
                     {detailsGroup}
                     <Text className="mt-2 px-4 text-[13px] text-ink-muted">{detailsHelp}</Text>
-                  </View>
+                    {skippedNames.length ? (
+                      <Text className="mt-1 px-4 text-[13px] text-ink-muted" accessibilityLiveRegion="polite">
+                        {`${skippedNames.join(', ')} is not needed for FGLA / FGSL items.`}
+                      </Text>
+                    ) : null}
+                  </View> : null}
 
-                  {parameters.length > 0 && (
+                  {parameters.length > 0 && (!guided || (stepNow >= 1 && stepNow <= parameters.length)) && (
                     <View onLayout={(e) => (cardsTop.current = e.nativeEvent.layout.y)}>
-                      <SectionHeader title="Readings" detail={`${parameters.length}`} />
+                      <SectionHeader title={guided ? `Reading ${stepNow} of ${parameters.length}` : 'Readings'} detail={guided ? undefined : `${parameters.length}`} />
                       <View className="gap-3">
-                        {parameters.map((p, index) => (
+                        {parameters.map((p, index) => guided && index !== stepNow - 1 ? null : (
                           <ParameterCard
                             key={p.id}
                             parameter={p}
@@ -842,6 +999,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                                 label: p.name
                               })
                             }
+                            naAllowed={naAllowedFor(p, checkItemCode)}
                             onMarkNa={() => setNaFor(p)}
                             onClearNa={() =>
                               setNa((prev) => {
@@ -856,7 +1014,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                     </View>
                   )}
 
-                  {showOverallEvidence && (
+                  {showOverallEvidence && (!guided || stepNow === lastStep) && (
                     <View>
                       <SectionHeader title="Whole check" detail="Overall evidence" />
                       <View className="gap-3">
@@ -888,7 +1046,16 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
             {check.canSubmit && (
               <KeyboardAvoider>
                 <ActionBar>
-                <Button label={sending ? sendingLabel : 'Submit'} onPress={sendCheck} loading={sending} />
+                {guided && stepNow > 0 ? (
+                  <View className="mb-3">
+                    <Button label="Back" variant="secondary" size="compact" icon="chevron-back" onPress={() => goStep(stepNow - 1)} disabled={sending} />
+                  </View>
+                ) : null}
+                {guided && stepNow < lastStep ? (
+                  <Button label="Next" onPress={() => goStep(stepNow + 1)} />
+                ) : (
+                  <Button label={sending ? sendingLabel : 'Submit'} onPress={sendCheck} loading={sending} />
+                )}
                 {sending ? (
                   <View className="mt-3">
                     <ProgressBar done={Math.round(progress * 100)} total={100} />
@@ -923,7 +1090,12 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                       return (
                         <Pressable
                           key={r}
-                          onPress={() => setReason(r)}
+                          onPress={() => {
+                            // An answer belongs to the reason it was given for.
+                            if (r !== reason) setExceptionResult(null)
+                            setResultMissing(false)
+                            setReason(r)
+                          }}
                           accessibilityRole="radio"
                           accessibilityState={{ checked: selected }}
                           accessibilityLabel={r}
@@ -936,6 +1108,23 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                     })}
                   </ListGroup>
                 </View>
+
+                {/* Pass or Fail, when the reason asks for it (e.g. Registration): required. */}
+                {exceptionRule(reason, form?.exceptionReasonRules).result ? (
+                  <View>
+                    <SectionHeader title={`${reason} result`} detail="Required" />
+                    <PassFailInput
+                      value={exceptionResult ?? ''}
+                      forName={reason ?? ''}
+                      onChange={(v) => {
+                        setExceptionResult(v)
+                        setResultMissing(false)
+                      }}
+                      invalid={resultMissing}
+                    />
+                    {resultMissing ? <Text className="mt-2 px-4 text-[14px] font-medium text-missed">Choose Pass or Fail</Text> : null}
+                  </View>
+                ) : null}
 
                 <View>
                   <SectionHeader title={machineOnly && !noMachine ? 'Machine' : 'Check details'} detail={machineOnly && noMachine ? undefined : 'Required'} />
@@ -1287,6 +1476,7 @@ function exceptionRule(reason: string | null, rules?: ExceptionReasonRule[]) {
     remark: rule?.requiresRemark ?? reason === 'Other',
     photo: rule?.photoEvidence ?? 'REQUIRED',
     video: rule?.videoEvidence ?? 'OFF',
+    result: rule?.requiresResult ?? false,
     reading: rule?.readingLabel ? { label: rule.readingLabel, unit: rule.readingUnit ?? null } : null
   }
 }

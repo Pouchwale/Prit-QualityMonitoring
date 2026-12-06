@@ -1,10 +1,10 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
 import { z } from 'zod'
 import ExcelJS from 'exceljs'
 import { requireModule } from '../lib/permissions'
 import { badRequest } from '../lib/http'
 import { addDays, dateKey, formatDateKey, parseDateKey, startOfDay } from '../lib/time'
-import { overallScores, performanceScope, performanceFilterValues, performanceOf, scopeFilters, weeklyScores, workerPerformance, type DayScore } from '../services/performance'
+import { hourlyChecks, overallScores,performanceScope, performanceFilterValues, performanceOf, scopeFilters, weeklyScores, workerPerformance, type DayScore, type WorkFilters } from '../services/performance'
 import { assertWorkerInScope, scopedDepartmentId } from '../services/departmentScope'
 
 export const performanceRouter = Router()
@@ -37,11 +37,20 @@ const filterQuery = z.object({
   workerId: idList,
   machineId: idList,
   shiftId: idList,
-  activityId: z.uuid().optional(),
+  activityId: idList,
   jobId: z.uuid().optional(),
   jobNo: z.string().trim().max(60).optional(),
   departmentId: idList
 })
+
+/** The page's filters for the weekly and overall scores (their dates are their own), within the caller's scope. */
+async function workFilters(req: Request) {
+  const { workerId, machineId, shiftId, activityId, jobNo, departmentId } = filterQuery.parse(req.query)
+  const scope = await performanceScope(req.user!)
+  for (const id of workerId ?? []) await assertWorkerInScope(scope, id)
+  const filters: WorkFilters = { workerId, machineId, shiftId, activityId, jobNo, departmentId: scopedDepartmentId(scope, departmentId) }
+  return { scope, filters }
+}
 
 /** `date` alone is one day; `from`/`to` are inclusive dates; nothing given means today. */
 export function performanceRange(q: Pick<z.infer<typeof filterQuery>, 'date' | 'from' | 'to'>) {
@@ -109,7 +118,8 @@ performanceRouter.get('/filter-values', view, async (req, res) => {
 
 /**
  * Day-wise weekly scores (Sunday to Saturday) of every worker: Worker Performance view (the permission
- * matrix). `?week=YYYY-MM-DD` is any day of the week; nothing means this week.
+ * matrix). `?week=YYYY-MM-DD` is any day of the week; nothing means this week. The page's other
+ * filters (not its dates) apply to it, its Excel file and the overall scores.
  */
 const weekQuery = z.object({ week: z.string().optional() })
 function weekOf(q: z.infer<typeof weekQuery>) {
@@ -121,23 +131,43 @@ function weekOf(q: z.infer<typeof weekQuery>) {
 }
 
 performanceRouter.get('/weekly', view, async (req, res) => {
-  res.json(await weeklyScores(weekOf(weekQuery.parse(req.query)), undefined, await performanceScope(req.user!)))
+  const { scope, filters } = await workFilters(req)
+  res.json(await weeklyScores(weekOf(weekQuery.parse(req.query)), undefined, scope, filters))
+})
+
+/** Today's checks of every worker by hour (Dashboard strip), with the page's filters. */
+performanceRouter.get('/today-hours', view, async (req, res) => {
+  const { scope, filters } = await workFilters(req)
+  res.json(await hourlyChecks(new Date(), scope, filters))
 })
 
 /** Every worker's overall score, from their first check up to now: Worker Performance view. */
 performanceRouter.get('/overall', view, async (req, res) => {
-  res.json({ asOf: dateKey(new Date()), rows: await overallScores(undefined, new Date(), await performanceScope(req.user!)) })
+  const { scope, filters } = await workFilters(req)
+  res.json({ asOf: dateKey(new Date()), rows: await overallScores(undefined, new Date(), scope, filters) })
 })
 
 /** The same report as an Excel file (Worker Performance export): one row per worker, a cell per day and the week. */
 performanceRouter.get('/weekly.xlsx', requireModule('performance', 'export'), async (req, res) => {
-  const report = await weeklyScores(weekOf(weekQuery.parse(req.query)), undefined, await performanceScope(req.user!))
+  const { scope, filters } = await workFilters(req)
+  const report = await weeklyScores(weekOf(weekQuery.parse(req.query)), undefined, scope, filters)
+  // Says so in the file, so a filtered one is not taken for everyone's scores.
+  const filtered = (
+    [
+      ['department', filters.departmentId],
+      ['worker', filters.workerId],
+      ['machine', filters.machineId],
+      ['shift', filters.shiftId],
+      ['check type', filters.activityId],
+      ['PO No.', filters.jobNo]
+    ] as const
+  ).flatMap(([label, value]) => (value?.length ? [label] : []))
   const book = new ExcelJS.Workbook()
   const sheet = book.addWorksheet('Weekly scores')
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
   sheet.addRow([`Worker scores, week of ${formatDateKey(report.days[0])} to ${formatDateKey(report.days[report.days.length - 1])}`])
   sheet.addRow(['Score = done / assigned as a percentage, minus 100 (0% = every check done). Done = completed + exceptions; pending checks are not counted yet.'])
-  sheet.addRow([])
+  sheet.addRow(filtered.length ? [`Filtered by ${filtered.join(', ')}: not every worker or check is included.`] : [])
   const header = sheet.addRow(['Worker', 'Employee ID', 'Department', ...report.days.map((d, i) => `${dayNames[i]} ${formatDateKey(d)}`), 'Week', 'Week done / assigned', 'Completed', 'Exceptions', 'Missed', 'Pending'])
   header.font = { bold: true }
   const fill = (score: number | null) =>

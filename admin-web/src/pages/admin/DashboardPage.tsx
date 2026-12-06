@@ -404,8 +404,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onViewCheck, onNav
               title="Worker performance"
               subtitle={`${dayLabel} · most missed first`}
               actions={
-                canOpen('performance') && (
-                  <Button size="sm" variant="ghost" onClick={() => onNavigate('performance')} iconRight={<ArrowRight className="w-3.5 h-3.5" />}>
+                canOpen('score') && (
+                  <Button size="sm" variant="ghost" onClick={() => onNavigate('score')} iconRight={<ArrowRight className="w-3.5 h-3.5" />}>
                     Scores
                   </Button>
                 )

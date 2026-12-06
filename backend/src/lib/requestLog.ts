@@ -55,7 +55,7 @@ async function pruneLogs() {
   const names = await fsp.readdir(config.logDir).catch(() => [] as string[])
   const cutoff = Date.now() - config.logKeepDays * 24 * 60 * 60_000
   for (const n of names) {
-    const m = /^(?:app|upload|media)-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(n)
+    const m = /^(?:app|upload|media|report)-(\d{4}-\d{2}-\d{2})\.jsonl$/.exec(n)
     if (m && Date.parse(m[1]) < cutoff) await fsp.rm(path.join(config.logDir, n), { force: true }).catch(() => undefined)
   }
 }

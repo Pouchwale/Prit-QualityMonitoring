@@ -24,6 +24,8 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
   const insets = useSafeAreaInsets()
   const [employeeId, setEmployeeId] = useState('')
   const [password, setPassword] = useState('')
+  /** The eye button: shows the password as typed, to check it before signing in. */
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   /** Information rather than a mistake: the shift ended, or it has not started yet. */
   const [info, setInfo] = useState<string | null>(sessionNotice ?? null)
@@ -213,11 +215,24 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
                   setPassword(text)
                   setError(null)
                 }}
-                secureTextEntry
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                autoCorrect={false}
                 autoComplete="current-password"
                 returnKeyType="go"
                 accessibilityLabel="Password"
                 onSubmitEditing={submit}
+                accessory={
+                  <Pressable
+                    onPress={() => setShowPassword((v) => !v)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                    hitSlop={8}
+                    className="-mr-2 h-12 w-12 items-center justify-center active:opacity-50"
+                  >
+                    <Icon name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={22} color="ink" />
+                  </Pressable>
+                }
               />
             </View>
           </View>

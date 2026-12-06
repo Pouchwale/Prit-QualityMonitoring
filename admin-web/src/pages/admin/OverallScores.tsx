@@ -1,10 +1,20 @@
 import React from 'react'
 import { Award } from 'lucide-react'
 import { useApi } from '../../lib/useApi'
-import { formatDateKey } from '../../lib/format'
+import { addDaysKey, formatDateKey } from '../../lib/format'
 import { DataState } from '../../components/common/DataState'
+import { PhotosButton } from '../../components/common/Photos'
 import { Card, CardHeader, EmptyState } from '../../components/ui/Card'
 import { ChartLegend, SegmentBar, STATUS_SERIES } from '../../components/ui/charts'
+
+/** The page's filters (not its dates), sent as "a,b,c"; empty means all. */
+export interface ScoreFilters {
+  workerId: string
+  machineId: string
+  shiftId: string
+  activityId: string
+  jobNo: string
+}
 
 /** GET /api/performance/overall (backend services/performance.ts overallScores). */
 interface Score {
@@ -32,10 +42,18 @@ const tone = (score: number) =>
 /**
  * Each worker's overall score: every check from their first one up to today, with the same counts and
  * score as the rest of the page. Shown with Worker Performance view (the API checks the same).
- * Lowest score first, so the workers who need attention lead.
+ * Lowest score first, so the workers who need attention lead. The page's filters apply, except its
+ * dates: this is always from the first check up to today.
  */
-export const OverallScores: React.FC = () => {
-  const { data, error, loading, reload } = useApi<OverallReport>('/api/performance/overall')
+/** From the worker's first check, but at most a year back. */
+const photosFrom = (since: string, asOf: string) => {
+  const yearAgo = addDaysKey(asOf, -365)
+  return since > yearAgo ? since : yearAgo
+}
+
+export const OverallScores: React.FC<{ filters: ScoreFilters }> = ({ filters }) => {
+  const { data, error, loading, reload } = useApi<OverallReport>('/api/performance/overall', { ...filters })
+  const filtered = Object.values(filters).some(Boolean)
   const rows = [...(data?.rows ?? [])].sort(
     (a, b) => (a.overall.score ?? 1) - (b.overall.score ?? 1) || a.name.localeCompare(b.name)
   )
@@ -51,7 +69,7 @@ export const OverallScores: React.FC = () => {
       />
       <DataState loading={loading} error={error} onRetry={reload}>
         {rows.length === 0 ? (
-          <EmptyState title="No workers yet" compact />
+          <EmptyState title={filtered ? 'No workers match the filters' : 'No workers yet'} compact />
         ) : (
           <ul className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-3">
             {rows.map((r) => {
@@ -93,6 +111,14 @@ export const OverallScores: React.FC = () => {
                         ))}
                       </dl>
                     </>
+                  )}
+                  {data && r.since && (
+                    <PhotosButton
+                      className="mt-auto w-full"
+                      title={r.name}
+                      query={{ ...filters, workerId: r.workerId, from: photosFrom(r.since, data.asOf), to: data.asOf }}
+                      detail={`${formatDateKey(photosFrom(r.since, data.asOf))} – ${formatDateKey(data.asOf)}`}
+                    />
                   )}
                 </li>
               )

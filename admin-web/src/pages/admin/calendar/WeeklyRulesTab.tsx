@@ -41,12 +41,13 @@ const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]
  * Recurring weekly closures from 2027. Every change applies from a date that is not in the
  * past, so earlier dates keep the rules that applied to them.
  */
-export const WeeklyRulesTab: React.FC = () => {
+/** `startAdding` opens the Add weekly rule form straight away (from the calendar's Add menu). */
+export const WeeklyRulesTab: React.FC<{ startAdding?: boolean }> = ({ startAdding = false }) => {
   const { canCreate, canEdit, canDelete, canWrite } = useModuleActions('calendar')
   const notify = useToast()
   const { data, error, loading, reload } = useApi<RulesResponse>('/api/weekly-rules')
   const legacy = useApi<{ weeklyOffDays: number[] }>('/api/plant-closures/settings')
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(startAdding)
   const [ending, setEnding] = useState<WeeklyRule | null>(null)
   const [deleting, setDeleting] = useState<WeeklyRule | null>(null)
 

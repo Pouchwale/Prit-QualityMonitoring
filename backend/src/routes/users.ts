@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express'
 import { z } from 'zod'
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { db, type Transaction } from '../db/client'
 import { departments, shifts, users } from '../db/schema'
 import { idParam, optionalText, optionalUuid } from '../lib/validate'
@@ -10,10 +10,12 @@ import { passwordColumns, verifyPassword, type AuthUser } from '../lib/auth'
 import { decryptPassword } from '../lib/passwordVault'
 import { renderCredentialsPdf } from '../services/credentialsPdf'
 import { can, clearUserModules, isAdminRole, requireAnyView, requireModule, type Role } from '../lib/permissions'
-import { invalidateCheckGeneration } from '../services/checkGenerator'
+import { invalidateCheckGeneration, prepareChecks, refreshStatuses } from '../services/checkGenerator'
 import { sendTestNotification } from '../services/notifications'
 import { recordShiftLogout, workerShiftStatuses } from '../services/workerShifts'
 import { syncWorkerSchedules } from '../services/workerScheduleSync'
+import { moveWorkerSchedulesToDepartment, type DepartmentScheduleMove } from '../services/workerDepartmentSchedules'
+import { hasAccess, removeBlockedChecks } from '../services/workerAccess'
 import { assertActivation, denyActivation, isSuperAdmin } from '../lib/activation'
 import { assertAccountInScope, assertWorkerInScope, departmentScope, scopedWorkerIds, workerScopeWhere } from '../services/departmentScope'
 
@@ -96,6 +98,24 @@ async function changeRole(req: Request, id: string, role: Role, tx: Transaction)
   return { before, changed: true }
 }
 
+/**
+ * Access just turned off: the worker's waiting tasks are removed with it, and recorded
+ * (services/workerAccess.ts). Returns how many.
+ */
+async function removeTasks(req: Request, tx: Transaction, user: { id: string; name: string; employeeId: string }) {
+  const codes = await removeBlockedChecks(tx, user.id)
+  if (codes.length) {
+    await audit(req, 'REMOVE_DISABLED_USER_TASKS', 'User', user.id, { oldValue: { user: `${user.name} (${user.employeeId})`, tasks: codes } }, tx)
+  }
+  return codes.length
+}
+
+/** Access just changed: the worker's tasks are brought up to date now (the scheduler would within a minute). */
+async function refreshTasks() {
+  invalidateCheckGeneration()
+  await prepareChecks().catch((err) => console.error(JSON.stringify({ event: 'access_change_refresh_failed', error: err instanceof Error ? err.message : String(err) })))
+}
+
 /** An optional email (leave decisions, leave requests for approvers): empty clears it. */
 const optionalEmail = z
   .union([z.literal(''), z.string().trim().max(200).email('Invalid email address'), z.null()])
@@ -169,7 +189,8 @@ usersRouter.get('/', requireAnyView('workers', 'schedules', 'checks', 'jobs', 'e
     .from(users)
     .leftJoin(departments, eq(users.departmentId, departments.id))
     .leftJoin(shifts, eq(users.shiftId, shifts.id))
-    .where(and(role ? eq(users.role, role) : undefined, workerScopeWhere(scope)))
+    // Report and list filters ask with ?excludeTest=1: test accounts are never offered there.
+    .where(and(role ? eq(users.role, role) : undefined, req.query.excludeTest === '1' ? eq(users.isTestAccount, false) : undefined, workerScopeWhere(scope)))
     .orderBy(asc(users.name))
   // An HOD gets this list for names in filters; contact details need Employee Management view.
   const hideContacts = req.user!.role === 'HOD' && !can(req.user!.actions, 'workers', 'view')
@@ -257,6 +278,15 @@ usersRouter.put('/:id', editAccounts, async (req, res) => {
   }
   const passwordSet = password ? await passwordColumns(password) : {}
   let scheduleSync = { schedules: 0, removedUpcomingChecks: 0 }
+  // A new department: the worker gets that department's Check Schedules (services/workerDepartmentSchedules.ts).
+  const departmentChange = data.departmentId !== before.departmentId
+  let departmentSchedules: DepartmentScheduleMove | null = null
+  // Access (active and allowed in the app) turned off or back on: the tasks follow it.
+  const accessOffNow = hasAccess(before) && !hasAccess(data)
+  const accessOnNow = !hasAccess(before) && hasAccess(data)
+  let removedTasks = 0
+  // A task whose time is already over is Missed first: turning access off does not hide it.
+  if (accessOffNow) await refreshStatuses()
   // One transaction: a role change (Super Admin only, audited as CHANGE_ROLE), the other fields and,
   // for a new shift, the worker's Check Schedules (services/workerScheduleSync.ts) are saved
   // together or not at all.
@@ -267,11 +297,14 @@ usersRouter.put('/:id', editAccounts, async (req, res) => {
       .set({
         ...data,
         ...passwordSet,
+        ...(accessOnNow ? { accessSince: new Date() } : {}),
         ...(signOut ? { tokenVersion: sql`${users.tokenVersion} + 1` } : {})
       })
       .where(eq(users.id, id))
       .returning(publicColumns)
     await audit(req, password ? 'UPDATE_USER_AND_PASSWORD' : 'UPDATE_USER', 'User', id, { oldValue: snapshot(before), newValue: row }, tx)
+    // Before the shift sync: the copies already take the worker's (new) shift.
+    if (departmentChange) departmentSchedules = await moveWorkerSchedulesToDepartment(tx, req, { ...row, shiftId: data.shiftId, workerQualityRole: data.workerQualityRole }, data.departmentId)
     if (shiftChange) {
       try {
         scheduleSync = await syncWorkerSchedules(tx, req, row, data.shiftId)
@@ -280,14 +313,17 @@ usersRouter.put('/:id', editAccounts, async (req, res) => {
         throw err
       }
     }
+    if (accessOffNow) removedTasks = await removeTasks(req, tx, row)
     return row
   })
   // Signed out everywhere (a role change does that too): the worker's shift sign-in ends now, or
   // the dashboard keeps showing "Signed in" until the shift ends.
   if ((signOut || roleChange) && before.role === 'WORKER') await recordShiftLogout(id)
-  invalidateCheckGeneration()
-  // scheduleSync: how many Check Schedules moved to the new shift, for the confirmation message.
-  res.json({ ...row, scheduleSync })
+  if (accessOffNow || accessOnNow) await refreshTasks()
+  else invalidateCheckGeneration()
+  // For the confirmation message: how many Check Schedules moved to the new shift, and how many
+  // waiting tasks were removed with the access.
+  res.json({ ...row, scheduleSync, removedTasks, departmentSchedules })
 })
 
 /**
@@ -361,7 +397,13 @@ usersRouter.post('/:id/password/reveal', async (req, res) => {
  */
 usersRouter.post('/passwords/export', async (req, res) => {
   if (req.user!.role !== 'SUPER_ADMIN') throw new HttpError(403, "Only the Super Admin can export users' passwords")
-  const { confirmPassword } = z.object({ confirmPassword: z.string().min(1, 'Enter your password to confirm') }).parse(req.body)
+  const { confirmPassword, only } = z
+    .object({
+      confirmPassword: z.string().min(1, 'Enter your password to confirm'),
+      /** IPQC: only Workers whose quality role is IPQC or IPQC + QC. Not sent: every account. */
+      only: z.enum(['IPQC']).optional()
+    })
+    .parse(req.body)
 
   const [me] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, req.user!.id))
   if (!me || !(await verifyPassword(confirmPassword, me.passwordHash))) {
@@ -372,9 +414,10 @@ usersRouter.post('/passwords/export', async (req, res) => {
   const rows = await db
     .select({ employeeId: users.employeeId, name: users.name, role: users.role, active: users.isActive, passwordEncrypted: users.passwordEncrypted })
     .from(users)
+    .where(only === 'IPQC' ? and(eq(users.role, 'WORKER'), inArray(users.workerQualityRole, ['IPQC', 'BOTH'])) : undefined)
     .orderBy(asc(users.role), asc(users.name))
   const entries = rows.map((r) => ({ employeeId: r.employeeId, name: r.name, role: r.role, active: r.active, password: decryptPassword(r.passwordEncrypted) }))
-  await audit(req, 'EXPORT_PASSWORDS', 'User', null, { newValue: { users: entries.length, available: entries.filter((e) => e.password !== null).length } })
+  await audit(req, 'EXPORT_PASSWORDS', 'User', null, { newValue: { only: only ?? 'ALL', users: entries.length, available: entries.filter((e) => e.password !== null).length } })
 
   const pdf = await renderCredentialsPdf(entries, req.user!.name)
   res.setHeader('Content-Type', 'application/pdf')
@@ -392,11 +435,17 @@ usersRouter.delete('/:id', async (req, res) => {
   const [before] = await db.select().from(users).where(eq(users.id, id))
   if (!before) throw notFound('User')
   assertCanManageAccount(req.user!, before.role)
-  await db
-    .update(users)
-    .set({ isActive: false, tokenVersion: before.tokenVersion + 1 })
-    .where(eq(users.id, id))
+  // A task whose time is already over is Missed first: disabling does not hide it.
+  await refreshStatuses()
+  const removedTasks = await db.transaction(async (tx) => {
+    await tx
+      .update(users)
+      .set({ isActive: false, tokenVersion: before.tokenVersion + 1 })
+      .where(eq(users.id, id))
+    await audit(req, 'DISABLE_USER', 'User', id, { oldValue: snapshot(before) }, tx)
+    return removeTasks(req, tx, before)
+  })
   if (before.role === 'WORKER') await recordShiftLogout(id)
-  await audit(req, 'DISABLE_USER', 'User', id, { oldValue: snapshot(before) })
-  res.json({ result: 'disabled' })
+  await refreshTasks()
+  res.json({ result: 'disabled', removedTasks })
 })

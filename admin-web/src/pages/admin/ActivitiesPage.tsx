@@ -20,7 +20,7 @@ import {
   Video,
   X
 } from 'lucide-react'
-import type { Activity, AppliesWhen, Department, Machine, Parameter, ParameterFrequency, ParameterType, QualityModule } from '../../types'
+import type { Activity, AppliesWhen, Department, Machine, Parameter, ParameterFrequency, ParameterType, QualityModule, Schedule, Shift, User } from '../../types'
 import { api, errorText } from '../../lib/api'
 import { NotificationDevicesSection } from './NotificationDevicesSection'
 import { useApi } from '../../lib/useApi'
@@ -188,14 +188,15 @@ const EvidenceIcon: React.FC<{ icon: React.ReactNode; label: string }> = ({ icon
 )
 
 /** One step of the check type form: a numbered heading, a short line and the fields. */
-const Section: React.FC<{ step: number; title: string; description?: string; icon?: React.ReactNode; children: React.ReactNode }> = ({
+const Section: React.FC<{ step: number; title: string; description?: string; icon?: React.ReactNode; hidden?: boolean; children: React.ReactNode }> = ({
   step,
   title,
   description,
   icon,
+  hidden,
   children
 }) => (
-  <section className="rounded-lg border border-line bg-surface" aria-labelledby={`check-type-step-${step}`}>
+  <section hidden={hidden} className="rounded-lg border border-line bg-surface" aria-labelledby={`check-type-step-${step}`}>
     <div className="flex items-center gap-2.5 px-3.5 py-2.5 border-b border-line bg-subtle/50 rounded-t-lg">
       <span
         className="w-6 h-6 shrink-0 rounded-full bg-accent-soft text-accent-strong ring-2 ring-inset ring-accent-line text-[13px] font-semibold tabular-nums flex items-center justify-center"
@@ -228,6 +229,52 @@ const Hint: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   </p>
 )
 
+const TOTAL_STEPS = 5
+const STEP_TITLES = ['Details', 'Worker form requirements', 'When it is checked', 'Parameters on this form', 'Machines']
+
+/** Schedules made together with a new shift-based check type (one per worker and machine). */
+interface ScheduleSetup {
+  /** Make the schedules when the check type is created. */
+  on: boolean
+  /** DEPT: every active worker of the check type's department. PICK: the workers chosen. */
+  who: 'DEPT' | 'PICK'
+  workerIds: string[]
+  /** '15', '30', '60', '120' or 'OTHER' (then `customMinutes`). */
+  every: string
+  customMinutes: string
+  shiftId: string
+  /** Each machine goes to one worker instead of every worker checking every machine. */
+  split: boolean
+  /** Split only: machine id to the worker who checks it. */
+  assign: Record<string, string>
+}
+
+const emptySchedule: ScheduleSetup = { on: true, who: 'DEPT', workerIds: [], every: '30', customMinutes: '45', shiftId: '', split: false, assign: {} }
+
+const EVERY_CHOICES = [
+  { value: '15', label: '15 min' },
+  { value: '30', label: '30 min' },
+  { value: '60', label: '1 hour' },
+  { value: '120', label: '2 hours' },
+  { value: 'OTHER', label: 'Other' }
+] as const
+
+const minutesLabel = (m: number) => (m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m} min`)
+
+/** A pill-shaped choice button in the PouchWale style. */
+const Pill: React.FC<{ on: boolean; onClick: () => void; children: React.ReactNode; dark?: boolean }> = ({ on, onClick, children, dark }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={on}
+    className={`h-8 px-3.5 rounded-full border-2 border-ink text-[13px] font-bold whitespace-nowrap transition-colors ${
+      on ? (dark ? 'bg-pw-ink text-white' : 'bg-pw-pink text-white') : 'bg-surface text-ink hover:bg-subtle'
+    }`}
+  >
+    {children}
+  </button>
+)
+
 const iconButton =
   'w-9 h-9 lg:w-6 lg:h-6 flex items-center justify-center rounded text-ink-muted hover:text-ink hover:bg-subtle disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed'
 
@@ -239,8 +286,20 @@ export const ActivitiesPage: React.FC = () => {
   const { data: allParameters } = useApi<Parameter[]>('/api/parameters')
   const { data: machines } = useApi<Machine[]>('/api/machines')
   const { data: departments } = useApi<Department[]>('/api/departments')
+  const { data: users } = useApi<User[]>('/api/users')
+  const { data: shiftList } = useApi<Shift[]>('/api/shifts')
+  const { data: scheduleList, reload: reloadSchedules } = useApi<Schedule[]>('/api/schedules')
+  const schedulesByActivity = useMemo(() => {
+    const map = new Map<string, Schedule[]>()
+    for (const s of scheduleList ?? []) map.set(s.activityId, [...(map.get(s.activityId) ?? []), s])
+    return map
+  }, [scheduleList])
+  /** A check type's schedules that are one worker on one machine: the ones this form manages. */
+  const pairSchedulesOf = (activityId: string) => (schedulesByActivity.get(activityId) ?? []).filter((s) => s.workerId && s.machineId)
 
   const [search, setSearch] = useState('')
+  const [sched, setSched] = useState<ScheduleSetup>(emptySchedule)
+  const updateSched = (patch: Partial<ScheduleSetup>) => setSched((s) => ({ ...s, ...patch }))
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Activity | null>(null)
@@ -248,6 +307,7 @@ export const ActivitiesPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [addParameterId, setAddParameterId] = useState('')
+  const [step, setStep] = useState(1)
 
   const [deleting, setDeleting] = useState<Activity | null>(null)
   const [moduleFilter, setModuleFilter] = useState<'ALL' | 'IPQC' | 'QC'>('ALL')
@@ -286,16 +346,39 @@ export const ActivitiesPage: React.FC = () => {
   const openAdd = () => {
     setEditing(null)
     setForm(emptyForm)
+    setSched(emptySchedule)
     setFormError(null)
     setAddParameterId('')
+    setStep(1)
     setFormOpen(true)
   }
 
   const openEdit = (a: Activity) => {
     setEditing(a)
     setForm(formFromActivity(a))
+    // Start from the check type's current schedules; nothing changes until "Change the schedules" is on.
+    const current = pairSchedulesOf(a.id).filter((s) => s.isActive)
+    const workerIds = [...new Set(current.map((s) => s.workerId!))]
+    const machineIds = [...new Set(current.map((s) => s.machineId!))]
+    const first = current[0]
+    const deptIds = (users ?? [])
+      .filter((u) => u.role === 'WORKER' && u.isActive && u.departmentId === a.departmentId && (u.workerQualityRole === 'BOTH' || u.workerQualityRole === a.module))
+      .map((u) => u.id)
+    const wholeDept = !!a.departmentId && workerIds.length > 0 && deptIds.length === workerIds.length && deptIds.every((id) => workerIds.includes(id))
+    const preset = first && ['15', '30', '60', '120'].includes(String(first.intervalMinutes)) ? String(first.intervalMinutes) : 'OTHER'
+    setSched({
+      on: false,
+      who: wholeDept ? 'DEPT' : 'PICK',
+      workerIds,
+      every: first ? preset : '30',
+      customMinutes: first ? String(first.intervalMinutes) : '45',
+      shiftId: first?.shiftId ?? '',
+      split: current.length > 0 && current.length < workerIds.length * machineIds.length,
+      assign: Object.fromEntries(current.map((s) => [s.machineId!, s.workerId!]))
+    })
     setFormError(null)
     setAddParameterId('')
+    setStep(1)
     setFormOpen(true)
   }
 
@@ -354,13 +437,47 @@ export const ActivitiesPage: React.FC = () => {
   }
 
   // ----- save / delete -----
+  /** Returns the step and message of the first problem on steps 1 to `upTo`, or null. */
+  const findProblem = (upTo: number): { step: number; message: string } | null => {
+    if (upTo >= 1 && (!form.name.trim() || !form.code.trim())) return { step: 1, message: 'Name and code are required' }
+    if (form.monitoring === 'JOB') {
+      const grace = Number(form.graceMinutes)
+      if (upTo >= 3 && (!Number.isInteger(grace) || grace < 5 || grace > 240)) return { step: 3, message: 'Grace must be 5 to 240 minutes' }
+      const bad = form.parameters.find((p) => p.frequency === 'INTERVAL' && (!Number.isInteger(p.intervalMinutes) || p.intervalMinutes < 5 || p.intervalMinutes > 1440))
+      if (upTo >= 4 && bad) return { step: 4, message: `${parameterInfo.get(bad.parameterId)?.name ?? 'A parameter'}: the interval must be 5 to 1440 minutes` }
+    }
+    if (makeSchedules && upTo >= 3) {
+      if (schedWorkers.length === 0) return { step: 3, message: 'Choose who checks: no active worker found' }
+      if (!Number.isInteger(everyMinutes) || everyMinutes < 5 || everyMinutes > 1440) return { step: 3, message: 'How often must be 5 to 1440 minutes' }
+      if (!schedShift) return { step: 3, message: 'Add a shift first (Shifts page)' }
+    }
+    if (makeSchedules && upTo >= 5 && form.machineIds.length === 0) return { step: 5, message: 'Pick the machines to check, or turn off the schedules switch in step 3' }
+    return null
+  }
+
+  const goNext = () => {
+    const problem = findProblem(step)
+    if (problem) {
+      setStep(problem.step)
+      return setFormError(problem.message)
+    }
+    setFormError(null)
+    setStep((s) => Math.min(TOTAL_STEPS, s + 1))
+  }
+
+  const goBack = () => {
+    setFormError(null)
+    setStep((s) => Math.max(1, s - 1))
+  }
+
   const submit = async (e?: React.SyntheticEvent) => {
     e?.preventDefault()
+    if (step < TOTAL_STEPS) return goNext()
     const grace = Number(form.graceMinutes)
-    if (form.monitoring === 'JOB') {
-      if (!Number.isInteger(grace) || grace < 5 || grace > 240) return setFormError('Grace must be 5 to 240 minutes')
-      const bad = form.parameters.find((p) => p.frequency === 'INTERVAL' && (!Number.isInteger(p.intervalMinutes) || p.intervalMinutes < 5 || p.intervalMinutes > 1440))
-      if (bad) return setFormError(`${parameterInfo.get(bad.parameterId)?.name ?? 'A parameter'}: the interval must be 5 to 1440 minutes`)
+    const problem = findProblem(TOTAL_STEPS)
+    if (problem) {
+      setStep(problem.step)
+      return setFormError(problem.message)
     }
     const body: ActivityBody = {
       name: form.name.trim(),
@@ -382,9 +499,19 @@ export const ActivitiesPage: React.FC = () => {
     setSaving(true)
     setFormError(null)
     try {
+      let activityId = editing?.id ?? ''
       if (editing) await api.put(`/api/activities/${editing.id}`, body)
-      else await api.post('/api/activities', body)
-      notify('success', editing ? 'Check type updated' : 'Check type created', `${body.name} — changes apply to the worker app now.`)
+      else activityId = (await api.post<Activity>('/api/activities', body)).id
+
+      const title = editing ? 'Check type updated' : 'Check type created'
+      if (makeSchedules && schedShift) {
+        const { changed, failed } = await syncSchedules(activityId, schedShift)
+        if (failed.length) notify('warning', `${title}, but ${failed.length} schedule change${failed.length === 1 ? '' : 's'} failed`, failed[0])
+        else notify('success', title, `${body.name}: ${schedulePairs.length} schedule${schedulePairs.length === 1 ? '' : 's'}, every ${everyLabel}${changed ? '' : ' (no change)'}.`)
+        reloadSchedules()
+      } else {
+        notify('success', title, `${body.name} — changes apply to the worker app now.`)
+      }
       setFormOpen(false)
       reload()
     } catch (err) {
@@ -392,6 +519,52 @@ export const ActivitiesPage: React.FC = () => {
     } finally {
       setSaving(false)
     }
+  }
+
+  /**
+   * Makes the check type's worker-and-machine schedules match the form: missing ones are made, ones
+   * no longer wanted are switched off (kept for history), and changed ones are updated.
+   */
+  const syncSchedules = async (activityId: string, shift: Shift) => {
+    const existing = editing ? pairSchedulesOf(activityId) : []
+    const key = (workerId: string, machineId: string) => `${workerId}|${machineId}`
+    const wanted = new Set(schedulePairs.map((p) => key(p.workerId, p.machineId)))
+    const bodyFor = (workerId: string, machineId: string, isActive: boolean) => ({
+      activityId,
+      workerId,
+      machineId,
+      shiftId: shift.id,
+      departmentId: form.departmentId || null,
+      module: form.module,
+      mode: 'INTERVAL',
+      intervalMinutes: everyMinutes,
+      startTime: shift.startTime,
+      endTime: shift.endTime,
+      isActive
+    })
+    const shiftOf = (workerId: string) => users?.find((u) => u.id === workerId)?.shiftId ?? shift.id
+    let changed = 0
+    const failed: string[] = []
+    const run = async (call: () => Promise<unknown>) => {
+      try {
+        await call()
+        changed++
+      } catch (err) {
+        failed.push(errorText(err))
+      }
+    }
+    for (const p of schedulePairs) {
+      const same = existing.filter((s) => s.workerId === p.workerId && s.machineId === p.machineId)
+      const current = same.find((s) => s.isActive) ?? same[0]
+      if (!current) await run(() => api.post('/api/schedules', bodyFor(p.workerId, p.machineId, true)))
+      else if (!current.isActive || current.intervalMinutes !== everyMinutes || (current.shiftId ?? '') !== shiftOf(p.workerId))
+        await run(() => api.put(`/api/schedules/${current.id}`, bodyFor(p.workerId, p.machineId, true)))
+    }
+    for (const s of existing) {
+      if (s.isActive && !wanted.has(key(s.workerId!, s.machineId!)))
+        await run(() => api.put(`/api/schedules/${s.id}`, { ...bodyFor(s.workerId!, s.machineId!, false), intervalMinutes: s.intervalMinutes, shiftId: s.shiftId ?? shift.id }))
+    }
+    return { changed, failed }
   }
 
   const confirmDelete = async () => {
@@ -415,6 +588,34 @@ export const ActivitiesPage: React.FC = () => {
     .map((m) => ({ id: m.id, label: m.isActive ? m.name : `${m.name} (inactive)`, detail: m.code }))
 
   const enabledOnForm = form.parameters.filter((p) => p.isEnabled).length
+
+  // ----- schedules made with a new shift-based check type -----
+  const makeSchedules = form.monitoring === 'SHIFT' && sched.on
+  /** Active workers whose quality role covers this check type's module. */
+  const moduleWorkers = (users ?? []).filter(
+    (u) => u.role === 'WORKER' && u.isActive && (u.workerQualityRole === 'BOTH' || u.workerQualityRole === form.module)
+  )
+  const departmentWorkers = form.departmentId ? moduleWorkers.filter((u) => u.departmentId === form.departmentId) : []
+  const departmentName = departmentOptions.find((d) => d.id === form.departmentId)?.name
+  const who = form.departmentId ? sched.who : 'PICK'
+  const schedWorkers = who === 'DEPT' ? departmentWorkers : moduleWorkers.filter((u) => sched.workerIds.includes(u.id))
+  const activeShifts = (shiftList ?? []).filter((s) => s.isActive)
+  const schedShift = activeShifts.find((s) => s.id === sched.shiftId) ?? activeShifts[0]
+  const everyMinutes = sched.every === 'OTHER' ? Number(sched.customMinutes) : Number(sched.every)
+  const everyLabel = sched.every === 'OTHER' ? `${sched.customMinutes} min` : EVERY_CHOICES.find((c) => c.value === sched.every)?.label
+  /** Split: who checks each picked machine. A machine not moved by hand goes to the workers in even blocks. */
+  const machineOwner = (machineId: string, index: number) => {
+    const chosen = sched.assign[machineId]
+    if (chosen && schedWorkers.some((w) => w.id === chosen)) return chosen
+    return schedWorkers[Math.floor((index * schedWorkers.length) / Math.max(form.machineIds.length, 1))]?.id
+  }
+  /** The schedules Create makes: one per worker and machine. */
+  const schedulePairs: { workerId: string; machineId: string }[] = sched.split
+    ? form.machineIds.flatMap((m, i) => {
+        const w = machineOwner(m, i)
+        return w ? [{ workerId: w, machineId: m }] : []
+      })
+    : schedWorkers.flatMap((w) => form.machineIds.map((m) => ({ workerId: w.id, machineId: m })))
 
   return (
     <div className="space-y-5">
@@ -468,7 +669,7 @@ export const ActivitiesPage: React.FC = () => {
                   <tr>
                     <th>Check type</th>
                     <th>Module</th>
-                    <th>Mode</th>
+                    <th>Schedule</th>
                     <th>Department</th>
                     <th>Parameters</th>
                     <th>Evidence</th>
@@ -496,8 +697,26 @@ export const ActivitiesPage: React.FC = () => {
                         <td>
                           <ModulePill module={a.module ?? 'IPQC'} />
                         </td>
-                        <td>
-                          <ModePill mode={a.monitoring ?? 'SHIFT'} />
+                        <td className="whitespace-nowrap">
+                          {(a.monitoring ?? 'SHIFT') === 'JOB' ? (
+                            <ModePill mode="JOB" />
+                          ) : (
+                            (() => {
+                              const list = (schedulesByActivity.get(a.id) ?? []).filter((s) => s.isActive)
+                              if (!list.length) return <span className="text-[13.5px] text-ink-faint">No schedule</span>
+                              const mins = [...new Set(list.map((s) => s.intervalMinutes))].sort((x, y) => x - y)
+                              const workerCount = new Set(list.map((s) => s.workerId).filter(Boolean)).size
+                              return (
+                                <>
+                                  <span className="font-semibold text-ink">Every {mins.map(minutesLabel).join(' / ')}</span>
+                                  <span className="block text-[13px] text-ink-muted tabular-nums">
+                                    {workerCount ? `${workerCount} worker${workerCount === 1 ? '' : 's'} · ` : ''}
+                                    {list.length} schedule{list.length === 1 ? '' : 's'}
+                                  </span>
+                                </>
+                              )
+                            })()
+                          )}
                         </td>
                         <td className="whitespace-nowrap text-ink-secondary">{a.departmentName ?? <span className="text-ink-faint">—</span>}</td>
                         <td>
@@ -582,16 +801,64 @@ export const ActivitiesPage: React.FC = () => {
             <Button size="sm" variant="outline" onClick={closeForm} disabled={saving}>
               Cancel
             </Button>
-            <Button size="sm" variant="primary" onClick={() => submit()} loading={saving}>
-              {editing ? 'Save Changes' : 'Create Check Type'}
-            </Button>
+            {step > 1 && (
+              <Button size="sm" variant="outline" onClick={goBack} disabled={saving}>
+                Back
+              </Button>
+            )}
+            {step < TOTAL_STEPS ? (
+              <Button size="sm" variant="primary" onClick={goNext} disabled={saving}>
+                Next
+              </Button>
+            ) : (
+              <Button size="sm" variant="primary" onClick={() => submit()} loading={saving}>
+                {editing ? 'Save Changes' : 'Create Check Type'}
+              </Button>
+            )}
           </>
         }
       >
         <form onSubmit={submit} className="space-y-4">
+          <div className="flex items-center gap-3" role="group" aria-label="Steps">
+            <ol className="flex items-center gap-1.5">
+              {STEP_TITLES.map((title, i) => {
+                const n = i + 1
+                const tone = n === step ? 'bg-pw-pink text-white' : n < step ? 'bg-pw-yellow text-ink' : 'bg-surface text-ink'
+                return (
+                  <li key={n}>
+                    <button
+                      type="button"
+                      disabled={!editing && n > step}
+                      onClick={() => {
+                        if (n > step) {
+                          const problem = findProblem(n - 1)
+                          if (problem) {
+                            setStep(problem.step)
+                            return setFormError(problem.message)
+                          }
+                        }
+                        setFormError(null)
+                        setStep(n)
+                      }}
+                      aria-current={n === step ? 'step' : undefined}
+                      aria-label={`Step ${n}: ${title}`}
+                      title={title}
+                      className={`w-7 h-7 rounded-full border-2 border-ink text-[13px] font-bold tabular-nums flex items-center justify-center ${tone} ${!editing && n > step ? 'cursor-default' : ''}`}
+                    >
+                      {n}
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+            <p className="text-[13px] text-ink-muted tabular-nums">
+              Step {step} of {TOTAL_STEPS}
+            </p>
+          </div>
+
           <FormError message={formError} />
 
-          <Section step={1} title="Details" description="Name, module and department" icon={<FileText className="w-4 h-4" />}>
+          <Section step={1} hidden={step !== 1} title="Details" description="Name, module and department" icon={<FileText className="w-4 h-4" />}>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Field label="Name" required className="sm:col-span-2">
                 <TextInput value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Printing Hourly Check" autoFocus />
@@ -637,7 +904,7 @@ export const ActivitiesPage: React.FC = () => {
             </Field>
           </Section>
 
-          <Section step={2} title="Worker form requirements" description="What the worker must provide before submitting" icon={<ShieldCheck className="w-4 h-4" />}>
+          <Section step={2} hidden={step !== 2} title="Worker form requirements" description="What the worker must provide before submitting" icon={<ShieldCheck className="w-4 h-4" />}>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Toggle
                 checked={form.requireJobNo}
@@ -670,11 +937,11 @@ export const ActivitiesPage: React.FC = () => {
             />
           </Section>
 
-          <Section step={3} title="When it is checked" description="Shift schedules, or per job with a frequency per parameter" icon={<Clock3 className="w-4 h-4" />}>
+          <Section step={3} hidden={step !== 3} title="When it is checked" description="Shift schedules, or per job with a frequency per parameter" icon={<Clock3 className="w-4 h-4" />}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {(
                 [
-                  { value: 'SHIFT', label: 'Shift schedules', hint: 'Every parameter at each scheduled check (Schedules page).', icon: <Clock3 className="w-4 h-4" /> },
+                  { value: 'SHIFT', label: 'Shift schedules', hint: 'Every parameter at each scheduled check, every N minutes.', icon: <Clock3 className="w-4 h-4" /> },
                   { value: 'JOB', label: 'Job-based', hint: 'Job start, every N hours and job end: only the parameters due are asked.', icon: <Briefcase className="w-4 h-4" /> }
                 ] as const
               ).map((o) => (
@@ -706,9 +973,105 @@ export const ActivitiesPage: React.FC = () => {
                 </p>
               </div>
             )}
+            {form.monitoring === 'SHIFT' && (
+              <div className="space-y-3">
+                {editing && (
+                  <div className="rounded-lg border-2 border-ink bg-subtle/60 px-3 py-2 text-[13.5px]">
+                    {(() => {
+                      const list = (schedulesByActivity.get(editing.id) ?? []).filter((s) => s.isActive)
+                      if (!list.length) return <span className="text-ink-muted">No schedule yet: no checks are sent for this check type.</span>
+                      const names = [...new Set(list.map((s) => s.workerName).filter(Boolean))]
+                      const mins = [...new Set(list.map((s) => s.intervalMinutes))].sort((x, y) => x - y)
+                      return (
+                        <>
+                          <span className="font-bold">Now: every {mins.map(minutesLabel).join(' / ')}</span>
+                          <span className="text-ink-muted">
+                            {' '}
+                            · {list.length} schedule{list.length === 1 ? '' : 's'}
+                            {names.length ? ` · ${names.join(', ')}` : ''}
+                          </span>
+                        </>
+                      )
+                    })()}
+                  </div>
+                )}
+                <Toggle
+                  checked={sched.on}
+                  onChange={(v) => updateSched({ on: v })}
+                  label={editing ? 'Change the schedules' : 'Make the schedules now'}
+                  description={
+                    editing
+                      ? 'Set who checks and how often. Schedules no longer needed are switched off; history is kept.'
+                      : 'Set who checks and how often here. Off: no checks are sent until you edit this check type.'
+                  }
+                />
+                {sched.on && (
+                  <>
+                    <div>
+                      <p className="text-[12px] font-bold uppercase tracking-wide text-ink-muted mb-1.5">Who checks?</p>
+                      <div className="flex flex-wrap gap-2">
+                        {form.departmentId && (
+                          <Pill dark on={who === 'DEPT'} onClick={() => updateSched({ who: 'DEPT' })}>
+                            Whole department: {departmentName} ({departmentWorkers.length} worker{departmentWorkers.length === 1 ? '' : 's'})
+                          </Pill>
+                        )}
+                        <Pill dark on={who === 'PICK'} onClick={() => updateSched({ who: 'PICK' })}>
+                          Pick workers
+                        </Pill>
+                      </div>
+                      {who === 'PICK' && (
+                        <div className="mt-2">
+                          <MultiSelectList
+                            items={moduleWorkers.map((u) => ({ id: u.id, label: u.name, detail: [u.employeeId, u.departmentName].filter(Boolean).join(' · ') }))}
+                            selected={sched.workerIds}
+                            onChange={(ids) => updateSched({ workerIds: ids })}
+                            emptyText={users === null ? 'Loading workers…' : `No active ${form.module} workers`}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-[12px] font-bold uppercase tracking-wide text-ink-muted mb-1.5">How often?</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {EVERY_CHOICES.map((c) => (
+                          <Pill key={c.value} on={sched.every === c.value} onClick={() => updateSched({ every: c.value })}>
+                            {c.label}
+                          </Pill>
+                        ))}
+                        {sched.every === 'OTHER' && (
+                          <span className="flex items-center gap-1.5">
+                            <TextInput
+                              type="number"
+                              min={5}
+                              max={1440}
+                              value={sched.customMinutes}
+                              onChange={(e) => updateSched({ customMinutes: e.target.value })}
+                              className="w-24 font-mono"
+                              aria-label="Minutes"
+                            />
+                            <span className="text-[13px] text-ink-muted">min</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <Field label="Shift" hint="A worker who has their own shift keeps it.">
+                      <Select value={schedShift?.id ?? ''} onChange={(e) => updateSched({ shiftId: e.target.value })} className="max-w-xs">
+                        {activeShifts.length === 0 && <option value="">No shifts yet</option>}
+                        {activeShifts.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} {s.startTime} to {s.endTime}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Hint>Machines are picked in step 5. The schedules are made when you press Create.</Hint>
+                  </>
+                )}
+              </div>
+            )}
           </Section>
 
-          <Section step={4} title="Parameters on this form" description="Workers see them in this order" icon={<ListChecks className="w-4 h-4" />}>
+          <Section step={4} hidden={step !== 4} title="Parameters on this form" description="Workers see them in this order" icon={<ListChecks className="w-4 h-4" />}>
             <div className="border border-line rounded-md divide-y divide-line bg-surface overflow-hidden">
               {form.parameters.length === 0 ? (
                 <div className="px-3 py-4 text-center text-[13.5px] text-ink-muted">No parameters yet. Add them below.</div>
@@ -864,7 +1227,7 @@ export const ActivitiesPage: React.FC = () => {
             )}
           </Section>
 
-          <Section step={5} title="Machines" description="Which machines use this check type" icon={<Cpu className="w-4 h-4" />}>
+          <Section step={5} hidden={step !== 5} title="Machines" description="Which machines use this check type" icon={<Cpu className="w-4 h-4" />}>
             <MultiSelectList
               items={machineItems}
               selected={form.machineIds}
@@ -872,6 +1235,81 @@ export const ActivitiesPage: React.FC = () => {
               emptyText={machines === null ? 'Loading machines…' : 'No machines configured yet'}
             />
             <p className="text-[13px] text-ink-muted tabular-nums">{form.machineIds.length} selected</p>
+
+            {makeSchedules && form.machineIds.length > 0 && schedWorkers.length > 0 && (
+              <div className="space-y-2.5 pt-1">
+                <div className="rounded-xl border-2 border-ink bg-surface px-3.5 py-2.5">
+                  <p className="font-display font-black uppercase text-[22px] leading-none tabular-nums">
+                    {schedulePairs.length} schedule{schedulePairs.length === 1 ? '' : 's'}
+                  </p>
+                  <p className="text-[13px] text-ink-muted mt-1">
+                    {sched.split
+                      ? `${form.machineIds.length} machine${form.machineIds.length === 1 ? '' : 's'} · each once every ${everyLabel}`
+                      : `${schedWorkers.length} worker${schedWorkers.length === 1 ? '' : 's'} x ${form.machineIds.length} machine${form.machineIds.length === 1 ? '' : 's'} · every ${everyLabel}`}
+                    {schedShift ? ` · ${schedShift.name}` : ''}
+                  </p>
+                </div>
+                {schedWorkers.length > 1 && (
+                  <Toggle
+                    checked={sched.split}
+                    onChange={(v) => updateSched({ split: v })}
+                    label="Split machines between workers"
+                    description="Each machine is checked by one worker, so no machine is checked twice."
+                  />
+                )}
+                <table className="w-full text-[13px] border-2 border-ink rounded-lg overflow-hidden">
+                  <thead>
+                    <tr className="bg-pw-yellow text-left">
+                      <th className="px-2.5 py-1.5 font-bold">Worker</th>
+                      <th className="px-2.5 py-1.5 font-bold">Machines</th>
+                      <th className="px-2.5 py-1.5 font-bold num">Checks every {everyLabel}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {schedWorkers.map((w) => {
+                      const mine = schedulePairs.filter((p) => p.workerId === w.id).map((p) => machineById.get(p.machineId)?.name ?? '?')
+                      return (
+                        <tr key={w.id} className="border-t border-line">
+                          <td className="px-2.5 py-1.5 font-semibold">{w.name}</td>
+                          <td className="px-2.5 py-1.5">{!sched.split ? `all ${form.machineIds.length}` : mine.join(', ') || <span className="text-ink-faint">none</span>}</td>
+                          <td className="px-2.5 py-1.5 num tabular-nums">{mine.length}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                {sched.split ? (
+                  <details className="text-[13px]">
+                    <summary className="cursor-pointer font-semibold text-ink">Move a machine to another worker</summary>
+                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {form.machineIds.map((m, i) => (
+                        <label key={m} className="flex items-center gap-2">
+                          <span className="w-32 truncate">{machineById.get(m)?.name ?? m}</span>
+                          <Select
+                            value={machineOwner(m, i) ?? ''}
+                            onChange={(e) => updateSched({ assign: { ...sched.assign, [m]: e.target.value } })}
+                            className="flex-1"
+                          >
+                            {schedWorkers.map((w) => (
+                              <option key={w.id} value={w.id}>
+                                {w.name}
+                              </option>
+                            ))}
+                          </Select>
+                        </label>
+                      ))}
+                    </div>
+                  </details>
+                ) : (
+                  schedWorkers.length > 1 && (
+                    <p className="rounded-lg border-2 border-dashed border-ink px-3 py-2 text-[13px]">
+                      <span className="font-bold">Each machine is checked {schedWorkers.length === 2 ? 'twice' : `${schedWorkers.length} times`}</span> every {everyLabel}, once
+                      by each worker.
+                    </p>
+                  )
+                )}
+              </div>
+            )}
           </Section>
 
           {/* Allows Enter to submit */}

@@ -179,6 +179,11 @@ export function onLeaveNotificationTap(_handler: () => void) {
   return () => undefined
 }
 
+/** The web app asks the server for missed-task popups itself (worker/useMissedNotices.ts). */
+export function onMissedNotice(_handler: () => void) {
+  return () => undefined
+}
+
 /** Like leave decisions: the web app opens on Today; breakdown reports are seen on their screen. */
 export function onBreakdownNotificationTap(_type: 'BREAKDOWN_DECISION' | 'BREAKDOWN_REPORTED', _handler: (id: string) => void) {
   return () => undefined

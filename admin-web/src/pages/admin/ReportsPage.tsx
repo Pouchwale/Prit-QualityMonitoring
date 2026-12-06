@@ -26,9 +26,10 @@ import { useAuth } from '../../lib/auth'
 import { api, download, errorText, mediaUrl, type Page } from '../../lib/api'
 import { RESULT_HINT, checkStatusLabel, RESULT_LABEL, RESULT_OPTIONS, addDaysKey, dateKey, downloadCsv, formatDateKey, formatDateTime, toPlantInput } from '../../lib/format'
 import { Button } from '../../components/common/Button'
+import { PhotosButton } from '../../components/common/Photos'
 import { PageHeader } from '../../components/common/PageHeader'
 import { DataState, TruncatedNotice } from '../../components/common/DataState'
-import { FilterBar, type MonitoringFilters } from '../../components/common/FilterBar'
+import { FilterBar, MoreFiltersButton, type MonitoringFilters } from '../../components/common/FilterBar'
 import { useToast } from '../../components/common/Toast'
 import { DateInput } from '../../components/common/DateTimeInputs'
 import { Card, CardHeader, EmptyState } from '../../components/ui/Card'
@@ -213,6 +214,16 @@ export const ReportsPage: React.FC = () => {
     const tab = new URLSearchParams(window.location.search).get('tab')
     return (tab === 'sharing' && canSeeSharing) || tab === 'score' ? tab : 'reports'
   })
+  const [showCharts, setShowCharts] = useState(false)
+  // The charts and tables stay folded until asked for; nothing is remembered.
+  const [showDetails, setShowDetails] = useState(false)
+  // The other filters are folded too, but open when the page starts with one of them set (nothing filtered out of sight).
+  const OTHER_FILTERS = [filters.workerId, filters.machineId, filters.activityId, filters.shiftId, filters.departmentId, filters.status, filters.itemCode, filters.jobNo]
+  const otherFiltersOn = OTHER_FILTERS.filter(Boolean).length
+  const [showFilters, setShowFilters] = useState(otherFiltersOn > 0)
+  const [scoreBusy, setScoreBusy] = useState(false)
+  const [excelBusy, setExcelBusy] = useState(false)
+  const canExcel = can('performance', 'export')
   const notify = useToast()
   // PDF, CSV and print need the Export Reports module (the server checks the PDF as well).
   const canExport = can('reports', 'export')
@@ -238,6 +249,31 @@ export const ReportsPage: React.FC = () => {
       notify('error', 'Could not generate the report', errorText(err))
     } finally {
       setDownloading(false)
+    }
+  }
+
+  /** Worker Score Report PDF: the same file and filters as the Score Summary tab and the weekly scores PDF. */
+  const downloadScore = async () => {
+    setScoreBusy(true)
+    try {
+      const name = await download('/api/reports/score-summary.pdf', { from: filters.from, to: filters.to, workerId: filters.workerId || undefined }, `Worker-Score-Report-${filters.from.replace(/-/g, '')}.pdf`)
+      notify('success', 'Worker Score Report downloaded', name)
+    } catch (err) {
+      notify('error', 'Could not create the PDF', errorText(err))
+    } finally {
+      setScoreBusy(false)
+    }
+  }
+
+  /** Excel of worker scores, week by day: the same file as the weekly scores export, for the week of the To date. */
+  const downloadExcel = async () => {
+    setExcelBusy(true)
+    try {
+      await download('/api/performance/weekly.xlsx', { week: filters.to, workerId: filters.workerId, machineId: filters.machineId, shiftId: filters.shiftId, activityId: filters.activityId, jobNo: filters.jobNo }, `worker-scores-${filters.to}.xlsx`)
+    } catch (err) {
+      notify('error', 'Could not download the Excel file', errorText(err))
+    } finally {
+      setExcelBusy(false)
     }
   }
 
@@ -448,6 +484,7 @@ export const ReportsPage: React.FC = () => {
           }
           actions={
             activeTab === 'reports' && <>
+              <PhotosButton variant="primary" title="Report photos" detail={[period, traceScope].filter(Boolean).join(' · ')} query={reportQuery} />
               <IconButton
                 label="Refresh"
                 size="md"
@@ -483,7 +520,7 @@ export const ReportsPage: React.FC = () => {
                   </Button>
                   <Button
                     size="sm"
-                    variant="primary"
+                    variant="outline"
                     onClick={downloadReport}
                     loading={downloading}
                     icon={<FileText className="w-3.5 h-3.5" />}
@@ -582,7 +619,11 @@ export const ReportsPage: React.FC = () => {
             <ScoreSummarySection from={filters.from} to={filters.to} period={period} canExport={canExport} />
           ) : (
           <>
-          <FilterBar
+          <div className="no-print flex flex-wrap items-center gap-2.5">
+            <MoreFiltersButton open={showFilters} active={showFilters ? 0 : otherFiltersOn} onToggle={() => setShowFilters((s) => !s)} />
+            <span className="text-[13px] text-ink-muted">Check type, worker, machine and more</span>
+          </div>
+          {showFilters && <FilterBar
             value={filters}
             onChange={setFilters}
             onReset={resetAll}
@@ -590,7 +631,22 @@ export const ReportsPage: React.FC = () => {
             statusOptions={RESULT_OPTIONS}
             statusLabel="Result"
             showDates={false}
-          />
+          />}
+
+          {canExport || canExcel ? (
+            <section aria-label="Choose a report" className="no-print grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {canExport && <ChoiceCard title="Quality report" hint="PDF of every check" bg="var(--color-pw-pink)" light busy={downloading} onClick={downloadReport} />}
+              {canExport && <ChoiceCard title="Score report" hint="PDF of worker scores" bg="#17A0DB" light busy={scoreBusy} onClick={downloadScore} />}
+              {canExcel && <ChoiceCard title="Excel" hint="Week by day" bg="var(--color-pw-yellow)" busy={excelBusy} onClick={downloadExcel} />}
+            </section>
+          ) : null}
+
+          <div className="no-print">
+            <Button variant="outline" aria-expanded={showDetails} onClick={() => setShowDetails((s) => !s)} icon={<BarChart3 className="w-4 h-4" />}>
+              {showDetails ? 'Hide details' : 'See details'}
+            </Button>
+            {!showDetails && <span className="ml-3 text-[13px] text-ink-muted">Charts and tables open only when you click See details.</span>}
+          </div>
 
           {/* Print-only report heading */}
           <div className="hidden print:block border-b border-ink pb-2">
@@ -605,7 +661,7 @@ export const ReportsPage: React.FC = () => {
 
           {data?.truncated && <TruncatedNotice shown={checks.length} total={data.total} />}
 
-          <DataState
+          {showDetails && <DataState
             loading={loading}
             error={error}
             onRetry={reload}
@@ -641,8 +697,14 @@ export const ReportsPage: React.FC = () => {
               <StatCard label="Started manually" value={totals.manual} icon={<Hand className="w-4 h-4" />} meta={`${totals.notification} from a notification`} />
             </div>
 
+            <div className="no-print">
+              <Button variant="outline" aria-expanded={showCharts} onClick={() => setShowCharts((s) => !s)} icon={<BarChart3 className="w-4 h-4" />}>
+                {showCharts ? 'Hide charts' : 'Show charts'}
+              </Button>
+            </div>
+
             {/* Trend + result split (screen only: the printed report keeps the tables) */}
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 no-print">
+            {showCharts && <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 no-print">
               <Card className="xl:col-span-8">
                 <CardHeader
                   icon={<BarChart3 className="w-4 h-4" />}
@@ -686,15 +748,15 @@ export const ReportsPage: React.FC = () => {
                   </ul>
                 </div>
               </Card>
-            </div>
+            </div>}
 
             {/* By department, machine and worker, and the machine summary, are in the downloaded PDF only. */}
             {traced && trace.data && (
               <>
                 <TraceSummary trace={trace.data} scope={traceScope} />
-                <TraceGroupTable kind="item" rows={trace.data.items} onPick={(itemCode) => setFilters((f) => ({ ...f, itemCode }))} />
-                <TraceGroupTable kind="job" rows={trace.data.jobs} onPick={(jobNo) => setFilters((f) => ({ ...f, jobNo }))} />
-                <TraceWorkers workers={trace.data.workers} onPickItem={(itemCode) => setFilters((f) => ({ ...f, itemCode }))} />
+                <TraceGroupTable kind="item" rows={trace.data.items} photos={{ detail: period, query: reportQuery }} onPick={(itemCode) => setFilters((f) => ({ ...f, itemCode }))} />
+                <TraceGroupTable kind="job" rows={trace.data.jobs} photos={{ detail: period, query: reportQuery }} onPick={(jobNo) => setFilters((f) => ({ ...f, jobNo }))} />
+                <TraceWorkers workers={trace.data.workers} photos={{ detail: period, query: reportQuery }} onPickItem={(itemCode) => setFilters((f) => ({ ...f, itemCode }))} />
                 <TraceChanges changes={trace.data.changes} />
               </>
             )}
@@ -705,7 +767,7 @@ export const ReportsPage: React.FC = () => {
               </p>
             )}
 
-            <BreakdownTable icon={<Users className="w-4 h-4" />} title="Worker summary" nameHeader="Worker" rows={byWorker} />
+            <BreakdownTable icon={<Users className="w-4 h-4" />} title="Worker summary" nameHeader="Worker" rows={byWorker} photos={(r) => (r.key === '—' ? null : <PhotosButton compact title={r.name} detail={period} query={{ ...reportQuery, workerId: r.key }} />)} />
 
             {/* Missed checks and exception checks are in the downloaded PDF only (sections 11 and 12). */}
             {traced || checks.length <= MAX_RECORDS_ON_SCREEN ? (
@@ -714,12 +776,13 @@ export const ReportsPage: React.FC = () => {
               <div className="card flex items-start gap-2.5 px-4 py-3 text-[14px] text-ink-secondary no-print" role="status">
                 <ClipboardList className="w-4 h-4 mt-px shrink-0 text-ink-muted" aria-hidden />
                 <span>
-                  {checks.length} checks in this period. Choose an Item Code, PO No. or Worker to see every record here
+                  {checks.length} checks in this period. Click See photos to see all their photos. Choose an Item Code, PO No. or Worker to see every record here
                   {canExport ? ', or download the CSV / PDF for all of them.' : '.'}
                 </span>
+                <PhotosButton className="ml-auto" title="Report photos" detail={[period, traceScope].filter(Boolean).join(' · ')} query={reportQuery} />
               </div>
             )}
-          </DataState>
+          </DataState>}
           </>
           )}
         </>
@@ -735,6 +798,21 @@ export const ReportsPage: React.FC = () => {
     </div>
   )
 }
+
+/** A big choice at the top of the page: one click downloads that report. */
+const ChoiceCard: React.FC<{ title: string; hint: string; bg: string; light?: boolean; busy: boolean; onClick: () => void }> = ({ title, hint, bg, light, busy, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={busy}
+    aria-busy={busy}
+    style={{ backgroundColor: bg }}
+    className={`text-left px-4 py-3.5 rounded-2xl border-2 border-line-strong shadow-[var(--shadow-card)] transition-transform active:translate-x-px active:translate-y-px disabled:opacity-70 ${light ? 'text-white' : 'text-[#111]'}`}
+  >
+    <span className="block text-[20px] font-extrabold uppercase leading-tight">{title}</span>
+    <span className="block text-[13.5px] font-semibold">{busy ? 'Preparing…' : hint}</span>
+  </button>
+)
 
 /** One of the two views of the page; a tab with an underline when selected. */
 const ViewTab: React.FC<{ active: boolean; onClick: () => void; icon: React.ReactNode; children: React.ReactNode }> = ({ active, onClick, icon, children }) => (
@@ -753,7 +831,7 @@ const ViewTab: React.FC<{ active: boolean; onClick: () => void; icon: React.Reac
   </button>
 )
 
-const BreakdownTable: React.FC<{ icon: React.ReactNode; title: string; nameHeader: string; rows: GroupRow[] }> = ({ icon, title, nameHeader, rows }) => (
+const BreakdownTable: React.FC<{ icon: React.ReactNode; title: string; nameHeader: string; rows: GroupRow[]; photos: (row: GroupRow) => React.ReactNode }> = ({ icon, title, nameHeader, rows, photos }) => (
   <Card className="overflow-hidden printable-card">
     <CardHeader icon={icon} title={title} subtitle={`${rows.length} ${nameHeader.toLowerCase()}${rows.length === 1 ? '' : 's'}`} />
     {rows.length === 0 ? (
@@ -769,6 +847,7 @@ const BreakdownTable: React.FC<{ icon: React.ReactNode; title: string; nameHeade
               <th className="num">Missed</th>
               <th className="num">Exception</th>
               <th className="num">Compl.</th>
+              <th className="num no-print">Photos</th>
             </tr>
           </thead>
           <tbody>
@@ -787,6 +866,7 @@ const BreakdownTable: React.FC<{ icon: React.ReactNode; title: string; nameHeade
                   <td className="num font-semibold text-ink" title={r.open ? `${r.open} still open` : undefined}>
                     {pct}%
                   </td>
+                  <td className="num no-print">{photos(r)}</td>
                 </tr>
               )
             })}

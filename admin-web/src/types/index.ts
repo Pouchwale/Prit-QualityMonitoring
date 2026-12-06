@@ -218,6 +218,8 @@ export interface Department {
 export interface DepartmentMapping {
   id: string
   prefix: string
+  /** What these Item Codes are (Label, Sleeve, Pouch); null: not set. */
+  productName: string | null
   departmentId: string
   departmentName: string
   departmentCode: string
@@ -386,6 +388,8 @@ export interface Schedule {
   workerName: string | null
   workerEmployeeId: string | null
   workerQualityRole?: WorkerQualityRole | null
+  /** The worker's account is disabled or their app access is off: no tasks until it is back on. */
+  workerDisabled?: boolean
   /** Workers who get this schedule's checks. Empty: no worker on this machine and shift, so no checks. */
   /** Stored monitoring timer (schedule_timers), when the server sends it. */
   nextDueAt?: string | null
@@ -461,8 +465,10 @@ export interface CheckException {
   id: string
   reason: string
   remark: string | null
-  /** The reading the reason asked for, e.g. "Viscosity: 21.5 sec" (null: none). */
+  /** What the reason asked for, e.g. "Fail" or "Viscosity: 21.5 sec" (null: nothing). */
   reading?: string | null
+  /** Pass or Fail, when the reason asked for it (it is in `reading` too). */
+  result?: 'PASS' | 'FAIL' | null
   status: ExceptionStatus
   reviewedByName: string | null
   resolutionNotes: string | null
@@ -510,6 +516,8 @@ export interface QualityCheck {
   breakdown?: CheckBreakdown | null
   /** EXCUSED checks: the approved Late Entry / Early Exit that covered them. */
   leaveExcuse?: CheckLeaveExcuse | null
+  /** Submitted, then marked as missed by the Super Admin: its earlier status, why, who and when. */
+  markedMissed?: { fromStatus: 'COMPLETED' | 'EXCEPTION'; reason: string; byName: string | null; at: string } | null
   /** SCHEDULED (shift schedule) or a job check (older servers leave it out). */
   kind?: CheckKind
   /** Job checks: the parameters this check asks for. */
@@ -535,6 +543,8 @@ export interface MonitoringReason {
   /** Exception reasons only: a reading the worker must enter (e.g. "Viscosity"), and its unit; null: none. */
   readingLabel?: string | null
   readingUnit?: string | null
+  /** Exception reasons only: the worker must choose Pass or Fail. */
+  requiresResult?: boolean
   isActive: boolean
   sortOrder: number
 }
@@ -858,6 +868,8 @@ export interface PerformanceScope {
 export interface PerformanceFilterValues {
   machines: { id: string; name: string }[]
   shifts: { id: string; name: string }[]
+  /** An inactive check type is listed only when it has checks. */
+  activities: { id: string; name: string; isActive: boolean }[]
   departments: { id: string; name: string }[]
   workers: { id: string; name: string; employeeId: string; departmentId: string | null }[]
   scope: PerformanceScope

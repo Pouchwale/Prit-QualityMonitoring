@@ -75,6 +75,8 @@ export async function missedTasksReport(from: Date, to: Date): Promise<MissedTas
         gte(qualityChecks.scheduledAt, from),
         lt(qualityChecks.scheduledAt, to),
         isNotNull(qualityChecks.workerId),
+        // Test accounts are never in a report.
+        eq(users.isTestAccount, false),
         or(
           missed,
           sql`${qualityChecks.status} in ('COMPLETED', 'EXCEPTION') and ${qualityChecks.submittedAt} >= ${qualityChecks.scheduledAt} + make_interval(secs => ${LATE_AFTER_MS / 1000})`

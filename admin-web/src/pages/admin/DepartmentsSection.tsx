@@ -51,13 +51,22 @@ export const DepartmentsSection: React.FC<DepartmentsSectionProps> = ({ departme
   const allDepartments = departments
   /** The names of the departments one covers, e.g. "Label, Pouch, sleeve". */
   const coveredNames = (d: Department) => (d.coversDepartmentIds ?? []).map((id) => departments.find((x) => x.id === id)?.name).filter(Boolean).join(', ')
+  /**
+   * The prefixes of the departments one covers (IPQC (Print) also does Pouch work, so FGPO). Shown
+   * only: a prefix still names one department, which keeps the job and its own checks.
+   */
+  const coveredPrefixes = (d: Department) =>
+    (d.coversDepartmentIds ?? []).flatMap((id) => {
+      const other = departments.find((x) => x.id === id)
+      return (other?.itemCodePrefixes ?? []).filter((p) => !d.itemCodePrefixes?.includes(p)).map((prefix) => ({ prefix, from: other!.name }))
+    })
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<StatusTab>('ALL')
   const activeCount = departments.filter((d) => d.isActive).length
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return departments.filter(
-      (d) => matchesStatus(status, d.isActive) && (!q || [d.name, d.code, ...(d.itemCodePrefixes ?? [])].some((v) => v.toLowerCase().includes(q)))
+      (d) => matchesStatus(status, d.isActive) && (!q || [d.name, d.code, ...(d.itemCodePrefixes ?? []), ...coveredPrefixes(d).map((c) => c.prefix)].some((v) => v.toLowerCase().includes(q)))
     )
   }, [departments, search, status])
 
@@ -192,13 +201,19 @@ export const DepartmentsSection: React.FC<DepartmentsSectionProps> = ({ departme
                       <td className="whitespace-nowrap">
                         <CodeChip>{d.code}</CodeChip>
                       </td>
-                      <td data-empty={d.itemCodePrefixes?.length ? undefined : ''}>
-                        {d.itemCodePrefixes?.length ? (
-                          <div className="flex flex-wrap gap-1">
-                            {d.itemCodePrefixes.map((p) => (
+                      <td data-empty={d.itemCodePrefixes?.length || coveredPrefixes(d).length ? undefined : ''}>
+                        {d.itemCodePrefixes?.length || coveredPrefixes(d).length ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {(d.itemCodePrefixes ?? []).map((p) => (
                               <CodeChip key={p} tone="accent">
                                 {p}
                               </CodeChip>
+                            ))}
+                            {coveredPrefixes(d).map((c) => (
+                              <span key={c.prefix} title={`${c.prefix} jobs belong to ${c.from}; this department also checks them`}>
+                                <CodeChip>{c.prefix}</CodeChip>
+                                <span className="ml-1 text-xs text-ink-muted">via {c.from}</span>
+                              </span>
                             ))}
                           </div>
                         ) : (

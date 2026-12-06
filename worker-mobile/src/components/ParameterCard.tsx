@@ -35,6 +35,8 @@ interface Props {
   highlight?: 'photo' | 'video' | null
   onChange: (value: string) => void
   onCapture: (kind: 'photo' | 'video') => void
+  /** Not Applicable may be chosen now (IPQC Viscosity: only for FGLA / FGSL Item Codes). */
+  naAllowed: boolean
   onMarkNa: () => void
   onClearNa: () => void
   onLayout?: (event: LayoutChangeEvent) => void
@@ -53,6 +55,7 @@ const Card: React.FC<Props> = ({
   done,
   missing = [],
   highlight = null,
+  naAllowed,
   onChange,
   onCapture,
   onMarkNa,
@@ -89,20 +92,55 @@ const Card: React.FC<Props> = ({
           <Icon name="remove-circle-outline" size={18} color="muted" />
           <Text className="ml-2 flex-1 text-[15px] text-ink-muted">Not applicable: {p.notApplicableReason ?? 'No job running'}</Text>
         </View>
-      ) : na ? (
-        <View className="mt-3 flex-row items-center rounded-xl bg-subtle py-1 pl-3">
-          <View className="flex-1 py-2">
-            <Text className="text-[15px] font-semibold text-ink-secondary">Not applicable: {na.reasonLabel}</Text>
-            {na.remark ? <Text className="mt-0.5 text-[14px] text-ink-muted">{na.remark}</Text> : null}
+      ) : p.photoOnly ? (
+        // Skipped by the Item Code (White Viscosity on FGLA / FGSL): no reading, only its photo.
+        <View className="mt-3 gap-2.5">
+          <View className="flex-row items-center">
+            <Icon name="remove-circle-outline" size={18} color="muted" />
+            <Text className="ml-2 flex-1 text-[15px] text-ink-muted">No reading for FGLA / FGSL items. Take the photo only.</Text>
           </View>
-          <Pressable
-            onPress={onClearNa}
-            accessibilityRole="button"
-            accessibilityLabel={`Undo not applicable for ${p.name}`}
-            className="h-12 items-center justify-center px-4 active:opacity-50"
-          >
-            <Text className="text-[16px] font-semibold text-accent">Undo</Text>
-          </Pressable>
+          {needsPhoto(p) ? (
+            <EvidenceButton
+              kind="photo"
+              capture={photo}
+              required
+              forName={p.name}
+              missing={missing.includes('Photo')}
+              highlight={highlight === 'photo'}
+              onOpenCamera={() => onCapture('photo')}
+            />
+          ) : null}
+          {hasMissing ? <Text className="text-[14px] font-medium text-missed">Still needed: {missing.join(', ')}</Text> : null}
+        </View>
+      ) : na ? (
+        <View className="mt-3 gap-2.5">
+          <View className="flex-row items-center rounded-xl bg-subtle py-1 pl-3">
+            <View className="flex-1 py-2">
+              <Text className="text-[15px] font-semibold text-ink-secondary">Not applicable: {na.reasonLabel}</Text>
+              {na.remark ? <Text className="mt-0.5 text-[14px] text-ink-muted">{na.remark}</Text> : null}
+            </View>
+            <Pressable
+              onPress={onClearNa}
+              accessibilityRole="button"
+              accessibilityLabel={`Undo not applicable for ${p.name}`}
+              className="h-12 items-center justify-center px-4 active:opacity-50"
+            >
+              <Text className="text-[16px] font-semibold text-accent">Undo</Text>
+            </Pressable>
+          </View>
+          {/* Some parameters (IPQC Viscosity) still need their photo when Not Applicable. */}
+          {p.naNeedsPhoto && photoRequired ? (
+            <EvidenceButton
+              kind="photo"
+              capture={photo}
+              required
+              forName={p.name}
+              missing={missing.includes('Photo')}
+              highlight={highlight === 'photo'}
+              onOpenCamera={() => onCapture('photo')}
+            />
+          ) : null}
+          {hasMissing ? <Text className="text-[14px] font-medium text-missed">Still needed: {missing.join(', ')}</Text> : null}
         </View>
       ) : (
         <View className="mt-3 gap-2.5">
@@ -133,7 +171,7 @@ const Card: React.FC<Props> = ({
 
           {hasMissing ? <Text className="text-[14px] font-medium text-missed">Still needed: {missing.join(', ')}</Text> : null}
 
-          {p.allowNa ? (
+          {naAllowed ? (
             <Pressable
               onPress={onMarkNa}
               accessibilityRole="button"
@@ -142,6 +180,8 @@ const Card: React.FC<Props> = ({
             >
               <Text className="text-[15px] text-ink-muted">Not applicable?</Text>
             </Pressable>
+          ) : p.allowNa && p.naItemCodes?.length ? (
+            <Text className="text-[13px] text-ink-muted">Not applicable only for {p.naItemCodes.join(' / ')} Item Codes</Text>
           ) : null}
         </View>
       )}
@@ -164,5 +204,6 @@ export const ParameterCard = React.memo(
     a.video === b.video &&
     a.done === b.done &&
     a.missing === b.missing &&
-    a.highlight === b.highlight
+    a.highlight === b.highlight &&
+    a.naAllowed === b.naAllowed
 )

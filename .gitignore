@@ -182,3 +182,8 @@ $RECYCLE.BIN/
 .claude/
 # Codebase knowledge graph (graphify), regenerated on demand
 graphify-out/
+
+# node-windows service files (winsw exe, service logs)
+backend/service/daemon/
+logs/
+backup/

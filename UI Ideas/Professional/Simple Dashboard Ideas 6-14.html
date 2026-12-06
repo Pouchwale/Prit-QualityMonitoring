@@ -1,0 +1,146 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Simple Dashboard Ideas 6-14</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Mada:wght@400;500;700;900&family=Mulish:wght@400;500;600;700;800;900&display=swap');
+:root{--y:#F3E33F;--p:#FE4587;--b:#149EDA;--o:#FF561D;--g:#1F9D6B;--ink:#111;--fg2:#4A4A4A}
+*{box-sizing:border-box}
+body{margin:0;width:1440px;font-family:'Mulish',sans-serif;color:var(--ink);background:#fff;padding:36px 40px}
+h1{font-family:'Mada',sans-serif;font-weight:900;font-size:40px;text-transform:uppercase;margin:0 0 6px}
+.sub{font-weight:700;color:var(--fg2);font-size:15px;margin-bottom:26px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.card{border:2px solid var(--ink);border-radius:16px;box-shadow:5px 5px 0 var(--ink);overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.cap{padding:12px 16px;border-bottom:2px solid var(--ink);background:var(--y)}
+.cap b{font-family:'Mada',sans-serif;font-weight:900;font-size:19px;text-transform:uppercase;display:block}
+.cap span{font-size:12.5px;font-weight:700;color:var(--fg2)}
+.art{padding:16px;height:250px;display:flex;flex-direction:column;gap:8px}
+.box{border:2px solid var(--ink);border-radius:10px;background:#fff}
+.row{display:flex;gap:8px}
+.tile{flex:1;border:2px solid var(--ink);border-radius:12px;padding:10px;font-family:'Mada',sans-serif;font-weight:900;text-transform:uppercase;font-size:13px;display:flex;flex-direction:column;justify-content:space-between}
+.tile i{font-style:normal;font-size:34px;line-height:1}
+.bar{height:14px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;display:flex;background:#fff}
+.bar i{display:block;height:100%}
+.line{height:12px;border:2px solid var(--ink);border-radius:999px;position:relative;background:#fff}
+.dot{position:absolute;top:-4px;width:12px;height:12px;border-radius:50%;border:2px solid var(--ink)}
+.pill{border:2px solid var(--ink);border-radius:999px;padding:4px 10px;font-weight:900;font-size:11px;text-transform:uppercase;align-self:flex-start}
+.hm{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.hm i{height:22px;border:1.5px solid var(--ink);border-radius:4px;display:block}
+.nm{font-weight:800;font-size:13px;text-transform:uppercase;padding:6px 10px;display:flex;justify-content:space-between;border-top:2px solid var(--ink)}
+.big{font-family:'Mada',sans-serif;font-weight:900;font-size:64px;line-height:.9}
+.lbl{font-weight:800;font-size:11px;text-transform:uppercase;color:var(--fg2)}
+.donut{width:120px;height:120px;border-radius:50%;border:2px solid var(--ink);background:conic-gradient(var(--g) 0 70%,var(--p) 70% 85%,var(--y) 85% 100%);align-self:center;position:relative}
+.donut::after{content:'';position:absolute;inset:26px;background:#fff;border:2px solid var(--ink);border-radius:50%}
+.feed div{font-size:12.5px;font-weight:700;padding:6px 10px;border-bottom:1.5px dashed #bbb;display:flex;gap:8px;align-items:center}
+.feed i{width:10px;height:10px;border-radius:50%;border:2px solid var(--ink);display:inline-block;flex:none}
+</style>
+</head>
+<body>
+<h1>Simple dashboard ideas (6 se 14)</h1>
+<div class="sub">Sab mein ek hi kaam hai: ek nazar mein pata chale kaun theek hai aur kisko dekhna hai. Numbers nakli hain.</div>
+<div class="grid">
+
+  <div class="card">
+    <div class="cap"><b>6. Teen bade tiles</b><span>Sirf 3 number, dabao to list khule</span></div>
+    <div class="art">
+      <div class="row" style="flex:1">
+        <div class="tile" style="background:var(--g);color:#fff"><span>Theek</span><i>11</i></div>
+        <div class="tile" style="background:var(--y)"><span>Dhyan do</span><i>3</i></div>
+        <div class="tile" style="background:var(--p);color:#fff"><span>Turant</span><i>4</i></div>
+      </div>
+      <div class="box" style="height:90px"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cap"><b>7. Shift line</b><span>Har worker ek line, din ke ghante par dot</span></div>
+    <div class="art">
+      <div class="nm" style="border-top:0"><span>Ramesh</span></div>
+      <div class="line"><i class="dot" style="left:10%;background:var(--g)"></i><i class="dot" style="left:35%;background:var(--g)"></i><i class="dot" style="left:60%;background:var(--p)"></i><i class="dot" style="left:82%;background:#fff;border-style:dashed"></i></div>
+      <div class="nm"><span>Kiran</span></div>
+      <div class="line"><i class="dot" style="left:10%;background:var(--g)"></i><i class="dot" style="left:35%;background:var(--p)"></i><i class="dot" style="left:60%;background:var(--p)"></i><i class="dot" style="left:82%;background:#fff;border-style:dashed"></i></div>
+      <div class="nm"><span>Vikram</span></div>
+      <div class="line"><i class="dot" style="left:10%;background:var(--p)"></i><i class="dot" style="left:35%;background:var(--p)"></i><i class="dot" style="left:60%;background:var(--p)"></i><i class="dot" style="left:82%;background:#fff;border-style:dashed"></i></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cap"><b>8. Department bars</b><span>Har line ka ek bar, % upar</span></div>
+    <div class="art">
+      <div class="lbl">Lamination</div>
+      <div class="bar"><i style="width:94%;background:var(--g)"></i></div>
+      <div class="lbl">Printing</div>
+      <div class="bar"><i style="width:81%;background:var(--y)"></i></div>
+      <div class="lbl">Packing</div>
+      <div class="bar"><i style="width:63%;background:var(--p)"></i></div>
+      <div class="lbl">Sealing</div>
+      <div class="bar"><i style="width:97%;background:var(--g)"></i></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cap"><b>9. Do list: best aur help</b><span>Top 5 aur neeche 5</span></div>
+    <div class="art" style="gap:6px">
+      <div class="lbl">Sabse achhe</div>
+      <div class="box"><div class="nm" style="border:0"><span>Sunita</span><span>100%</span></div><div class="nm"><span>Imran</span><span>100%</span></div></div>
+      <div class="lbl">Help chahiye</div>
+      <div class="box"><div class="nm" style="border:0;background:var(--p);color:#fff"><span>Vikram</span><span>73%</span></div><div class="nm"><span>Anil</span><span>79%</span></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cap"><b>10. Ek bada number</b><span>Aaj ka %, neeche baaki log</span></div>
+    <div class="art">
+      <div class="big">96%</div>
+      <div class="lbl">Aaj ke checks ho gaye</div>
+      <div class="bar"><i style="width:96%;background:var(--g)"></i></div>
+      <div class="nm" style="border:0"><span>Baaki abhi</span><span>Kiran, Pooja, Ajay</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cap"><b>11. Hafte ka heatmap</b><span>Har worker, har din ka rang</span></div>
+    <div class="art">
+      <div class="hm"><span class="lbl">Mon</span><span class="lbl">Tue</span><span class="lbl">Wed</span><span class="lbl">Thu</span><span class="lbl">Fri</span><span class="lbl">Sat</span><span class="lbl">Sun</span></div>
+      <div class="hm"><i style="background:var(--g)"></i><i style="background:var(--g)"></i><i style="background:var(--y)"></i><i style="background:var(--g)"></i><i style="background:var(--g)"></i><i style="background:#fff"></i><i style="background:#fff"></i></div>
+      <div class="hm"><i style="background:var(--p)"></i><i style="background:var(--y)"></i><i style="background:var(--p)"></i><i style="background:var(--p)"></i><i style="background:var(--y)"></i><i style="background:#fff"></i><i style="background:#fff"></i></div>
+      <div class="hm"><i style="background:var(--g)"></i><i style="background:var(--g)"></i><i style="background:var(--g)"></i><i style="background:var(--g)"></i><i style="background:var(--g)"></i><i style="background:#fff"></i><i style="background:#fff"></i></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cap"><b>12. Abhi kya hua</b><span>Latest events, time ke saath</span></div>
+    <div class="art feed" style="gap:0;height:250px;padding:0">
+      <div><i style="background:var(--p)"></i>14:20 Vikram: check chhoota</div>
+      <div><i style="background:var(--g)"></i>14:12 Sunita: check time par</div>
+      <div><i style="background:var(--y)"></i>13:58 Kiran: late check</div>
+      <div><i style="background:var(--g)"></i>13:40 Ramesh: check time par</div>
+      <div><i style="background:var(--p)"></i>13:15 Anil: check chhoota</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cap"><b>13. Donut aur 3 naam</b><span>Ek circle, saath mein kaun pending</span></div>
+    <div class="art">
+      <div class="donut"></div>
+      <div class="lbl" style="text-align:center">70% theek · 15% missed · 15% baaki</div>
+      <div class="nm" style="border:0"><span>Vikram</span><span>4 missed</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="cap"><b>14. Ek screen, do tab</b><span>Aaj / Is hafte, bas ye do</span></div>
+    <div class="art">
+      <div class="row"><div class="pill" style="background:var(--ink);color:#fff">Aaj</div><div class="pill">Is hafte</div></div>
+      <div class="box" style="flex:1;padding:10px">
+        <div class="nm" style="border:0;background:var(--g);color:#fff"><span>Theek hai</span><span>11</span></div>
+        <div class="nm"><span>Dhyan do</span><span>3</span></div>
+        <div class="nm"><span>Turant dekho</span><span>4</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

@@ -69,7 +69,7 @@ export function Segmented<T extends string>({
   className?: string
 }) {
   return (
-    <div role="group" aria-label={label} className={`scroll-hint inline-flex items-center gap-0.5 p-0.5 rounded-md bg-subtle border border-line max-w-full overflow-x-auto ${className}`}>
+    <div role="group" aria-label={label} className={`scroll-hint inline-flex items-center gap-0.5 p-[3px] rounded-full bg-surface border-2 border-line-strong max-w-full overflow-x-auto ${className}`}>
       {options.map((o) => {
         const on = o.value === value
         return (
@@ -78,13 +78,13 @@ export function Segmented<T extends string>({
             type="button"
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            className={`inline-flex items-center gap-1.5 h-[36px] lg:h-7 px-2.5 rounded text-[14px] font-medium whitespace-nowrap transition-colors ${
-              on ? 'bg-surface text-ink shadow-[var(--shadow-card)] ring-2 ring-line' : 'text-ink-secondary hover:text-ink'
+            className={`inline-flex items-center gap-1.5 h-[36px] lg:h-7 px-3 rounded-full text-[13px] font-extrabold whitespace-nowrap select-none transition-colors ${
+              on ? 'bg-ink text-canvas' : 'text-ink-secondary hover:text-ink hover:bg-subtle'
             }`}
           >
             {o.label}
             {o.count !== undefined && (
-              <span className={`min-w-5 px-1 rounded text-[12.5px] tabular-nums ${on ? 'bg-accent-soft text-accent-strong' : 'bg-surface/70 text-ink-muted'}`}>{o.count}</span>
+              <span className={`min-w-5 px-1 rounded text-[12.5px] tabular-nums ${on ? 'bg-pw-yellow text-pw-ink' : 'bg-subtle text-ink-muted'}`}>{o.count}</span>
             )}
           </button>
         )

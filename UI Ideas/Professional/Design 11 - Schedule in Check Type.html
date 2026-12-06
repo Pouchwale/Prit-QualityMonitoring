@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--y:#F3E33F;--p:#FE4587;--ink:#111;--mut:#4A4A4A;--g:#1f9d55}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1280px;background:#fff;font-family:Mulish,"Segoe UI",Arial,sans-serif;color:var(--ink);padding:24px 32px}
+.idea{display:none}
+h1{font-family:Mada,"Segoe UI",Arial,sans-serif;font-weight:900;text-transform:uppercase;font-size:28px;line-height:1}
+.why{font-size:15px;font-weight:600;color:var(--mut);margin:6px 0 16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.tag{display:inline-block;font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:6px 14px;border-radius:999px;border:2px solid var(--ink);margin-bottom:10px}
+.before .tag{background:#fff}.after .tag{background:var(--y)}
+.box{border:2px solid var(--ink);border-radius:14px;padding:16px;min-height:470px;box-shadow:4px 4px 0 0 var(--ink);background:#fff}
+.after .box{background:#FFFDF0}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sp{margin-left:auto}
+.dots{display:flex;gap:6px;align-items:center;margin-bottom:12px}
+.dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;background:#fff}
+.dot.on{background:var(--p);color:#fff}.dot.done{background:var(--y)}
+.ttl{font-family:Mada,Arial;font-weight:900;text-transform:uppercase;font-size:20px;margin-bottom:10px}
+.opt{border:2px solid var(--ink);border-radius:12px;padding:10px 12px;margin-bottom:8px;background:#fff}
+.opt.on{background:#FFE9F1}
+.lab{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:12px 0 5px}
+.pill{border:2px solid var(--ink);border-radius:999px;padding:6px 13px;font-weight:800;font-size:12px;background:#fff;display:inline-block}
+.pk{background:var(--p);color:#fff}.yl{background:var(--y)}.ik{background:var(--ink);color:#fff}
+.field{border:2px solid var(--ink);border-radius:10px;padding:7px 12px;font-size:13px;font-weight:700;background:#fff;display:inline-block}
+.sm{font-size:12px;color:var(--mut);font-weight:600}
+.note{border:2px dashed var(--ink);border-radius:12px;padding:10px 12px;background:#fff;margin-top:10px}
+.btn{display:inline-block;border:2px solid var(--ink);border-radius:999px;padding:9px 20px;font-weight:800;font-size:13px;text-transform:uppercase;box-shadow:3px 3px 0 0 var(--ink);background:var(--p);color:#fff}
+.sum{border:2px solid var(--ink);border-radius:12px;background:#fff;padding:12px 14px;margin-bottom:10px}
+.big{font-family:Mada,Arial;font-weight:900;font-size:24px;text-transform:uppercase}
+table{border-collapse:collapse;width:100%;font-size:12px;margin-top:8px}
+th{background:var(--y);border:1px solid var(--ink);padding:5px 6px;text-align:left}
+td{border:1px solid #bbb;padding:5px 6px}
+.switch{width:38px;height:22px;border-radius:999px;border:2px solid var(--ink);background:var(--p);position:relative;display:inline-block;vertical-align:middle}
+.switch:after{content:"";position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--ink)}
+.foot{margin-top:14px;font-size:12px;color:#6b6b6b;text-align:center;font-weight:600}
+</style></head><body>
+
+<div class="idea" id="i1"><h1>Check Type step 3: set the schedule right here</h1><div class="why">Abhi you pick "Shift schedules", save, then go to the Schedules page and make each schedule again. Naya: who, how often and which shift are asked in the same step.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="dots"><div class="dot done">1</div><div class="dot done">2</div><div class="dot on">3</div><div class="dot">4</div><div class="dot">5</div><span class="sm" style="margin-left:6px">Step 3 of 5</span></div><div class="ttl">When it is checked</div><div class="opt on"><b>Shift schedules</b><div class="sm">Every parameter at each scheduled check (Schedules page).</div></div><div class="opt"><b>Job-based</b><div class="sm">Job start, every N hours and job end.</div></div><div class="note"><b>Then later, on another page:</b><div class="sm" style="margin-top:4px">Quality Setup &gt; Schedules &gt; Add Schedule &gt; pick the check type again, the target, worker, machine, shift, every how many minutes... once per schedule.</div></div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="dots"><div class="dot done">1</div><div class="dot done">2</div><div class="dot on">3</div><div class="dot">4</div><div class="dot">5</div><span class="sm" style="margin-left:6px">Step 3 of 5</span></div><div class="ttl">When it is checked</div><div class="row"><span class="pill pk">Shift schedules</span><span class="pill">Job-based</span></div><div class="lab">Who checks?</div><div class="row"><span class="pill ik">Whole department: Pouch (2 workers)</span><span class="pill">Pick workers</span></div><div class="lab">How often?</div><div class="row"><span class="pill">15 min</span><span class="pill pk">30 min</span><span class="pill">1 hour</span><span class="pill">2 hours</span><span class="pill">Other</span></div><div class="lab">Shift</div><div class="row"><span class="field">Shift A (Day) 08:30 to 20:30</span></div><div class="lab">Time to finish each check</div><div class="row"><span class="field">30 min</span></div><div class="sm" style="margin-top:12px">Machines are picked in step 5. The schedules are made when you press Create.</div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<div class="idea" id="i2"><h1>Last step: see what will be made</h1><div class="why">Before Create, one plain summary of the schedules. A switch splits the machines between workers, so the same machine is not checked twice.</div>
+<div class="cols">
+<div class="before"><span class="tag">Without split</span><div class="box"><div class="dots"><div class="dot done">1</div><div class="dot done">2</div><div class="dot done">3</div><div class="dot done">4</div><div class="dot on">5</div></div><div class="sum"><div class="big">14 schedules</div><div class="sm">2 workers x 7 machines · every 30 min · Shift A</div></div><div class="row"><span class="switch" style="background:#fff"></span><b style="font-size:13px">Split machines between workers</b></div><table><tr><th>Worker</th><th>Machines</th><th>Checks every 30 min</th></tr><tr><td>Afjalkhan baloch</td><td>all 7</td><td>7</td></tr><tr><td>krunal nai</td><td>all 7</td><td>7</td></tr></table><div class="note"><b>Each machine is checked twice</b> every 30 min, once by each worker.</div></div></div>
+<div class="after"><span class="tag">With split</span><div class="box"><div class="dots"><div class="dot done">1</div><div class="dot done">2</div><div class="dot done">3</div><div class="dot done">4</div><div class="dot on">5</div></div><div class="sum"><div class="big">7 schedules</div><div class="sm">7 machines · each once every 30 min · Shift A</div></div><div class="row"><span class="switch"></span><b style="font-size:13px">Split machines between workers</b></div><table><tr><th>Worker</th><th>Machines</th><th>Checks every 30 min</th></tr><tr><td>Afjalkhan baloch</td><td>Galaxy, star-1, star-2, star-3</td><td>4</td></tr><tr><td>krunal nai</td><td>center seal, three side seal, zhoutai</td><td>3</td></tr></table><div class="sm" style="margin-top:8px">You can drag a machine to the other worker.</div><div class="row" style="margin-top:18px"><span class="pill">Back</span><span class="btn sp">Create check type</span></div></div></div></div>
+<div class="foot">Mock-up with the real Pouch machines and workers as an example</div></div>
+
+<script>
+var n=(location.search.match(/n=(\d)/)||[0,1])[1];document.getElementById('i'+n).style.display='block';
+</script></body></html>

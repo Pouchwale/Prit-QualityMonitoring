@@ -191,6 +191,13 @@ export const HistoryDetailScreen: React.FC<Props> = ({ checkId, onClose }) => {
           </View>
 
           <View className="gap-7">
+            {record.missedReason ? (
+              <View className="flex-row rounded-2xl bg-missed-bg px-4 py-3.5" accessibilityRole="summary">
+                <Icon name="alert-circle" size={20} color="missed" />
+                <Text className="ml-3 flex-1 text-[15px] leading-[21px] text-ink">Marked as missed by the Super Admin: {record.missedReason}</Text>
+              </View>
+            ) : null}
+
             {record.status === 'EXCUSED' ? (
               <View className="flex-row rounded-2xl bg-surface stamp-card px-4 py-3.5" accessibilityRole="summary">
                 <Icon name="construct-outline" size={20} color="muted" />
@@ -239,7 +246,7 @@ export const HistoryDetailScreen: React.FC<Props> = ({ checkId, onClose }) => {
                 <SectionHeader title="Exception" />
                 <ListGroup>
                   <DetailRow label="Reason" value={record.exception.reason} />
-                  {record.exception.reading ? <DetailRow label="Reading" value={record.exception.reading} /> : null}
+                  {record.exception.reading ? <DetailRow label={record.exception.result ? 'Result' : 'Reading'} value={record.exception.reading} /> : null}
                   {record.exception.remark ? <DetailRow label="Remark" value={record.exception.remark} /> : null}
                   <DetailRow label="Status" value={record.exception.status === 'RESOLVED' ? 'Recorded' : (EXCEPTION_STATUS[record.exception.status] ?? record.exception.status)} />
                   {record.exception.resolutionNotes ? (

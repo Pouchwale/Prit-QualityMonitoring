@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "shift_choice_locked_until" timestamp with time zone;

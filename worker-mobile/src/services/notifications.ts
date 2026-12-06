@@ -271,6 +271,21 @@ export function onLeaveNotificationTap(handler: () => void) {
   return () => sub.remove()
 }
 
+/** Calls back when a "Task marked as missed" notification arrives in the open app, or is tapped. */
+export function onMissedNotice(handler: () => void) {
+  const isMissed = (n: Notifications.Notification) => n.request.content.data?.type === 'CHECK_MARKED_MISSED'
+  const received = Notifications.addNotificationReceivedListener((n) => {
+    if (isMissed(n)) handler()
+  })
+  const tapped = Notifications.addNotificationResponseReceivedListener((r) => {
+    if (isMissed(r.notification)) handler()
+  })
+  return () => {
+    received.remove()
+    tapped.remove()
+  }
+}
+
 /**
  * Calls back with the report id when a machine breakdown notification is tapped: BREAKDOWN_DECISION
  * (sent to the worker) or BREAKDOWN_REPORTED (sent to the managers who approve).

@@ -1,0 +1,81 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Design 6 - Avatar and Week Trend</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Mada:wght@400;500;700;900&family=Mulish:wght@400;500;600;700;800;900&display=swap');
+:root{--y:#F3E33F;--p:#FE4587;--b:#149EDA;--o:#FF561D;--ink:#111;--g:#1F9D6B;--fg2:#4A4A4A}
+*{box-sizing:border-box}
+body{margin:0;width:1440px;height:900px;font-family:'Mulish',sans-serif;color:var(--ink);background:#fff;display:flex;overflow:hidden}
+aside{width:232px;background:var(--y);padding:22px 16px;display:flex;flex-direction:column;gap:6px;border-right:2px solid var(--ink)}
+.logo{border:2px dashed var(--ink);padding:14px;text-align:center;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:18px}
+.nav{padding:11px 14px;border-radius:999px;font-weight:800;font-size:14px}
+.nav.on{background:var(--ink);color:#fff}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+.band{background:var(--p);padding:28px 32px 34px;display:flex;justify-content:space-between;align-items:center}
+.eye{font-weight:800;font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:#fff;margin-bottom:6px}
+h1{font-family:'Mada',sans-serif;font-weight:900;font-size:46px;line-height:.92;text-transform:uppercase;color:#fff;margin:0}
+.sub{color:#fff;font-weight:700;font-size:17px;margin-top:8px}
+.btn{background:#fff;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);border-radius:999px;padding:10px 18px;font-weight:800;font-size:13px;text-transform:uppercase}
+.wrap{padding:24px 32px;display:flex;flex-direction:column;gap:18px;flex:1}
+.top{display:flex;gap:14px;align-items:center}
+.pill{border:2px solid var(--ink);border-radius:999px;padding:7px 14px;font-weight:900;font-size:12px;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;flex:1}
+.w{border:2px solid var(--ink);border-radius:16px;box-shadow:4px 4px 0 var(--ink);padding:14px 16px;display:flex;flex-direction:column;gap:10px;background:#fff}
+.hd{display:flex;align-items:center;gap:12px}
+.ring{width:56px;height:56px;border-radius:50%;border:5px solid var(--c);display:flex;align-items:center;justify-content:center;font-family:'Mada',sans-serif;font-weight:900;font-size:16px;flex:none}
+.n{font-weight:900;font-size:16px;text-transform:uppercase}
+.s{font-size:12.5px;font-weight:700;color:var(--fg2)}
+.sc{margin-left:auto;font-family:'Mada',sans-serif;font-weight:900;font-size:26px}
+.days{display:flex;gap:6px;align-items:flex-end;height:54px;border-bottom:2px solid var(--ink)}
+.days i{flex:1;border:1.5px solid var(--ink);border-bottom:0;border-radius:4px 4px 0 0;display:block}
+.dl{display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:var(--fg2);text-transform:uppercase}
+.foot{font-size:13px;font-weight:700;color:var(--fg2)}
+</style>
+</head>
+<body>
+<aside>
+  <div class="logo">PouchWale logo</div>
+  <div class="nav on">Dashboard</div>
+  <div class="nav">Quality checks</div>
+  <div class="nav">Workers</div>
+  <div class="nav">Reports</div>
+  <div class="nav">Leave</div>
+  <div class="nav">Setup</div>
+</aside>
+<main>
+  <div class="band">
+    <div>
+      <div class="eye">Quality monitoring</div>
+      <h1>Dashboard</h1>
+      <div class="sub">Aaj, 02/12/2026 · 18 workers · updates every minute</div>
+    </div>
+    <div class="btn">Download</div>
+  </div>
+  <div class="wrap">
+    <div class="top">
+      <span class="pill" style="background:var(--ink);color:#fff">Sabhi 18</span>
+      <span class="pill" style="background:var(--g);color:#fff">Theek 11</span>
+      <span class="pill" style="background:var(--y)">Dhyan do 3</span>
+      <span class="pill" style="background:var(--p);color:#fff">Turant 4</span>
+    </div>
+    <div class="grid">
+      <div class="w"><div class="hd"><div class="ring" style="--c:var(--p);color:var(--ink)">VJ</div><div><div class="n">Vikram Joshi</div><div class="s">4 checks chhoot gaye</div></div><div class="sc">-27</div></div>
+        <div class="days"><i style="height:50%;background:var(--p)"></i><i style="height:40%;background:var(--p)"></i><i style="height:60%;background:var(--p)"></i><i style="height:30%;background:var(--p)"></i><i style="height:45%;background:var(--p)"></i><i style="height:20%;background:var(--p)"></i><i style="height:27%;background:var(--p)"></i></div><div class="dl"><span>Sab</span><span>Aaj</span></div></div>
+      <div class="w"><div class="hd"><div class="ring" style="--c:var(--p);color:var(--ink)">AP</div><div><div class="n">Anil Parmar</div><div class="s">3 checks chhoot gaye</div></div><div class="sc">-21</div></div>
+        <div class="days"><i style="height:35%;background:var(--p)"></i><i style="height:50%;background:var(--p)"></i><i style="height:40%;background:var(--p)"></i><i style="height:55%;background:var(--p)"></i><i style="height:30%;background:var(--p)"></i><i style="height:45%;background:var(--p)"></i><i style="height:40%;background:var(--p)"></i></div><div class="dl"><span>Sab</span><span>Aaj</span></div></div>
+      <div class="w"><div class="hd"><div class="ring" style="--c:var(--y);color:var(--ink)">KM</div><div><div class="n">Kiran Mehta</div><div class="s">1 check baaki</div></div><div class="sc">-5</div></div>
+        <div class="days"><i style="height:70%;background:var(--y)"></i><i style="height:60%;background:var(--y)"></i><i style="height:80%;background:var(--y)"></i><i style="height:50%;background:var(--y)"></i><i style="height:70%;background:var(--y)"></i><i style="height:60%;background:var(--y)"></i><i style="height:70%;background:var(--y)"></i></div><div class="dl"><span>Sab</span><span>Aaj</span></div></div>
+      <div class="w"><div class="hd"><div class="ring" style="--c:var(--g);color:var(--ink)">RP</div><div><div class="n">Ramesh Patel</div><div class="s">Sab checks time par</div></div><div class="sc">0</div></div>
+        <div class="days"><i style="height:90%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i><i style="height:80%;background:var(--g)"></i><i style="height:95%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i><i style="height:90%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i></div><div class="dl"><span>Sab</span><span>Aaj</span></div></div>
+      <div class="w"><div class="hd"><div class="ring" style="--c:var(--g);color:var(--ink)">SB</div><div><div class="n">Sunita Bhai</div><div class="s">Sab checks time par</div></div><div class="sc">0</div></div>
+        <div class="days"><i style="height:100%;background:var(--g)"></i><i style="height:90%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i><i style="height:95%;background:var(--g)"></i><i style="height:90%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i></div><div class="dl"><span>Sab</span><span>Aaj</span></div></div>
+      <div class="w"><div class="hd"><div class="ring" style="--c:var(--g);color:var(--ink)">IS</div><div><div class="n">Imran Shaikh</div><div class="s">Sab checks time par</div></div><div class="sc">0</div></div>
+        <div class="days"><i style="height:95%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i><i style="height:90%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i><i style="height:95%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i><i style="height:100%;background:var(--g)"></i></div><div class="dl"><span>Sab</span><span>Aaj</span></div></div>
+    </div>
+    <div class="foot">Har card: upar aaj ka score, neeche 7 din ka trend (aakhri bar aaj). Card dabao to photo aur report khulegi. Sabse kharab upar.</div>
+  </div>
+</main>
+</body>
+</html>

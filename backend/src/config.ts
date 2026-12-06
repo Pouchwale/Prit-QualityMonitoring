@@ -56,7 +56,16 @@ export const config = {
   maxVideoBytes: envNumber('MEDIA_MAX_VIDEO_MB', 500, 10, 4000) * 1024 * 1024,
   /** Database pool and safety limits (db/client.ts). */
   db: {
-    poolMax: envNumber('DB_POOL_MAX', 30, 5, 90),
+    /**
+     * Connections per process. With the services split each has its own pool, so they are sized to
+     * stay well under PostgreSQL's max_connections (100): api 30, report 8, upload 6, media 4.
+     * DB_POOL_MAX sets the API's (or a single process's) pool; DB_POOL_MAX_REPORT, _UPLOAD and _MEDIA the others.
+     */
+    poolMax: (() => {
+      const service = process.env.QM_SERVICE_NAME ?? 'api'
+      const small: Record<string, number> = { upload: 6, media: 4, report: 8 }
+      return service in small ? envNumber(`DB_POOL_MAX_${service.toUpperCase()}`, small[service], 2, 30) : envNumber('DB_POOL_MAX', 30, 5, 90)
+    })(),
     connectTimeoutMs: envNumber('DB_CONNECT_TIMEOUT_MS', 15_000, 1000, 120_000),
     statementTimeoutMs: envNumber('DB_STATEMENT_TIMEOUT_MS', 120_000, 5000, 3_600_000),
     lockTimeoutMs: envNumber('DB_LOCK_TIMEOUT_MS', 15_000, 1000, 600_000),
@@ -125,6 +134,8 @@ export const config = {
     name: process.env.QM_SERVICE_NAME || 'api',
     uploadPort: envNumber('UPLOAD_SERVICE_PORT', 4011, 1, 65535),
     mediaPort: envNumber('MEDIA_SERVICE_PORT', 4012, 1, 65535),
+    /** Report service: PDFs, Excel files and the scheduled report emails (microservices/report). */
+    reportPort: envNumber('REPORT_SERVICE_PORT', 4013, 1, 65535),
     /** Size of one chunk of a resumable upload (UPLOAD_CHUNK_KB). */
     chunkBytes: envNumber('UPLOAD_CHUNK_KB', 2048, 256, 16384) * 1024,
     /** An unfinished upload is removed when nothing was sent for this long. */

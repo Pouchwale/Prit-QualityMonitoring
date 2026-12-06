@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
+  ChevronRight,
   Circle,
   DatabaseBackup,
   Download,
@@ -318,6 +319,7 @@ export const BackupRestorePage: React.FC = () => {
   const [backupJobId, setBackupJobId] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
   const [choosing, setChoosing] = useState(false)
+  const [advanced, setAdvanced] = useState(false)
   const [restore, setRestore] = useState<{ file?: string; jobId?: string } | null>(null)
   const backupJob = useJob(backupJobId)
   const announced = useRef<string | null>(null)
@@ -385,16 +387,6 @@ export const BackupRestorePage: React.FC = () => {
         title="Backup & Restore"
         description="Full project backups (code + database) and database-only backups"
         info="Full project: one .zip with the whole project folder (code, admin panel, worker app, launcher, settings, builds), the PostgreSQL database and every uploaded photo, video and document. Database only: the PostgreSQL database (tables, records, relationships, indexes, sequences). Only the Super Admin can see this page or use these actions."
-        actions={
-          <>
-            <Button variant="outline" icon={<RotateCcw className="w-4 h-4" />} onClick={() => setRestore({})} disabled={!data || busy || !!runningRestore}>
-              Restore
-            </Button>
-            <Button variant="primary" icon={<DatabaseBackup className="w-4 h-4" />} onClick={() => setChoosing(true)} loading={busy} disabled={!data?.tools.ok || !!data?.activeJob}>
-              {busy ? 'Backing up…' : 'Backup'}
-            </Button>
-          </>
-        }
       />
 
       <DataState loading={loading && !data} error={data ? null : error} onRetry={reload}>
@@ -428,6 +420,98 @@ export const BackupRestorePage: React.FC = () => {
               </Card>
             )}
 
+            <div className={`rounded-2xl border-2 border-ink px-5 py-4 shadow-[4px_4px_0_0_var(--color-ink)] ${failedLast ? 'bg-missed-bg' : 'bg-pw-yellow'}`} role="status">
+              <div className="flex items-center gap-2 text-[20px] font-extrabold uppercase tracking-tight text-ink">
+                {failedLast ? <XCircle className="w-5 h-5 text-failed" aria-hidden /> : <CheckCircle2 className="w-5 h-5" aria-hidden />}
+                Last backup: {data.lastBackup ? `${formatDate(data.lastBackup.finishedAt)}, ${formatTime(data.lastBackup.finishedAt)}` : 'never'}
+              </div>
+              <div className={`text-[14px] mt-0.5 ${failedLast ? 'text-failed font-medium' : 'text-ink-secondary'}`}>
+                {failedLast
+                  ? `The latest backup attempt failed${failedLast.error ? `: ${failedLast.error}` : ''}`
+                  : data.lastBackup
+                    ? 'Everything is safe'
+                    : 'No backup has been made yet'}
+              </div>
+            </div>
+
+            <div className="flex justify-center">
+              <Button
+                variant="primary"
+                size="lg"
+                className="!px-10 !h-12 !text-[16px] uppercase"
+                icon={<DatabaseBackup className="w-5 h-5" />}
+                onClick={() => setChoosing(true)}
+                loading={busy}
+                disabled={!data.tools.ok || !!data.activeJob}
+              >
+                {busy ? 'Backing up…' : 'Back up now'}
+              </Button>
+            </div>
+
+            {backupJob && (
+              <Card padded>
+                <CardHeader
+                  className="!px-0 !pt-0"
+                  icon={<DatabaseBackup className="w-4 h-4" />}
+                  title={backupJob.status === 'running' ? 'Backing up…' : backupJob.status === 'success' ? 'Backup complete' : 'Backup failed'}
+                  subtitle={backupJob.status === 'running' ? 'You can keep working; the app stays available during a backup.' : undefined}
+                  actions={
+                    backupJob.status !== 'running' ? (
+                      <Button size="sm" variant="ghost" onClick={() => setBackupJobId(null)}>
+                        Dismiss
+                      </Button>
+                    ) : undefined
+                  }
+                />
+                <JobProgress job={backupJob} />
+                {backupJob.error && <FormError message={backupJob.error} />}
+              </Card>
+            )}
+
+            <div>
+              <div className="text-[12.5px] font-bold uppercase tracking-wide text-ink-secondary mb-2">Last 5 backups</div>
+              {data.backups.length === 0 ? (
+                <Card>
+                  <EmptyState icon={<FileArchive className="w-5 h-5" />} title="No backups yet" hint="Click Back up now to make the first one." compact />
+                </Card>
+              ) : (
+                <ul className="space-y-2">
+                  {data.backups.slice(0, 5).map((b) => (
+                    <li key={`${b.folder}/${b.name}`} className="flex items-center gap-3 rounded-xl border-2 border-ink bg-surface px-4 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[14.5px] text-ink tabular-nums">{formatDateTime(b.createdAt)}</div>
+                        <div className="text-[13px] text-ink-muted truncate">
+                          {b.kind === 'SAFETY_BACKUP' ? 'Safety backup' : b.scope ? SCOPE_LABEL[b.scope] : 'Backup'} · {formatBytes(b.bytes)}
+                          {!b.valid ? ' · Not a valid backup' : ''}
+                        </div>
+                      </div>
+                      <Button size="sm" variant="outline" icon={<RotateCcw className="w-3.5 h-3.5" />} disabled={!b.valid || !!data.activeJob || busy} onClick={() => setRestore({ file: b.name })}>
+                        Restore
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAdvanced((v) => !v)}
+              aria-expanded={advanced}
+              className="flex items-center gap-1.5 text-[14px] font-semibold text-ink-secondary hover:text-ink"
+            >
+              <ChevronRight className={`w-4 h-4 transition-transform ${advanced ? 'rotate-90' : ''}`} aria-hidden />
+              Advanced: backup folder, full history, activity
+            </button>
+
+            {advanced && (
+            <div className="space-y-5">
+            <div>
+              <Button variant="outline" size="sm" icon={<RotateCcw className="w-3.5 h-3.5" />} onClick={() => setRestore({})} disabled={busy || !!runningRestore}>
+                Restore from another backup or file
+              </Button>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               <StatCard
                 label="Last backup"
@@ -457,26 +541,6 @@ export const BackupRestorePage: React.FC = () => {
                 meta={lastRestore ? `${formatTime(lastRestore.finishedAt)} · ${lastRestore.mode ? MODE_LABEL[lastRestore.mode] : 'Restore'} · ${lastRestore.status === 'SUCCESS' ? 'Success' : 'Failed'}` : 'No restores yet'}
               />
             </div>
-
-            {backupJob && (
-              <Card padded>
-                <CardHeader
-                  className="!px-0 !pt-0"
-                  icon={<DatabaseBackup className="w-4 h-4" />}
-                  title={backupJob.status === 'running' ? 'Backing up…' : backupJob.status === 'success' ? 'Backup complete' : 'Backup failed'}
-                  subtitle={backupJob.status === 'running' ? 'You can keep working; the app stays available during a backup.' : undefined}
-                  actions={
-                    backupJob.status !== 'running' ? (
-                      <Button size="sm" variant="ghost" onClick={() => setBackupJobId(null)}>
-                        Dismiss
-                      </Button>
-                    ) : undefined
-                  }
-                />
-                <JobProgress job={backupJob} />
-                {backupJob.error && <FormError message={backupJob.error} />}
-              </Card>
-            )}
 
             <LocationCard overview={data} onSaved={reload} />
 
@@ -592,6 +656,8 @@ export const BackupRestorePage: React.FC = () => {
                 </div>
               )}
             </Card>
+            </div>
+            )}
           </>
         )}
       </DataState>

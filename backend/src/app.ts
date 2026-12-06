@@ -41,6 +41,7 @@ import { requestLogger } from './lib/requestLog'
 import { systemRouter } from './routes/system'
 import { proxyToService } from './lib/serviceProxy'
 import { createUploadRouter } from './microservices/upload/app'
+import { isReportRoute } from './microservices/report/routes'
 
 export function createApp() {
   const app = express()
@@ -75,12 +76,26 @@ export function createApp() {
   })
   if (config.services.split) app.use('/api/worker/upload-sessions', proxyToService('upload', config.services.uploadPort))
   else app.use('/api/worker/upload-sessions', authenticate, requireRole('WORKER'), createUploadRouter())
+  // PDFs and Excel files: built by the report service (its own process, same code), so a month's
+  // report with hundreds of photos never stops the API answering workers (it blocked it for 23 s).
+  if (config.services.split && config.services.name === 'api') {
+    const toReports = proxyToService('report', config.services.reportPort)
+    app.use((req, res, next) => {
+      if (!isReportRoute(req.method, req.path)) return next()
+      if (isMaintenance()) {
+        res.status(503).json({ error: 'The system is being restored from a backup. Please try again in a few minutes.', code: 'MAINTENANCE' })
+        return
+      }
+      toReports(req, res, next)
+    })
+  }
   app.use(express.json({ limit: '1mb' }))
   // JSON answers gzipped: lists and screens load faster on the factory Wi-Fi (lib/gzip.ts).
   app.use(gzipJson)
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true })
+    // `maintenance`: a restore is running here; the report service waits with its scheduled emails.
+    res.json({ ok: true, ...(isMaintenance() ? { maintenance: true } : {}) })
   })
 
   // Backup & Restore: a job's progress and one-time download links, outside the sign-in check so

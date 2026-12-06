@@ -215,6 +215,7 @@ export const ParametersPage: React.FC = () => {
   const [form, setForm] = useState<ParameterForm>(emptyForm)
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
 
   const [deleting, setDeleting] = useState<Parameter | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -241,6 +242,7 @@ export const ParametersPage: React.FC = () => {
     setEditing(null)
     setForm(emptyForm)
     setFormError(null)
+    setAdvancedOpen(false)
     setFormOpen(true)
   }
 
@@ -248,6 +250,8 @@ export const ParametersPage: React.FC = () => {
     setEditing(p)
     setForm(formFromParameter(p))
     setFormError(null)
+    // Open Advanced when this parameter already uses something in it.
+    setAdvancedOpen(p.departmentIds.length > 0 || !p.isRequired || !p.isActive)
     setFormOpen(true)
   }
 
@@ -257,6 +261,10 @@ export const ParametersPage: React.FC = () => {
 
   const submit = async (e?: React.SyntheticEvent) => {
     e?.preventDefault()
+    if (!form.code.trim()) {
+      setAdvancedOpen(true)
+      return setFormError('Code is required (open Advanced)')
+    }
     const isNumber = form.type === 'NUMBER'
     const options = form.type === 'DROPDOWN' ? form.options.map((o) => o.trim()).filter(Boolean) : []
     const materialOptions = form.type === 'DROPDOWN' ? form.materialOptions.map((o) => o.trim()).filter(Boolean) : []
@@ -599,44 +607,28 @@ export const ParametersPage: React.FC = () => {
         <form onSubmit={submit} className="space-y-3">
           <FormError message={formError} />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Parameter name" required>
-              <TextInput value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Ink Viscosity" autoFocus />
-            </Field>
-            <Field label="Code" required>
-              <TextInput
-                value={form.code}
-                onChange={(e) => update('code', e.target.value)}
-                placeholder="e.g. VISCOSITY"
-                className="font-mono"
-              />
-            </Field>
-          </div>
+          <Field label="Name" required>
+            <TextInput value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Ink Viscosity" autoFocus />
+          </Field>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Field label="Input type" required>
-              <Select value={form.type} onChange={(e) => update('type', e.target.value as ParameterType)}>
-                {PARAMETER_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {PARAMETER_TYPE_LABEL[t]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {/* Not a <Field>: that renders a <label>, which would bind the heading to the first box. */}
-            <div>
-              <span className="block text-[14.5px] lg:text-[14px] font-medium text-ink-secondary mb-1.5">Departments</span>
-              <MultiSelectList
-                items={departmentOptions.map((d) => ({ id: d.id, label: d.name, detail: d.isActive ? null : 'disabled' }))}
-                selected={form.departmentIds}
-                onChange={(ids) => update('departmentIds', ids)}
-                emptyText={departments === null ? 'Loading departments…' : 'No departments configured yet'}
-              />
-              <span className="block text-[12.5px] text-ink-muted mt-1">
-                {form.departmentIds.length
-                  ? `${form.departmentIds.length} selected. Only these departments' check types can use this parameter.`
-                  : 'None selected: unassigned, so every check type can use it.'}
-              </span>
+          <div role="group" aria-labelledby="parameter-type-label">
+            <span id="parameter-type-label" className="block text-[14.5px] lg:text-[14px] font-medium text-ink-secondary mb-1.5">
+              What does the worker do?<span className="text-missed"> *</span>
+            </span>
+            <div className="flex flex-wrap rounded-full border-2 border-ink overflow-hidden bg-surface">
+              {PARAMETER_TYPES.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={form.type === t}
+                  onClick={() => update('type', t)}
+                  className={`flex-1 min-w-[110px] px-3 py-2 text-[13.5px] font-bold border-r-2 border-ink last:border-r-0 ${
+                    form.type === t ? 'bg-pw-pink text-white' : 'bg-surface text-ink hover:bg-pw-yellow'
+                  }`}
+                >
+                  {PARAMETER_TYPE_LABEL[t]}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -845,20 +837,52 @@ export const ParametersPage: React.FC = () => {
           )}
 
           {/* The SOP note is no longer edited here; an existing note stays in form.description and is saved unchanged. */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <Toggle
-              checked={form.isRequired}
-              onChange={(v) => update('isRequired', v)}
-              label="Required by default"
-              description="Default when added to a check type. Can be changed per check type."
-            />
-            <Toggle
-              checked={form.isActive}
-              disabled={!canActivate}
-              onChange={(v) => update('isActive', v)}
-              label="Active"
-              description={canActivate ? 'Disabled parameters are hidden from all worker forms.' : ACTIVATION_HINT}
-            />
+          <div className="rounded-lg border-2 border-ink bg-surface">
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+              <span className="text-[14.5px] font-semibold text-ink">
+                Advanced <span className="text-[13px] font-normal text-ink-muted">(code, departments, defaults, active)</span>
+              </span>
+              <Button size="sm" variant="outline" type="button" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(!advancedOpen)}>
+                {advancedOpen ? 'Hide' : 'Show'}
+              </Button>
+            </div>
+            <div hidden={!advancedOpen} className="p-3.5 pt-0 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Code" required>
+                  <TextInput value={form.code} onChange={(e) => update('code', e.target.value)} placeholder="e.g. VISCOSITY" className="font-mono" />
+                </Field>
+                {/* Not a <Field>: that renders a <label>, which would bind the heading to the first box. */}
+                <div>
+                  <span className="block text-[14.5px] lg:text-[14px] font-medium text-ink-secondary mb-1.5">Departments</span>
+                  <MultiSelectList
+                    items={departmentOptions.map((d) => ({ id: d.id, label: d.name, detail: d.isActive ? null : 'disabled' }))}
+                    selected={form.departmentIds}
+                    onChange={(ids) => update('departmentIds', ids)}
+                    emptyText={departments === null ? 'Loading departments…' : 'No departments configured yet'}
+                  />
+                  <span className="block text-[12.5px] text-ink-muted mt-1">
+                    {form.departmentIds.length
+                      ? `${form.departmentIds.length} selected. Only these departments' check types can use this parameter.`
+                      : 'None selected: unassigned, so every check type can use it.'}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Toggle
+                  checked={form.isRequired}
+                  onChange={(v) => update('isRequired', v)}
+                  label="Required by default"
+                  description="Default when added to a check type. Can be changed per check type."
+                />
+                <Toggle
+                  checked={form.isActive}
+                  disabled={!canActivate}
+                  onChange={(v) => update('isActive', v)}
+                  label="Active"
+                  description={canActivate ? 'Disabled parameters are hidden from all worker forms.' : ACTIVATION_HINT}
+                />
+              </div>
+            </div>
           </div>
 
           {/* Allows Enter to submit */}

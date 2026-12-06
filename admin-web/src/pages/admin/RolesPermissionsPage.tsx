@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarClock,
   CalendarOff,
+  ChevronRight,
   ClipboardCheck,
   Clock3,
   Cpu,
@@ -201,16 +202,113 @@ interface MatrixProps {
   rowEnd?: (m: ModuleInfo) => React.ReactNode
 }
 
-const PermissionMatrix: React.FC<MatrixProps> = (props) => (
-  <>
-    <div className="hidden md:block">
-      <MatrixTable {...props} />
-    </div>
-    <div className="md:hidden">
-      <MatrixCards {...props} />
-    </div>
-  </>
+/**
+ * The four simple levels, worked out from each module's real action list:
+ * No access = nothing; View = view only; Edit = view + create + edit (those the module has);
+ * Full = every action the module has (including delete, approve, export). A level that would
+ * be identical to a lower one for this module (e.g. a view-only module) is left out.
+ */
+type Level = 'none' | 'view' | 'edit' | 'full'
+const LEVEL_LABEL: Record<Level, string> = { none: 'No access', view: 'View', edit: 'Edit', full: 'Full' }
+const levelSet = (m: ModuleInfo, level: Level): ActionSet => {
+  const s = none()
+  for (const a of m.actions) {
+    if (level === 'full') s[a] = true
+    else if (level === 'view') s[a] = a === 'view'
+    else if (level === 'edit') s[a] = a === 'view' || a === 'create' || a === 'edit'
+  }
+  return s
+}
+const levelsFor = (m: ModuleInfo): { level: Level; set: ActionSet }[] => {
+  const out: { level: Level; set: ActionSet }[] = []
+  for (const level of ['none', 'view', 'edit', 'full'] as Level[]) {
+    if (level === 'view' && !m.actions.includes('view')) continue
+    const set = levelSet(m, level)
+    if (out.some((o) => same(o.set, set))) continue
+    out.push({ level, set })
+  }
+  return out
+}
+
+/** One row per module with a level picker; a module whose ticks match no level shows "Custom" with nothing selected. */
+const LevelList: React.FC<MatrixProps> = ({ modules, value, saved, onChange, disabled, rowNote, rowEnd }) => (
+  <ul className="divide-y divide-line">
+    {modules.map((m) => {
+      const set = value[m.key] ?? none()
+      const changed = !same(set, saved[m.key])
+      const levels = levelsFor(m)
+      const current = levels.find((l) => same(l.set, set))
+      return (
+        <li key={m.key} className={`px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 ${changed ? 'bg-accent-soft/40' : ''}`}>
+          <div className="flex items-center gap-2.5 min-w-[180px] flex-1">
+            <span className="w-7 h-7 shrink-0 rounded-md bg-subtle text-ink-secondary flex items-center justify-center" aria-hidden>
+              {MODULE_ICON[m.key] ?? <LayoutGrid className="w-4 h-4" />}
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[14.5px] font-semibold text-ink">{m.label}</span>
+                {changed && <Pill className="bg-accent-soft text-accent-strong ring-accent-line">Changed</Pill>}
+                {!current && <Pill className="bg-subtle text-ink-secondary ring-line" title="The single actions ticked under Advanced match none of the levels">Custom</Pill>}
+                {m.activation && <ActivationLock />}
+                {rowNote?.(m)}
+              </div>
+              <p className="text-[13px] text-ink-muted leading-snug">{m.description}</p>
+            </div>
+          </div>
+          <div role="radiogroup" aria-label={`${m.label} access level`} className="inline-flex rounded-full border-2 border-ink overflow-hidden bg-surface">
+            {levels.map((l, i) => {
+              const on = current?.level === l.level
+              return (
+                <button
+                  key={l.level}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  disabled={disabled}
+                  onClick={() => onChange(m, l.set)}
+                  className={`h-9 px-3.5 text-[13.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${i > 0 ? 'border-l-2 border-ink' : ''} ${on ? 'bg-pw-pink text-white' : 'hover:bg-subtle text-ink'}`}
+                >
+                  {LEVEL_LABEL[l.level]}
+                </button>
+              )
+            })}
+          </div>
+          {rowEnd && <div className="shrink-0">{rowEnd(m)}</div>}
+        </li>
+      )
+    })}
+  </ul>
 )
+
+const PermissionMatrix: React.FC<MatrixProps> = (props) => {
+  const [advanced, setAdvanced] = useState(false)
+  return (
+    <>
+      <LevelList {...props} />
+      <div className="border-t border-line">
+        <button
+          type="button"
+          onClick={() => setAdvanced((v) => !v)}
+          aria-expanded={advanced}
+          className="w-full flex items-center gap-1.5 px-4 py-2.5 text-[13.5px] font-semibold text-ink-secondary hover:bg-subtle"
+        >
+          <ChevronRight className={`w-4 h-4 transition-transform ${advanced ? 'rotate-90' : ''}`} aria-hidden />
+          Advanced: single actions
+        </button>
+        {advanced && (
+          <>
+            <div className="hidden md:block">
+              <MatrixTable {...props} />
+            </div>
+            <div className="md:hidden">
+              <MatrixCards {...props} />
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  )
+}
 
 /** Phones: one card per module, its actions as tick boxes (actions that do not apply are left out). */
 const MatrixCards: React.FC<MatrixProps> = ({ modules, value, saved, onChange, disabled, rowNote, rowEnd }) => (

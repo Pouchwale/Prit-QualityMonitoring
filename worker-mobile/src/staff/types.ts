@@ -299,6 +299,8 @@ export interface CheckException {
   reason: string
   /** The reading the reason asked for, e.g. "Viscosity: 21.5 sec" (null: none). */
   reading?: string | null
+  /** Pass or Fail, when the reason asked for it (it is in `reading` too). */
+  result?: 'PASS' | 'FAIL' | null
   remark: string | null
   status: ExceptionStatus
   reviewedByName: string | null

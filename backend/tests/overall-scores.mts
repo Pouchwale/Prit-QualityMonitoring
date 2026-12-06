@@ -65,7 +65,7 @@ const report = (await call(SA, '/performance/overall')).json
     const exceptions = of(r.workerId, 'EXCEPTION')
     const missed = of(r.workerId, 'MISSED')
     const assigned = completed + exceptions + missed
-    const expectedScore = assigned ? Math.round(((completed + exceptions) / assigned) * 100) - 100 : null
+    const expectedScore = assigned ? Math.floor(((completed + exceptions) * 100) / assigned) - 100 : null
     return o.completed !== completed || o.exceptions !== exceptions || o.missed !== missed || o.assigned !== assigned || o.score !== expectedScore
   })
   check(

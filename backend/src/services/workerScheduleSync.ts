@@ -26,7 +26,13 @@ export async function syncWorkerSchedules(
   tx: Transaction,
   req: Request,
   worker: { id: string; name: string; employeeId: string },
-  shiftId: string | null
+  shiftId: string | null,
+  /**
+   * Shift picked at sign-in (services/shiftChoice.ts): `keepChecks` leaves the checks alone (the
+   * caller removes today's), and `slotsFrom` lets the new shift's slots start at its start time
+   * instead of now, so a late sign-in still gets the slots since the shift began.
+   */
+  options: { keepChecks?: boolean; slotsFrom?: Date } = {}
 ): Promise<{ schedules: number; removedUpcomingChecks: number }> {
   if (!shiftId) return { schedules: 0, removedUpcomingChecks: 0 }
   const [shift] = await tx.select().from(shifts).where(eq(shifts.id, shiftId))
@@ -64,12 +70,14 @@ export async function syncWorkerSchedules(
   await tx
     .update(schedules)
     // updatedAt: slots of the new shift that were already over are not created as Missed (check generator).
-    .set({ shiftId: shift.id, startTime: shift.startTime, endTime: shift.endTime, updatedAt: now })
+    .set({ shiftId: shift.id, startTime: shift.startTime, endTime: shift.endTime, updatedAt: options.slotsFrom ?? now })
     .where(inArray(schedules.id, ids))
-  const removed = await tx
-    .delete(qualityChecks)
-    .where(and(inArray(qualityChecks.scheduleId, ids), eq(qualityChecks.status, 'PENDING'), gt(qualityChecks.scheduledAt, now)))
-    .returning({ id: qualityChecks.id })
+  const removed = options.keepChecks
+    ? []
+    : await tx
+        .delete(qualityChecks)
+        .where(and(inArray(qualityChecks.scheduleId, ids), eq(qualityChecks.status, 'PENDING'), gt(qualityChecks.scheduledAt, now)))
+        .returning({ id: qualityChecks.id })
 
   await audit(
     req,

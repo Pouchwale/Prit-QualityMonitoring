@@ -29,14 +29,19 @@ const jobCount = sql<number>`(select count(*)::int from jobs j where upper(j.ite
 const prefixInput = z.string().trim().min(1, 'Enter the Item Code prefix').max(40, 'Item Code prefix is too long')
 const departmentInput = z.uuid('Choose a department')
 
+/** What the Item Code is (Label, Sleeve, Pouch); empty: none. */
+const productInput = z.string().trim().max(60, 'Product name is too long').transform((v) => v || null)
+
 const createInput = z.object({
   prefix: prefixInput,
+  productName: productInput.optional(),
   departmentId: departmentInput,
   isActive: z.boolean().default(true)
 })
 
 const updateInput = z.object({
   prefix: prefixInput.optional(),
+  productName: productInput.optional(),
   departmentId: departmentInput.optional()
 })
 
@@ -60,7 +65,7 @@ async function lockedMapping(tx: Transaction, id: string) {
 /** What the audit log keeps of a mapping: readable, without the timestamps. */
 async function auditView(tx: Transaction, row: typeof departmentMappings.$inferSelect) {
   const [department] = await tx.select({ name: departments.name }).from(departments).where(eq(departments.id, row.departmentId))
-  return { prefix: row.prefix, departmentId: row.departmentId, departmentName: department?.name ?? null, isActive: row.isActive }
+  return { prefix: row.prefix, productName: row.productName, departmentId: row.departmentId, departmentName: department?.name ?? null, isActive: row.isActive }
 }
 
 departmentMappingsRouter.get('/', async (_req, res) => {
@@ -68,6 +73,7 @@ departmentMappingsRouter.get('/', async (_req, res) => {
     .select({
       id: departmentMappings.id,
       prefix: departmentMappings.prefix,
+      productName: departmentMappings.productName,
       departmentId: departmentMappings.departmentId,
       departmentName: departments.name,
       departmentCode: departments.code,
@@ -96,7 +102,7 @@ departmentMappingsRouter.post('/', async (req, res) => {
     await requireDepartment(tx, body.departmentId)
     const [created] = await tx
       .insert(departmentMappings)
-      .values({ prefix, departmentId: body.departmentId, isActive: body.isActive, createdById: userId, updatedById: userId })
+      .values({ prefix, productName: body.productName ?? null, departmentId: body.departmentId, isActive: body.isActive, createdById: userId, updatedById: userId })
       .returning()
     await audit(req, 'CREATE_DEPARTMENT_MAPPING', 'DepartmentMapping', created.id, { newValue: await auditView(tx, created) }, tx)
     return created
@@ -108,17 +114,18 @@ departmentMappingsRouter.post('/', async (req, res) => {
 departmentMappingsRouter.patch('/:id', async (req, res) => {
   const id = idParam(req)
   const body = updateInput.parse(req.body)
-  if (body.prefix === undefined && body.departmentId === undefined) throw badRequest('Send the new prefix or department')
+  if (body.prefix === undefined && body.departmentId === undefined && body.productName === undefined) throw badRequest('Send the new prefix, product or department')
   const row = await db.transaction(async (tx) => {
     await lockMappings(tx)
     const before = await lockedMapping(tx, id)
     const prefix = body.prefix === undefined ? before.prefix : await checkMappingPrefix(body.prefix, id, tx)
     const departmentId = body.departmentId ?? before.departmentId
-    if (prefix === before.prefix && departmentId === before.departmentId) return before
+    const productName = body.productName === undefined ? before.productName : body.productName
+    if (prefix === before.prefix && departmentId === before.departmentId && productName === before.productName) return before
     if (departmentId !== before.departmentId) await requireDepartment(tx, departmentId)
     const [updated] = await tx
       .update(departmentMappings)
-      .set({ prefix, departmentId, updatedById: req.user!.id, updatedAt: new Date() })
+      .set({ prefix, productName, departmentId, updatedById: req.user!.id, updatedAt: new Date() })
       .where(eq(departmentMappings.id, id))
       .returning()
     await audit(req, 'UPDATE_DEPARTMENT_MAPPING', 'DepartmentMapping', id, { oldValue: await auditView(tx, before), newValue: await auditView(tx, updated) }, tx)

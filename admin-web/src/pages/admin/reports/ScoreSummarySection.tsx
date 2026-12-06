@@ -7,6 +7,7 @@ import { splitList, usePersistentString } from '../../../lib/usePersistentState'
 import { download, errorText } from '../../../lib/api'
 import { formatDate, formatTime } from '../../../lib/format'
 import { Button } from '../../../components/common/Button'
+import { PhotosButton } from '../../../components/common/Photos'
 import { DataState } from '../../../components/common/DataState'
 import { useToast } from '../../../components/common/Toast'
 import { Card, CardHeader } from '../../../components/ui/Card'
@@ -82,8 +83,8 @@ const SummaryCard: React.FC<{ label: string; value: React.ReactNode; meta?: stri
  * One worker as a centred bar: longer for a better score (completion %), with the figures inside.
  * A floor keeps the text readable on the lowest scores. Click to show the worker's tasks.
  */
-const ScoreBar: React.FC<{ w: WorkerScore; color: string; selected: boolean; onPick: () => void }> = ({ w, color, selected, onPick }) => (
-  <li className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[11rem_1fr] sm:gap-3">
+const ScoreBar: React.FC<{ w: WorkerScore; color: string; selected: boolean; photos: React.ReactNode; onPick: () => void }> = ({ w, color, selected, photos, onPick }) => (
+  <li className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[11rem_1fr_auto]">
     <div className="truncate text-[13px] font-bold uppercase text-ink sm:text-right" title={`${w.name} (${w.employeeId})`}>
       {w.name}
     </div>
@@ -92,11 +93,12 @@ const ScoreBar: React.FC<{ w: WorkerScore; color: string; selected: boolean; onP
       onClick={onPick}
       aria-pressed={selected}
       title={`${w.name} (${w.employeeId}): ${w.completed + w.exceptions} of ${w.assigned} tasks done, ${w.missed} missed${w.pending ? `, ${w.pending} still open` : ''}. Click for tasks.`}
-      className={`mx-auto flex min-h-9 items-center justify-center rounded-md px-3 py-1.5 text-center text-[12px] font-bold uppercase leading-tight text-white transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${selected ? 'ring-2 ring-ink ring-offset-2' : ''}`}
+      className={`max-sm:order-last max-sm:col-span-2 mx-auto flex min-h-9 items-center justify-center rounded-md px-3 py-1.5 text-center text-[12px] font-bold uppercase leading-tight text-white transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${selected ? 'ring-2 ring-ink ring-offset-2' : ''}`}
       style={{ background: color, width: `${45 + 0.55 * w.completionRate}%` }}
     >
       Score: {w.score} · Done: {w.completed + w.exceptions}/{w.assigned} · Missed: {w.missed}
     </button>
+    {photos}
   </li>
 )
 const lateText = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min late` : `${m} min late`)
@@ -134,7 +136,7 @@ export const ScoreSummarySection: React.FC<{ from: string; to: string; period: s
   const workerId = pickedWorkers.length === 1 ? pickedWorkers[0] : ''
   // Departments, several at once ("none" = workers without a department); also kept when leaving the page.
   const [departmentIds, setDepartmentIds] = usePersistentString('score-summary.departments')
-  const allWorkers = useApi<User[]>('/api/users', { role: 'WORKER' })
+  const allWorkers = useApi<User[]>('/api/users', { role: 'WORKER', excludeTest: '1' })
   const departments = useApi<Department[]>('/api/departments')
   const pickedDepts = splitList(departmentIds)
   // The Worker list offers only the chosen departments' workers.
@@ -261,7 +263,7 @@ export const ScoreSummarySection: React.FC<{ from: string; to: string; period: s
               </h3>
               <ul className="space-y-2 px-3 py-4 sm:px-5">
                 {list.map((w) => (
-                  <ScoreBar key={w.workerId} w={w} color={BAR_COLORS[ranked.indexOf(w) % BAR_COLORS.length]} selected={w.workerId === workerId} onPick={() => setWorkerIds(w.workerId === workerId ? '' : w.workerId)} />
+                  <ScoreBar key={w.workerId} w={w} color={BAR_COLORS[ranked.indexOf(w) % BAR_COLORS.length]} selected={w.workerId === workerId} photos={<PhotosButton compact title={w.name} detail={period} query={{ from, to, workerId: w.workerId }} />} onPick={() => setWorkerIds(w.workerId === workerId ? '' : w.workerId)} />
                 ))}
               </ul>
               {!workerId && <p className="border-t border-line px-4 py-2 text-center text-[12.5px] text-ink-muted">Click a worker to see their missed and completed tasks.</p>}

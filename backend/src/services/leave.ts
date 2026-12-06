@@ -1118,7 +1118,8 @@ export async function leaveReport(atKey: string, scope?: DepartmentScope) {
     .select({ id: users.id, name: users.name, employeeId: users.employeeId, isActive: users.isActive, designation: users.designation, department: departments.name })
     .from(users)
     .leftJoin(departments, eq(departments.id, users.departmentId))
-    .where(and(eq(users.role, 'WORKER'), scope ? workerScopeWhere(scope) : undefined))
+    // Test accounts are never in a report.
+    .where(and(eq(users.role, 'WORKER'), eq(users.isTestAccount, false), scope ? workerScopeWhere(scope) : undefined))
     .orderBy(asc(users.name))
   const { year, balances } = await balancesFor(
     people.map((p) => p.id),

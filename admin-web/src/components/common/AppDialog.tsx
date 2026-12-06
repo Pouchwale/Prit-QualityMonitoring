@@ -77,6 +77,8 @@ export const DialogHost: React.FC = () => {
   const [entries, setEntries] = useState<Entry[]>(queue)
   useEffect(() => {
     listeners.add(setEntries)
+    // A page that opened one as it first loaded did so before this was listening.
+    setEntries(queue)
     return () => {
       listeners.delete(setEntries)
     }

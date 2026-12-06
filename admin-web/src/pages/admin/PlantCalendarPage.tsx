@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BellOff,
   BriefcaseBusiness,
@@ -6,6 +6,7 @@ import {
   CalendarDays,
   CalendarOff,
   CalendarRange,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardX,
@@ -42,20 +43,80 @@ const CALENDAR_V2_START = '2027-01-01'
 const LAST_LEGACY_DATE = '2026-12-31'
 
 type Tab = 'calendar' | 'years' | 'rules' | 'dayoffs'
-const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: 'calendar', label: 'Calendar', icon: <CalendarDays className="w-3.5 h-3.5" /> },
-  { id: 'years', label: 'Annual calendars', icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
-  { id: 'rules', label: 'Weekly rules', icon: <CalendarRange className="w-3.5 h-3.5" /> },
+/** An editor to open straight away on the target page (the calendar's Add menu). */
+type AddKind = 'DEPARTMENT_WEEKLY' | 'WORKER_WEEKLY' | 'WORKER_DATE'
+type OpenTarget = (tab: Tab, yearId?: string | null, add?: AddKind | 'RULE') => void
+
+// The Calendar is the main view; these three are reached from the "Manage" menu.
+const MANAGE: { id: Exclude<Tab, 'calendar'>; label: string; icon: React.ReactNode }[] = [
+  { id: 'years', label: 'Annual calendars', icon: <FileSpreadsheet className="w-4 h-4" /> },
+  { id: 'rules', label: 'Weekly rules', icon: <CalendarRange className="w-4 h-4" /> },
   // Department and worker day offs (managers: their own department).
-  { id: 'dayoffs', label: 'Day offs', icon: <UserMinus className="w-3.5 h-3.5" /> }
+  { id: 'dayoffs', label: 'Day offs', icon: <UserMinus className="w-4 h-4" /> }
 ]
+
+/** A small button that opens a list of choices; closes on a pick, Escape or a click outside. */
+const MenuButton: React.FC<{
+  label: string
+  icon?: React.ReactNode
+  variant?: 'outline' | 'primary'
+  items: { key: string; label: string; hint?: string; icon: React.ReactNode; onPick: () => void }[]
+}> = ({ label, icon, variant = 'outline', items }) => {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+  return (
+    <div ref={box} className="relative">
+      <Button size="sm" variant={variant} onClick={() => setOpen((o) => !o)} icon={icon} aria-haspopup="menu" aria-expanded={open}>
+        {label}
+        <ChevronDown className="w-3.5 h-3.5 ml-1" aria-hidden />
+      </Button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-30 mt-1.5 w-60 rounded-md border-2 border-line-strong bg-surface text-ink shadow-[var(--shadow-card)] p-1 text-left">
+          {items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false)
+                item.onPick()
+              }}
+              className="flex w-full items-start gap-2.5 rounded px-2.5 py-2 text-left hover:bg-subtle focus:bg-subtle focus:outline-none"
+            >
+              <span className="mt-0.5 shrink-0 text-ink-muted" aria-hidden>
+                {item.icon}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[14px] font-semibold text-ink">{item.label}</span>
+                {item.hint && <span className="block text-[12.5px] font-normal text-ink-muted leading-snug">{item.hint}</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export const PlantCalendarPage: React.FC = () => {
   const [tab, setTab] = useState<Tab>('calendar')
   const [yearId, setYearId] = useState<string | null>(null)
-  const open = (next: Tab, id: string | null = null) => {
+  const [addKind, setAddKind] = useState<AddKind | 'RULE' | null>(null)
+  const open: OpenTarget = (next, id = null, add) => {
     setTab(next)
     setYearId(id)
+    setAddKind(add ?? null)
   }
   return (
     <div className="space-y-5">
@@ -64,36 +125,24 @@ export const PlantCalendarPage: React.FC = () => {
         title="Plant Calendar"
         description="Closed days: no checks, no alerts, nothing marked Missed"
         info="Weekly off days, holidays and closed days: no checks, no alerts and nothing marked Missed. An Adjustment Working Day opens the plant on that date."
-        tabs={
-          <div role="tablist" aria-label="Plant Calendar" className="scroll-hint flex items-center gap-1 border-b border-line max-w-full overflow-x-auto">
-            {TABS.map((t) => {
-              const active = tab === t.id
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => open(t.id)}
-                  className={`relative inline-flex items-center gap-1.5 h-10 lg:h-9 px-3 text-[14.5px] font-medium whitespace-nowrap transition-colors ${
-                    active ? 'text-accent-strong' : 'text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <span aria-hidden className={active ? 'text-accent' : 'text-ink-faint'}>
-                    {t.icon}
-                  </span>
-                  {t.label}
-                  {active && <span className="absolute left-2 right-2 -bottom-px h-[2px] rounded-full bg-accent" aria-hidden />}
-                </button>
-              )
-            })}
-          </div>
+        actions={
+          tab === 'calendar' ? (
+            <MenuButton
+              label="Manage"
+              icon={<CalendarRange className="w-3.5 h-3.5" />}
+              items={MANAGE.map((m) => ({ key: m.id, label: m.label, icon: m.icon, onPick: () => open(m.id) }))}
+            />
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => open('calendar')} icon={<ChevronLeft className="w-3.5 h-3.5" />}>
+              Back to calendar
+            </Button>
+          )
         }
       />
       {tab === 'calendar' && <CalendarView onOpen={open} />}
       {tab === 'years' && <AnnualCalendarsTab yearId={yearId} onOpenYear={(id) => open('years', id)} />}
-      {tab === 'rules' && <WeeklyRulesTab />}
-      {tab === 'dayoffs' && <DayOffsTab />}
+      {tab === 'rules' && <WeeklyRulesTab startAdding={addKind === 'RULE'} />}
+      {tab === 'dayoffs' && <DayOffsTab startAdding={addKind && addKind !== 'RULE' ? addKind : null} />}
     </div>
   )
 }
@@ -132,7 +181,7 @@ type Editor =
   | { mode: 'new'; from: string; to: string; multiDay: boolean; type: ClosureType; reason: string }
   | { mode: 'edit'; closure: PlantClosure; date: string; type: ClosureType; reason: string }
 
-const CalendarView: React.FC<{ onOpen: (tab: Tab, yearId?: string | null) => void }> = ({ onOpen }) => {
+const CalendarView: React.FC<{ onOpen: OpenTarget }> = ({ onOpen }) => {
   const canEdit = useCanManage('calendar')
   const notify = useToast()
   const today = dateKey()
@@ -289,14 +338,22 @@ const CalendarView: React.FC<{ onOpen: (tab: Tab, yearId?: string | null) => voi
             <Info className="w-3.5 h-3.5 shrink-0 text-ink-faint" aria-hidden />
             Dates up to 31/12/2026 are edited here. From 2027, dates come from the approved annual calendar.
           </span>
-          <Button size="sm" variant="outline" onClick={() => onOpen('years')} icon={<FileSpreadsheet className="w-3.5 h-3.5" />}>
-            Annual calendars
-          </Button>
-          {today <= LAST_LEGACY_DATE && (
-            <Button size="sm" variant="primary" onClick={() => openNew(selected < today || managedByYear(selected) ? today : selected)} icon={<Plus className="w-3.5 h-3.5" />}>
-              Add Dates
-            </Button>
-          )}
+          <MenuButton
+            label="Add"
+            variant="primary"
+            icon={<Plus className="w-3.5 h-3.5" />}
+            items={[
+              {
+                key: 'holiday',
+                label: 'Holiday',
+                hint: 'Holiday, shutdown, closed or adjustment working day',
+                icon: <CalendarOff className="w-4 h-4" />,
+                onPick: () => openNew(selected < today || managedByYear(selected) ? today : selected)
+              },
+              { key: 'weekly', label: 'Weekly off', hint: 'A weekly rule from 2027', icon: <CalendarRange className="w-4 h-4" />, onPick: () => onOpen('rules', null, 'RULE') },
+              { key: 'worker', label: 'Worker day off', hint: 'One worker, on a date', icon: <UserMinus className="w-4 h-4" />, onPick: () => onOpen('dayoffs', null, 'WORKER_DATE') }
+            ]}
+          />
         </div>
       )}
 

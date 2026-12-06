@@ -5,6 +5,12 @@ import { useCanOpen, type NavTab } from './Sidebar'
 
 export type ViewCounts = Partial<Record<NavTab, number>>
 
+/**
+ * The module's tabs for the page being shown (App.tsx moduleView). PageHeader draws them under its
+ * colour band, so the band stays at the top of the page.
+ */
+export const ModuleTabsSlot = React.createContext<React.ReactNode>(null)
+
 const COUNT_STYLE: Partial<Record<NavTab, { className: string; label: string }>> = {
   checks: { className: 'bg-missed-bg text-missed ring-missed-line', label: 'missed today' },
   exceptions: { className: 'bg-exception-bg text-exception ring-exception-line', label: 'exceptions today' }
@@ -22,7 +28,11 @@ export const ModuleTabs: React.FC<{ current: NavTab; counts?: ViewCounts; classN
   if (!module || views.length < 2) return null
 
   return (
-    <nav aria-label={`${module.label} views`} className={`no-print scroll-hint flex items-center gap-1 border-b border-line max-w-full overflow-x-auto ${className}`}>
+    // A PouchWale pill switch: the current view is the black pill.
+    <nav
+      aria-label={`${module.label} views`}
+      className={`no-print scroll-hint flex w-fit items-center gap-1 p-1 rounded-full border-2 border-line-strong bg-surface shadow-[var(--shadow-card)] max-w-full overflow-x-auto ${className}`}
+    >
       {views.map((view) => {
         const active = view === current
         const count = counts?.[view]
@@ -32,18 +42,17 @@ export const ModuleTabs: React.FC<{ current: NavTab; counts?: ViewCounts; classN
             key={view}
             to={NAV_PATH[view]}
             aria-current={active ? 'page' : undefined}
-            className={`relative inline-flex items-center gap-1.5 h-10 lg:h-9 px-3 text-[14.5px] font-medium whitespace-nowrap transition-colors ${
-              active ? 'text-accent-strong' : 'text-ink-muted hover:text-ink'
+            className={`inline-flex items-center gap-1.5 h-10 lg:h-9 px-4 rounded-full text-[13px] font-extrabold uppercase tracking-[0.04em] whitespace-nowrap transition-colors ${
+              active ? 'bg-ink text-canvas' : 'text-ink hover:bg-subtle'
             }`}
           >
             {module.viewLabel[view]}
             {count ? (
-              <span className={`min-w-5 h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[12.5px] font-semibold tabular-nums ring-2 ring-inset ${style.className}`}>
+              <span className={`min-w-5 h-5 px-1.5 inline-flex items-center justify-center rounded-full text-[12px] font-extrabold tabular-nums ring-2 ring-inset ${style.className}`}>
                 {count}
                 <span className="sr-only"> {style.label}</span>
               </span>
             ) : null}
-            {active && <span className="absolute left-2 right-2 -bottom-px h-[2px] rounded-full bg-accent" aria-hidden />}
           </Link>
         )
       })}

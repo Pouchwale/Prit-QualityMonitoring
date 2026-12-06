@@ -98,6 +98,8 @@ export const departmentMappings = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     prefix: text('prefix').notNull().unique(),
+    /** What an Item Code with this prefix is, shown to the worker (FGLA -> Label, FGSL -> Sleeve, FGPO -> Pouch). */
+    productName: text('product_name'),
     departmentId: uuid('department_id')
       .notNull()
       .references(() => departments.id, { onDelete: 'restrict' }),
@@ -151,6 +153,16 @@ export const users = pgTable('users', {
   /** Whether the user may sign in to the worker mobile app. */
   appAccess: boolean('app_access').notNull().default(true),
   /**
+   * When access (isActive and appAccess) was last turned back on: no task is due before it
+   * (services/workerAccess.ts). Null: never turned off and on again.
+   */
+  accessSince: timestamp('access_since', { withTimezone: true }),
+  /**
+   * A test account (e.g. TEST): it works like any other, but it never appears in a report,
+   * score, dashboard figure or report email (services/testAccounts.ts).
+   */
+  isTestAccount: boolean('is_test_account').notNull().default(false),
+  /**
    * The language the phone speaks voice alerts in (the worker's choice on the Profile screen):
    * en English, hi Hindi, gu Gujarati. Notifications themselves are always in English.
    */
@@ -166,6 +178,11 @@ export const users = pgTable('users', {
   /** Incremented to invalidate all refresh tokens for this user. */
   tokenVersion: integer('token_version').notNull().default(0),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+  /**
+   * The shift picked at sign-in is fixed until this time: the later of the picked shift's end and the
+   * next midnight (once per day; services/shiftChoice.ts). Null: the next sign-in asks again.
+   */
+  shiftChoiceLockedUntil: timestamp('shift_choice_locked_until', { withTimezone: true }),
   ...timestamps
 })
 
@@ -266,6 +283,11 @@ export const activities = pgTable('activities', {
   monitoring: activityMonitoringEnum('monitoring').notNull().default('SHIFT'),
   /** Job interval checks stay open this long after they are due, then count as Missed. */
   graceMinutes: integer('grace_minutes').notNull().default(20),
+  /**
+   * Shift-schedule checks of this type stay open this long, instead of the shift's grace time
+   * (e.g. Lamination GSM: 15 minutes). Null: the shift's grace, as for every other check type.
+   */
+  scheduleGraceMinutes: integer('schedule_grace_minutes'),
   isActive: boolean('is_active').notNull().default(true),
   ...timestamps
 })
@@ -317,6 +339,12 @@ export const schedules = pgTable('schedules', {
   endTime: text('end_time'),
   /** INTERVAL: checks all through the shift/window. JOB: only while a job runs on the machine. */
   mode: scheduleModeEnum('mode').notNull().default('INTERVAL'),
+  /**
+   * Machine rotation (worker schedules without a machine): each task gets the next machine of this
+   * list, in order, and the worker cannot change it. A machine another rotating worker's open task
+   * has is skipped, so two workers never get the same machine at once. Null: the worker picks.
+   */
+  machineRotation: uuid('machine_rotation').array(),
   isActive: boolean('is_active').notNull().default(true),
   ...timestamps
 })
@@ -431,6 +459,8 @@ export const exceptionReasons = pgTable('exception_reasons', {
    */
   readingLabel: text('reading_label'),
   readingUnit: text('reading_unit'),
+  /** The worker must choose Pass or Fail with an exception of this reason (e.g. Registration). */
+  requiresResult: boolean('requires_result').notNull().default(false),
   isActive: boolean('is_active').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
   ...timestamps
@@ -496,6 +526,16 @@ export const qualityChecks = pgTable(
     breakdownId: uuid('breakdown_id').references((): AnyPgColumn => machineBreakdowns.id, { onDelete: 'set null' }),
     /** EXCUSED checks: the approved Late Entry / Early Exit request that excused this check. */
     leaveRequestId: uuid('leave_request_id').references((): AnyPgColumn => leaveRequests.id, { onDelete: 'set null' }),
+    /**
+     * A submitted check the Super Admin marked as missed (services/markMissed.ts): the status it had
+     * (COMPLETED or EXCEPTION; the undo puts it back), why, who and when. All null otherwise.
+     */
+    missedFromStatus: checkStatusEnum('missed_from_status'),
+    missedReason: text('missed_reason'),
+    missedByName: text('missed_by_name'),
+    missedMarkedAt: timestamp('missed_marked_at', { withTimezone: true, precision: 3 }),
+    /** When the worker closed the popup about it (null: still to be shown). */
+    missedSeenAt: timestamp('missed_seen_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [
@@ -609,6 +649,8 @@ export const checkExceptions = pgTable('exceptions', {
   readingLabel: text('reading_label'),
   readingValue: doublePrecision('reading_value'),
   readingUnit: text('reading_unit'),
+  /** Pass or Fail, when the reason asked for it (exception_reasons.requires_result); it never changes the score. */
+  result: text('result').$type<'PASS' | 'FAIL'>(),
   status: exceptionStatusEnum('status').notNull().default('RESOLVED'),
   reviewedById: uuid('reviewed_by_id').references(() => users.id, { onDelete: 'set null' }),
   resolutionNotes: text('resolution_notes'),

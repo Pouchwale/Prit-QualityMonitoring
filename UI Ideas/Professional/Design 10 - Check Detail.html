@@ -1,0 +1,69 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--y:#F3E33F;--p:#FE4587;--b:#149EDA;--o:#FF561D;--ink:#111;--mut:#4A4A4A;--g:#1f9d55}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1280px;background:#fff;font-family:Mulish,"Segoe UI",Arial,sans-serif;color:var(--ink);padding:24px 32px}
+.idea{display:none}
+h1{font-family:Mada,"Segoe UI",Arial,sans-serif;font-weight:900;text-transform:uppercase;font-size:28px;line-height:1}
+.why{font-size:15px;font-weight:600;color:var(--mut);margin:6px 0 16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.tag{display:inline-block;font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:6px 14px;border-radius:999px;border:2px solid var(--ink);margin-bottom:10px}
+.before .tag{background:#fff}.after .tag{background:var(--y)}
+.box{border:2px solid var(--ink);border-radius:14px;padding:14px;min-height:430px;box-shadow:4px 4px 0 0 var(--ink);background:#fff}
+.after .box{background:#FFFDF0}
+.row{display:flex;align-items:center;gap:10px}.sp{margin-left:auto}
+.pill{border:2px solid var(--ink);border-radius:999px;padding:4px 11px;font-weight:800;font-size:11px;background:#fff;display:inline-block;white-space:nowrap}
+.pk{background:var(--p);color:#fff}.yl{background:var(--y)}.gr{background:var(--g);color:#fff}.ik{background:var(--ink);color:#fff}
+.mini{border:2px solid var(--ink);border-radius:10px;padding:8px 10px;background:#fff;box-shadow:2px 2px 0 0 var(--ink)}
+.lab{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.val{font-size:14px;font-weight:700}
+.sm{font-size:11px;color:var(--mut);font-weight:600}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px 18px}
+.ttl{font-family:Mada,Arial;font-weight:900;text-transform:uppercase;font-size:20px}
+.verdict{border:2px solid var(--ink);border-radius:14px;padding:16px 18px;box-shadow:4px 4px 0 0 var(--ink)}
+.vbig{font-family:Mada,Arial;font-weight:900;font-size:40px;line-height:1;text-transform:uppercase}
+table{border-collapse:collapse;width:100%;font-size:11px}
+th{background:var(--y);border:1px solid var(--ink);padding:5px 6px;text-align:left}
+td{border:1px solid #bbb;padding:6px}
+.rd{display:flex;align-items:center;gap:12px;padding:10px 12px;border:2px solid var(--ink);border-radius:12px;background:#fff;margin-bottom:8px}
+.rd.bad{background:#FFE9F1}
+.num{font-family:Mada,Arial;font-weight:900;font-size:22px}
+.th{width:44px;height:44px;border-radius:8px;border:2px solid var(--ink);background:repeating-linear-gradient(45deg,#ddd,#ddd 5px,#eee 5px,#eee 10px);flex:none}
+.card{border:2px solid var(--ink);border-radius:12px;padding:10px 12px;background:#fff;margin-bottom:8px}
+.menu{border:2px solid var(--ink);border-radius:12px;background:#fff;padding:6px;width:180px;box-shadow:3px 3px 0 0 var(--ink)}
+.menu div{padding:6px 10px;font-weight:700;font-size:12px}
+.foot{margin-top:14px;font-size:12px;color:#6b6b6b;text-align:center;font-weight:600}
+</style></head><body>
+
+<!-- 1 VERDICT FIRST -->
+<div class="idea" id="i1"><h1>1. Answer first: did it pass?</h1><div class="why">Abhi the title is a code (CHK-0412) and the result is a small badge. Naya opens with one big answer and one plain sentence.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="sm">&lt; Back</div><div class="row" style="margin:6px 0"><span class="ttl">CHK-0412</span><span class="sp row"><span class="pill">Refresh</span><span class="pill">Print</span><span class="pill pk">Mark as Missed</span><span class="pill">Delete</span></span></div><div class="row"><span class="pill">Completed</span><span class="sm">Result</span><span class="pill">Exception</span><span class="sm">Machine 4 · Seal test · scheduled 06/12 09:00</span></div><div class="g4" style="margin-top:14px"><div class="mini"><div class="lab">Machine</div><div class="val">Machine 4</div></div><div class="mini"><div class="lab">Check type</div><div class="val">Seal test</div></div><div class="mini"><div class="lab">Worker</div><div class="val">Ramesh</div></div><div class="mini"><div class="lab">PO / Item</div><div class="val">PO-1042</div></div></div><div class="sm" style="margin-top:12px">You read 6 boxes before you know if anything went wrong.</div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="row"><span class="sm">&lt; Back</span><span class="sm sp">CHK-0412</span></div><div class="verdict" style="background:var(--p);color:#fff;margin-top:8px"><div class="vbig">2 readings failed</div><div style="font-weight:700;font-size:14px;margin-top:8px">Seal test on Machine 4 by Ramesh · 06/12, 09:10 · PO-1042</div></div><div class="row" style="margin-top:14px"><span class="pill yl">Exception raised: Seal leak</span><span class="sp row"><span class="pill">Print</span><span class="pill">...</span></span></div><div class="sm" style="margin-top:14px">Green "All passed", pink "2 readings failed", ink "Missed". The code moves to a small grey line.</div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<!-- 2 FACTS -->
+<div class="idea" id="i2"><h1>2. Facts in one quiet block</h1><div class="why">Abhi 4 icon tiles plus a Timing card: 9 boxes that all look equally loud. Naya: one block, small grey labels, bold values. Device moves to "More details".</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="g4"><div class="mini"><div class="lab">Machine</div><div class="val">Machine 4</div><div class="sm">M-04 · IPQC</div></div><div class="mini"><div class="lab">Check type</div><div class="val">Seal test</div><div class="sm">Shift A</div></div><div class="mini"><div class="lab">Assigned worker</div><div class="val">Ramesh</div><div class="sm">GP3-118</div></div><div class="mini"><div class="lab">PO / Item</div><div class="val">PO-1042</div><div class="sm">Item 7781</div></div></div><div class="card" style="margin-top:12px"><b>Timing &amp; submission</b><div class="g4" style="margin-top:8px"><div><div class="lab">Scheduled</div><div class="val" style="font-size:12px">06/12 09:00</div></div><div><div class="lab">Window ends</div><div class="val" style="font-size:12px">06/12 09:30</div></div><div><div class="lab">Submitted by</div><div class="val" style="font-size:12px">Ramesh</div></div><div><div class="lab">Department</div><div class="val" style="font-size:12px">IPQC</div></div></div><div style="margin-top:8px"><div class="lab">Device</div><div class="val" style="font-size:12px">Samsung SM-A155F Android 14 app 1.8.2</div></div></div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="card" style="padding:16px"><div class="g2"><div><div class="lab">Machine</div><div class="val">Machine 4 <span class="sm">IPQC</span></div></div><div><div class="lab">Worker</div><div class="val">Ramesh <span class="sm">GP3-118</span></div></div><div><div class="lab">PO / Item</div><div class="val">PO-1042 <span class="sm">7781</span></div></div><div><div class="lab">Shift</div><div class="val">Shift A</div></div><div><div class="lab">Due</div><div class="val">09:00 to 09:30</div></div><div><div class="lab">Sent</div><div class="val">09:10 <span class="pill gr" style="font-size:10px;padding:2px 8px">on time</span></div></div></div><div class="sm" style="margin-top:14px;font-weight:800">More details (device, check code)</div></div><div class="sm" style="margin-top:10px">"On time" or "late by 12 min" replaces two date boxes you had to compare yourself.</div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<!-- 3 READINGS WITH PHOTOS -->
+<div class="idea" id="i3"><h1>3. Readings with their photos</h1><div class="why">Abhi a 5-column table, and the same photos again in a separate Evidence card. Naya: one row per reading, failed first, photo right beside it.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><table><tr><th>Parameter</th><th>Value</th><th>Rule</th><th>Reading</th><th>Evidence</th></tr><tr><td>Seal width</td><td>8 mm</td><td>10 to 12</td><td>Fail</td><td>1</td></tr><tr><td>Print colour</td><td>OK</td><td>-</td><td>Pass</td><td>-</td></tr><tr><td>Seal strength</td><td>2.1</td><td>&gt;= 2.5</td><td>Fail</td><td>1</td></tr><tr><td>Zip</td><td>OK</td><td>-</td><td>Pass</td><td>-</td></tr></table><div class="card" style="margin-top:12px"><b>Evidence</b><div class="row" style="margin-top:8px"><div class="th"></div><div class="th"></div><div class="th"></div></div><div class="sm" style="margin-top:6px">Same photos shown a second time.</div></div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="rd bad"><div style="flex:1"><div class="val">Seal width</div><div class="sm">Limit 10 to 12 mm</div></div><span class="num">8 mm</span><span class="pill pk">Fail</span><div class="th"></div></div><div class="rd bad"><div style="flex:1"><div class="val">Seal strength</div><div class="sm">Limit at least 2.5</div></div><span class="num">2.1</span><span class="pill pk">Fail</span><div class="th"></div></div><div class="rd"><div style="flex:1"><div class="val">Print colour</div></div><span class="pill gr">Pass</span></div><div class="rd"><div style="flex:1"><div class="val">Zip</div></div><span class="pill gr">Pass</span></div><div class="lab" style="margin-top:10px">Whole check photos</div><div class="row" style="margin-top:6px"><div class="th"></div><div class="th"></div></div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<!-- 4 SPECIAL + ACTIONS -->
+<div class="idea" id="i4"><h1>4. One "what happened" box, quiet buttons</h1><div class="why">Missed, Excused, Breakdown and Exception each get their own big card today. Naya: one box right under the answer. Rare actions go in "...".</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="row"><span class="pill">Refresh</span><span class="pill">Print</span><span class="pill pk">Mark as Missed</span><span class="pill">Delete</span></div><div class="card" style="margin-top:12px;background:#FFF6D0"><b>Exception raised</b><div class="g2" style="margin-top:6px"><div><div class="lab">Reason</div><div class="val" style="font-size:12px">Seal leak</div></div><div><div class="lab">Reading</div><div class="val" style="font-size:12px">8 mm</div></div><div><div class="lab">Raised at</div><div class="val" style="font-size:12px">06/12 09:12</div></div><div><div class="lab">Worker remark</div><div class="val" style="font-size:12px">roller hot</div></div></div><div class="lab" style="margin-top:6px">Exception photo</div><div class="th" style="margin-top:4px"></div></div><div class="sm">It sits between the timing card and readings, so it is easy to miss.</div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="verdict" style="background:var(--p);color:#fff;padding:12px 16px"><div class="vbig" style="font-size:28px">2 readings failed</div></div><div class="card" style="margin-top:10px;background:var(--y);display:flex;gap:12px;align-items:center"><div class="th"></div><div><div class="val">Exception: Seal leak</div><div class="sm" style="color:var(--ink)">"roller hot" · 09:12 · waiting for review</div></div><span class="pill sp">Open</span></div><div class="row" style="margin-top:14px"><span class="pill">Print</span><span class="pill sp">...</span></div><div class="menu" style="margin:6px 0 0 auto"><div>Refresh</div><div>Mark as missed</div><div style="color:#b92f06">Delete</div></div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<script>
+var n=(location.search.match(/n=(\d)/)||[0,1])[1];document.getElementById('i'+n).style.display='block';
+</script></body></html>

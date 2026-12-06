@@ -23,6 +23,7 @@ import { machineOffBetween } from './plantCalendar'
 import { onDutyDays, onDutyFor, ownWeeklyOffWorkers } from './dayOffs'
 import { shiftAt, shiftFor } from './shiftTime'
 import { loadBreaks, outsideBreak } from './workerBreaks'
+import { hasAccess } from './workerAccess'
 
 /**
  * Job-based quality monitoring.
@@ -500,6 +501,9 @@ export async function handover(input: HandoverInput) {
   })
 }
 
+/** A check marked as missed after it was submitted (services/markMissed.ts) is timed as submitted. */
+const timedStatus = sql<string>`coalesce(${qualityChecks.missedFromStatus}, ${qualityChecks.status})`
+
 /** A job interval check as the scheduler sees it. */
 interface IntervalCheck {
   id: string
@@ -578,7 +582,7 @@ export async function intervalDueTimes(
     .select({
       id: qualityChecks.id,
       activityId: qualityChecks.activityId,
-      status: qualityChecks.status,
+      status: timedStatus,
       parameterIds: qualityChecks.parameterIds,
       scheduledAt: qualityChecks.scheduledAt,
       windowEndsAt: qualityChecks.windowEndsAt,
@@ -623,13 +627,14 @@ export async function generateJobIntervalChecks(now: Date): Promise<number> {
     db.select().from(shifts).where(eq(shifts.isActive, true)),
     machineOffBetween(addDays(startOfDay(now), -1), addDays(startOfDay(now), 2)),
     loadBreaks(),
-    db.select({ id: users.id, shiftId: users.shiftId }).from(users),
+    db.select({ id: users.id, shiftId: users.shiftId, isActive: users.isActive, appAccess: users.appAccess }).from(users),
     // A department with its own weekly day off works on the plant's weekly off (services/dayOffs.ts).
     ownWeeklyOffWorkers(),
     // Approved On Duty: the worker works a day they are normally off.
     onDutyDays(dateKey(addDays(startOfDay(now), -1)), dateKey(addDays(startOfDay(now), 2)))
   ])
   const shiftOfWorker = new Map(workerShifts.map((w) => [w.id, w.shiftId]))
+  const blocked = new Set(workerShifts.filter((w) => !hasAccess(w)).map((w) => w.id))
 
   let created = 0
   for (const { id } of active) {
@@ -637,12 +642,14 @@ export async function generateJobIntervalChecks(now: Date): Promise<number> {
       const [job] = await tx.select().from(jobs).where(eq(jobs.id, id)).for('update')
       // Ended, completed or closed since the list was read: nothing more is scheduled for it.
       if (!job || job.status !== 'ACTIVE') return 0
+      // Its worker's access is off: no checks until it is back on, or the job is handed over.
+      if (job.assignedWorkerId && blocked.has(job.assignedWorkerId)) return 0
       const activatedAt = job.activatedAt ?? job.startedAt ?? now
       const checks = await tx
         .select({
           id: qualityChecks.id,
           activityId: qualityChecks.activityId,
-          status: qualityChecks.status,
+          status: timedStatus,
           parameterIds: qualityChecks.parameterIds,
           scheduledAt: qualityChecks.scheduledAt,
           windowEndsAt: qualityChecks.windowEndsAt,

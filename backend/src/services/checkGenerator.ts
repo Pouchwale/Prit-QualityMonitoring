@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm'
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { db, withDbRetry } from '../db/client'
 import { activities, jobs, machines, qualityChecks, scheduleTimers, schedules, shifts, users } from '../db/schema'
@@ -11,6 +11,7 @@ import { applyDayPlan, approvedTimeCuts, cutWindows, workerDayPlans } from './le
 import { ownWeeklyOffWorkers } from './dayOffs'
 import { applyApprovedBreakdowns } from './breakdownWindow'
 import { nextDueAfter } from './checkLock'
+import { hasAccess, removeBlockedChecks } from './workerAccess'
 
 /**
  * The rolling scheduler: every schedule (machine + check type + shift) has **one open check at a
@@ -33,6 +34,9 @@ import { nextDueAfter } from './checkLock'
  * `(schedule_id, scheduled_at)` one) makes every insert idempotent, so parallel ticks, several
  * server processes and a submission racing the scheduler can never create two open checks.
  */
+
+/** A task is never due in the last minutes of a shift window (20:30 end: the last at 20:25). */
+export const LAST_TASK_BEFORE_END_MINUTES = 5
 
 const REGENERATE_AFTER_MS = 60_000
 let lastGenerated = 0
@@ -172,7 +176,8 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       shift: shifts,
       activityDepartmentId: activities.departmentId,
       activityModule: activities.module,
-      activityGraceMinutes: activities.graceMinutes
+      activityGraceMinutes: activities.graceMinutes,
+      activityScheduleGraceMinutes: activities.scheduleGraceMinutes
     })
     .from(schedules)
     .innerJoin(activities, eq(schedules.activityId, activities.id))
@@ -194,19 +199,21 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
 
   const scheduleIds = rows.map((r) => r.schedule.id)
   const since = addDays(startOfDay(now), -2)
-  const [openRows, timers, history, runningJobs] = await Promise.all([
+  const [openRows, timers, history, runningJobs, runningMachines, accounts] = await Promise.all([
     db
-      .select({ scheduleId: qualityChecks.scheduleId })
+      .select({ scheduleId: qualityChecks.scheduleId, machineId: qualityChecks.machineId })
       .from(qualityChecks)
       .where(and(inArray(qualityChecks.scheduleId, scheduleIds), inArray(qualityChecks.status, ['PENDING', 'DUE', 'IN_PROGRESS']))),
     db.select().from(scheduleTimers).where(inArray(scheduleTimers.scheduleId, scheduleIds)),
     db
       .select({
         scheduleId: qualityChecks.scheduleId,
-        status: qualityChecks.status,
+        // Marked as missed by the Super Admin after it was submitted: timed as it was submitted.
+        status: sql<typeof qualityChecks.$inferSelect.status>`coalesce(${qualityChecks.missedFromStatus}, ${qualityChecks.status})`,
         scheduledAt: qualityChecks.scheduledAt,
         windowEndsAt: qualityChecks.windowEndsAt,
-        submittedAt: qualityChecks.submittedAt
+        submittedAt: qualityChecks.submittedAt,
+        machineId: qualityChecks.machineId
       })
       .from(qualityChecks)
       .where(
@@ -218,10 +225,30 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
         )
       ),
     // A machine is only monitored while a job runs on it; the job's worker owns the checks.
-    db.select().from(jobs).where(eq(jobs.status, 'ACTIVE'))
+    db.select().from(jobs).where(eq(jobs.status, 'ACTIVE')),
+    // Machine rotation: only machines switched on in Machines are handed out.
+    rows.some((r) => r.schedule.machineRotation?.length)
+      ? db.select({ id: machines.id }).from(machines).where(and(eq(machines.isActive, true), eq(machines.status, 'ACTIVE')))
+      : Promise.resolve([]),
+    db.select({ id: users.id, isActive: users.isActive, appAccess: users.appAccess, accessSince: users.accessSince }).from(users)
   ])
+  const accountById = new Map(accounts.map((a) => [a.id, a]))
 
   const open = options.ignoreOpen ? new Set<string | null>() : new Set(openRows.map((r) => r.scheduleId))
+  // Machine rotation: machines that a rotating schedule's open task already has (two workers never
+  // get the same machine at once), growing as this run hands machines out.
+  const rotating = new Set(rows.filter((r) => r.schedule.machineRotation?.length).map((r) => r.schedule.id))
+  const heldMachines = new Set(openRows.filter((r) => r.machineId && r.scheduleId && rotating.has(r.scheduleId)).map((r) => r.machineId!))
+  const machineOn = new Set(runningMachines.map((m) => m.id))
+  // Workers sharing one rotation list start spread out along it (2 workers on 7 machines: the 1st
+  // and the 4th), so each moves one machine on per task without running into the other.
+  const rotationKey = (list: string[]) => [...list].sort().join(',')
+  const rotationGroups = new Map<string, string[]>()
+  for (const r of rows) {
+    if (!r.schedule.machineRotation?.length || r.schedule.machineId) continue
+    const key = rotationKey(r.schedule.machineRotation)
+    rotationGroups.set(key, [...(rotationGroups.get(key) ?? []), r.schedule.id].sort())
+  }
   const timerBySchedule = new Map(timers.map((t) => [t.scheduleId, t]))
   const jobByMachine = new Map(runningJobs.map((j) => [j.machineId, j]))
   const historyBySchedule = new Map<string, typeof history>()
@@ -246,7 +273,7 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
   const ownWeekly = await ownWeeklyOffWorkers()
 
   const inserts: (typeof qualityChecks.$inferInsert)[] = []
-  for (const { schedule, shift, activityDepartmentId, activityModule, activityGraceMinutes } of rows) {
+  for (const { schedule, shift, activityDepartmentId, activityModule, activityGraceMinutes, activityScheduleGraceMinutes } of rows) {
     if (open.has(schedule.id)) continue
 
     const isWorkerSchedule = !!schedule.workerId
@@ -267,8 +294,14 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       targetJobId = job.id
     }
 
+    // A worker whose access is off gets no tasks, also as the worker of a job (services/workerAccess.ts).
+    const account = targetWorkerId ? accountById.get(targetWorkerId) : undefined
+    if (account && !hasAccess(account)) continue
+    const accessSince = account?.accessSince ? Math.floor(account.accessSince.getTime() / MINUTE) * MINUTE : 0
+
     const interval = Math.max(schedule.intervalMinutes, 5) * MINUTE
-    const grace = (shift?.graceMinutes ?? activityGraceMinutes ?? 15) * MINUTE
+    // A check type with its own grace (e.g. Lamination GSM, 15 minutes) uses it instead of the shift's.
+    const grace = (activityScheduleGraceMinutes ?? shift?.graceMinutes ?? activityGraceMinutes ?? 15) * MINUTE
     const timer = timerBySchedule.get(schedule.id)
     const past = historyBySchedule.get(schedule.id) ?? []
 
@@ -318,6 +351,31 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
         }
       }
 
+      // Machine rotation: the shift starts at the top of the list and each task takes the machine after
+      // the previous task's, skipping any a rotating worker's open task has.
+      const rotation = schedule.machineId ? [] : (schedule.machineRotation ?? []).filter((m) => machineOn.has(m))
+      let lastMachine: string | null = null
+      let lastAt = 0
+      for (const check of past) {
+        if (check.scheduledAt < occurrence.start || check.scheduledAt >= occurrence.end || !check.machineId) continue
+        if (+check.scheduledAt > lastAt) {
+          lastAt = +check.scheduledAt
+          lastMachine = check.machineId
+        }
+      }
+      const nextMachine = (held: boolean) => {
+        if (!rotation.length) return schedule.machineId ?? null
+        const group = rotationGroups.get(rotationKey(schedule.machineRotation!)) ?? [schedule.id]
+        const start = lastMachine
+          ? rotation.indexOf(lastMachine) + 1
+          : Math.floor((group.indexOf(schedule.id) * rotation.length) / group.length)
+        const order = rotation.map((_, k) => rotation[(start + k) % rotation.length])
+        const machine = order.find((m) => !heldMachines.has(m)) ?? order[0]
+        lastMachine = machine
+        if (held) heldMachines.add(machine)
+        return machine
+      }
+
       let nextDue = from
       for (const event of events) {
         if (event.at < from) continue
@@ -329,7 +387,13 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
         nextDue = new Date(nextDue.getTime() + steps * interval)
       }
 
-      while (nextDue < occurrence.end) {
+      // Access turned back on during the shift: the first task is not due before that, and nothing
+      // is created (so nothing is Missed) for the time it was off.
+      if (nextDue.getTime() < accessSince) nextDue = new Date(accessSince)
+
+      // No task in the last minutes of the shift: it could not be done before the worker leaves.
+      const lastDue = occurrence.end.getTime() - LAST_TASK_BEFORE_END_MINUTES * MINUTE
+      while (nextDue.getTime() <= lastDue) {
         // A night shift runs into a Weekly Off until its own end; a holiday or shutdown stops it at
         // midnight (plantCalendar.machineOffFn, for machine and worker schedules alike).
         if (machineOff(schedule.machineId ?? null, dateKey(nextDue), occurrence.shiftDay, worksWeeklyOff, onDutyOn)) break
@@ -342,11 +406,13 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
         const slot = outsideBreak(targetWorkerId ? breaks.get(targetWorkerId) : undefined, nextDue, new Date(nextDue.getTime() + grace))
         const windowEndsAt = slot.windowEndsAt
         nextDue = slot.scheduledAt
+        // Moved past a break into the shift's last minutes: no task.
+        if (nextDue.getTime() > lastDue) break
         const missed = windowEndsAt < now
         inserts.push({
           code: makeCheckCode(nextDue),
           scheduleId: schedule.id,
-          machineId: schedule.machineId ?? null,
+          machineId: nextMachine(!missed),
           activityId: schedule.activityId,
           module: schedule.module ?? activityModule ?? 'IPQC',
           workerId: targetWorkerId,
@@ -437,6 +503,12 @@ export function refreshStatuses(): Promise<void> {
 async function runRefresh() {
   // Checks on plant-closed dates are removed first, so they never become Due or Missed.
   await purgeClosedDays()
+  // Waiting checks of workers whose access is off too.
+  const blocked = await removeBlockedChecks()
+  if (blocked.length) {
+    console.log(JSON.stringify({ event: 'blocked_worker_checks_removed', checks: blocked }))
+    invalidateCheckGeneration()
+  }
   // Checks in an approved machine breakdown period are excused before they could become Due or Missed.
   if (await applyApprovedBreakdowns()) invalidateCheckGeneration()
   // A check that has just been missed frees its schedule for the next one.

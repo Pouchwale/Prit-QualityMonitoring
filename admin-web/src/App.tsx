@@ -9,23 +9,21 @@ import { Button } from './components/common/Button'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sidebar, NAV_LABEL, NAV_ORDER, useCanOpen, type NavTab } from './components/layout/Sidebar'
 import { LOGIN_PATH, NAV_PATH, checkPath, moduleOf, safeNext, signOutIntent, tabFromPath } from './lib/routes'
-import { ModuleTabs, type ViewCounts } from './components/layout/ModuleTabs'
+import { ModuleTabs, ModuleTabsSlot, type ViewCounts } from './components/layout/ModuleTabs'
 import { Topbar } from './components/layout/Topbar'
 import { ReportEmailFailurePopup } from './components/layout/ReportEmailFailurePopup'
 import { LoginPage } from './pages/LoginPage'
 
-import { DashboardPage } from './pages/admin/DashboardPage'
+import { PhotosProvider } from './components/common/Photos'
 import { QualityChecksPage } from './pages/admin/QualityChecksPage'
 import { QualityCheckDetailPage } from './pages/admin/QualityCheckDetailPage'
 import { ExceptionsPage } from './pages/admin/ExceptionsPage'
 import { BreakdownsPage } from './pages/admin/BreakdownsPage'
 import { ReportsPage } from './pages/admin/ReportsPage'
-import { PerformancePage } from './pages/admin/PerformancePage'
 import { MachinesPage } from './pages/admin/MachinesPage'
 import { DepartmentConfigPage } from './pages/admin/DepartmentConfigPage'
 import { ParametersPage } from './pages/admin/ParametersPage'
 import { ActivitiesPage } from './pages/admin/ActivitiesPage'
-import { SchedulesPage } from './pages/admin/SchedulesPage'
 import { JobsPage } from './pages/admin/JobsPage'
 import { WorkersPage } from './pages/admin/WorkersPage'
 import { ShiftsPage } from './pages/admin/ShiftsPage'
@@ -38,6 +36,7 @@ import { AccountPage } from './pages/admin/AccountPage'
 import { LeaveRequestsPage } from './pages/admin/leave/LeaveRequestsPage'
 import { LeaveReportsPage } from './pages/admin/leave/LeaveReportsPage'
 import { LeaveSettingsPage } from './pages/admin/leave/LeaveSettingsPage'
+import { ScoreDashboard } from './pages/admin/ScoreDashboard'
 
 /** Redirects to the first page this user may open (e.g. "/" or a page whose access was removed). */
 const FirstAllowed: React.FC = () => {
@@ -194,8 +193,7 @@ const Shell: React.FC = () => {
    */
   const moduleView = (tab: NavTab, page: React.ReactNode) => (
     <Guard tab={tab}>
-      {tabsFor(tab, 'mb-4')}
-      {page}
+      <ModuleTabsSlot.Provider value={tabsFor(tab)}>{page}</ModuleTabsSlot.Provider>
     </Guard>
   )
   const viewCheck = (id: string) => navigateTo(checkPath(id), { state: { from: current ?? 'checks' } })
@@ -250,8 +248,12 @@ const Shell: React.FC = () => {
           <div key={location.pathname} className="page-enter mx-auto w-full max-w-[1680px]">
           <Routes>
             <Route index element={<FirstAllowed />} />
+            {/* The Photos & Score page was removed; its links open the first page. */}
+            <Route path="/photos" element={<FirstAllowed />} />
             {/* Quality Monitoring: its views show the tabs inside their page header. */}
-            <Route path={NAV_PATH.dashboard} element={<Guard tab="dashboard"><DashboardPage onViewCheck={viewCheck} onNavigate={navigate} tabs={tabsFor('dashboard')} /></Guard>} />
+            <Route path={NAV_PATH.score} element={moduleView('score', <ScoreDashboard onViewCheck={viewCheck} />)} />
+            {/* The Overview is part of the Dashboard now; old links and bookmarks open it. */}
+            <Route path={NAV_PATH.dashboard} element={<Navigate to={NAV_PATH.score} replace />} />
             <Route path={NAV_PATH.checks} element={<Guard tab="checks"><QualityChecksPage onViewCheck={viewCheck} tabs={tabsFor('checks')} /></Guard>} />
             <Route path={`${NAV_PATH.checks}/:checkId`} element={<CheckDetailRoute />} />
             <Route path={NAV_PATH.jobs} element={<Guard tab="jobs"><JobsPage onViewCheck={viewCheck} tabs={tabsFor('jobs')} /></Guard>} />
@@ -259,7 +261,8 @@ const Shell: React.FC = () => {
             <Route path={NAV_PATH.breakdowns} element={moduleView('breakdowns', <BreakdownsPage onCountsChange={refreshBreakdowns} />)} />
             <Route path={NAV_PATH.machines} element={moduleView('machines', <MachinesPage />)} />
             <Route path={NAV_PATH.reports} element={moduleView('reports', <ReportsPage />)} />
-            <Route path={NAV_PATH.performance} element={moduleView('performance', <PerformancePage />)} />
+            {/* Worker Performance is part of the Score Dashboard now. */}
+            <Route path={NAV_PATH.performance} element={<Navigate to={NAV_PATH.score} replace />} />
             <Route path={NAV_PATH.workers} element={moduleView('workers', <WorkersPage />)} />
             {/* Departments was merged into Department Configuration. */}
             <Route path="/departments" element={<Navigate to={NAV_PATH['department-config']} replace />} />
@@ -276,7 +279,8 @@ const Shell: React.FC = () => {
             <Route path={NAV_PATH['leave-settings']} element={moduleView('leave-settings', <LeaveSettingsPage />)} />
             <Route path={NAV_PATH.parameters} element={moduleView('parameters', <ParametersPage />)} />
             <Route path={NAV_PATH.activities} element={moduleView('activities', <ActivitiesPage />)} />
-            <Route path={NAV_PATH.schedules} element={moduleView('schedules', <SchedulesPage />)} />
+            {/* Schedules are set inside Check Types now. */}
+            <Route path={NAV_PATH.schedules} element={<Navigate to={NAV_PATH.activities} replace />} />
             <Route path={NAV_PATH['exception-config']} element={moduleView('exception-config', <ExceptionConfigPage />)} />
             <Route path={NAV_PATH.access} element={moduleView('access', <RolesPermissionsPage />)} />
             <Route path={NAV_PATH['audit-logs']} element={moduleView('audit-logs', <AuditLogsPage />)} />
@@ -352,7 +356,9 @@ const AppRoutes: React.FC = () => {
         path="*"
         element={
           user ? (
-            <Shell />
+            <PhotosProvider>
+              <Shell />
+            </PhotosProvider>
           ) : (
             <Navigate
               to={

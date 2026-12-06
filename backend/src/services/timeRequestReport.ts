@@ -1,6 +1,7 @@
 import pdfmake from 'pdfmake'
 import type { Content, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces'
 import { and, asc, eq, gte, inArray, lte, type SQL } from 'drizzle-orm'
+import { notTestAccount } from './testAccounts'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db/client'
 import { departments, leaveRequests, leaveTypes, users, type RequestStatus } from '../db/schema'
@@ -89,7 +90,8 @@ export async function timeRequestReport(opts: { from: string; to: string; worker
     inArray(leaveTypes.kind, opts.kind ? [opts.kind] : ['LATE_ENTRY', 'EARLY_EXIT']),
     gte(leaveRequests.startDate, opts.from),
     lte(leaveRequests.startDate, opts.to),
-    opts.workerId?.length ? inArray(leaveRequests.workerId, opts.workerId) : undefined,
+    // Test accounts are left out unless picked by name.
+    opts.workerId?.length ? inArray(leaveRequests.workerId, opts.workerId) : notTestAccount(leaveRequests.workerId),
     opts.status?.length ? inArray(leaveRequests.status, opts.status) : undefined,
     opts.workerIds ? inArray(leaveRequests.workerId, opts.workerIds.length ? opts.workerIds : ['00000000-0000-0000-0000-000000000000']) : undefined
   ]

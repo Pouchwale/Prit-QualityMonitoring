@@ -3,18 +3,20 @@ import { AlertTriangle, CalendarDays, CheckCircle2, ClipboardList, Filter, Gauge
 import type { PerformanceFilterValues, PerformanceResult, WorkerPerformance } from '../../types'
 import { useApi } from '../../lib/useApi'
 import { addDaysKey, dateKey, formatDateKey } from '../../lib/format'
+import { checkTypeOptions } from '../../lib/checkTypes'
 import { Button } from '../../components/common/Button'
 import { DataState } from '../../components/common/DataState'
 import { PageHeader } from '../../components/common/PageHeader'
 import { inputClass } from '../../components/common/Form'
 import { DateInput } from '../../components/common/DateTimeInputs'
-import { MultiSelect } from '../../components/common/FilterBar'
+import { MoreFiltersButton, MultiSelect } from '../../components/common/FilterBar'
+import { PhotosButton } from '../../components/common/Photos'
 import { Card, CardHeader } from '../../components/ui/Card'
 import { StatCard } from '../../components/ui/StatCard'
 import { BarList, ChartLegend, DonutChart, ProgressBar, STATUS_SERIES, type BarListRow } from '../../components/ui/charts'
 import { IconButton, Segmented } from '../../components/ui/Toolbar'
 import { WeeklyScores } from './WeeklyScores'
-import { OverallScores } from './OverallScores'
+import { OverallScores, type ScoreFilters } from './OverallScores'
 import { SCORE_INFO, scoreText } from './scoreParts'
 
 /** This week's Sunday (plant date); a week runs Sunday to Saturday. */
@@ -37,19 +39,23 @@ const filterLabel = 'block text-[12.5px] font-medium text-ink-muted mb-1'
 /** A filter that is set stands out, as in the shared FilterBar. */
 const activeClass = (on: boolean) => (on ? 'border-accent bg-accent-soft/40' : '')
 
+const periodText = (from: string, to: string) => (from === to ? formatDateKey(from) : `${formatDateKey(from)} – ${formatDateKey(to)}`)
+
 export const PerformancePage: React.FC = () => {
   const [from, setFrom] = useState(weekSunday)
   const [to, setTo] = useState(() => addDaysKey(weekSunday(), 6))
   const [workerId, setWorkerId] = useState('')
   const [machineId, setMachineId] = useState('')
   const [shiftId, setShiftId] = useState('')
-  const [departmentId, setDepartmentId] = useState('')
+  const [activityId, setActivityId] = useState('')
   const [jobNo, setJobNo] = useState('')
   const [jobSearch, setJobSearch] = useState('')
+  const [more, setMore] = useState(false)
 
-  const { data, error, loading, reload } = useApi<PerformanceResult>('/api/performance/workers', { from, to, workerId, machineId, shiftId, jobNo, departmentId })
-  // Machines, shifts, departments and workers to filter by: all of them, for Managers too. The
-  // Department filter counts the checks done for that department (the department on each check).
+  // Every section uses these; the dates differ (see each section below).
+  const scoreFilters: ScoreFilters = { workerId, machineId, shiftId, jobNo, activityId }
+  const { data, error, loading, reload } = useApi<PerformanceResult>('/api/performance/workers', { from, to, ...scoreFilters })
+  // The check types, machines, shifts and workers to filter by.
   const filters = useApi<PerformanceFilterValues>('/api/performance/filter-values')
   const scope = data?.scope ?? filters.data?.scope
 
@@ -68,9 +74,10 @@ export const PerformancePage: React.FC = () => {
         detail: w.employeeId.toLowerCase() === w.workerName.toLowerCase() ? undefined : w.employeeId,
         values: { completed: w.completed, exceptions: w.exceptions, missed: w.missed, open: w.open },
         value: scoreText(w.score),
-        valueTone: w.score < 0 ? 'text-missed' : 'text-success'
+        valueTone: w.score < 0 ? 'text-missed' : 'text-success',
+        action: <PhotosButton compact title={w.workerName} detail={periodText(from, to)} query={{ from, to, machineId, shiftId, activityId, jobNo, workerId: w.workerId }} />
       })),
-    [rows]
+    [rows, from, to, machineId, shiftId, activityId, jobNo]
   )
 
   const activePreset = PRESETS.find((p) => p.from() === from && p.to() === to)?.label ?? ''
@@ -84,14 +91,16 @@ export const PerformancePage: React.FC = () => {
     setWorkerId('')
     setMachineId('')
     setShiftId('')
-    setDepartmentId('')
+    setActivityId('')
     setJobNo('')
     setJobSearch('')
   }
   const searchJob = () => setJobNo(jobSearch.trim())
 
-  const period = from === to ? formatDateKey(from) : `${formatDateKey(from)} – ${formatDateKey(to)}`
+  const period = periodText(from, to)
   const totals = data?.totals
+  // The weekly scores show the week of the To date, or this week when that is still ahead or not set.
+  const weekDay = to && to < dateKey() ? to : dateKey()
 
   return (
     <div className="space-y-5">
@@ -110,11 +119,12 @@ export const PerformancePage: React.FC = () => {
           </span>
         }
         info={`Checks whose time has ended, per worker: completed, exceptions and missed, with the share not done as the score. ${SCORE_INFO}`}
-        actions={
+        actions={<>
+          <PhotosButton variant="primary" title="Photos" detail={period} query={{ from, to, ...scoreFilters }} />
           <IconButton label="Refresh" size="md" onClick={() => reload()} className="border border-line-strong bg-surface">
             <RefreshCw className={`w-4 h-4 ${loading && data !== null ? 'animate-spin' : ''}`} />
           </IconButton>
-        }
+        </>}
       />
 
       {scope?.restricted ? (
@@ -130,12 +140,12 @@ export const PerformancePage: React.FC = () => {
         </div>
       ) : null}
 
-      {/* 1. Period summary: everything down to the Workers table follows the filters. */}
+      {/* 1. Period summary: its filters apply to the whole page; its dates to this section (and choose the week below). */}
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <h2 className="text-[16.5px] font-semibold text-ink">Period summary</h2>
         <p className="inline-flex items-center gap-1.5 text-[13.5px] text-ink-muted">
           <Filter className="w-3 h-3" aria-hidden />
-          The filters apply to this section · {period}
+          The filters apply to every section below · {period}
         </p>
       </div>
 
@@ -179,37 +189,34 @@ export const PerformancePage: React.FC = () => {
             options={PRESETS.map((p) => ({ value: p.label, label: p.label.replace('Last ', '') }))}
           />
           {/* Every list filter takes several values at once (kept as "a,b,c"; empty = all). */}
-          {scope?.restricted ? (
-            <label className="min-w-0">
-              <span className={filterLabel}>Department</span>
-              <select aria-label="Department" value={scope.departmentId ?? ''} disabled title="You see your own department only" className={`${inputClass} px-2 sm:w-auto sm:max-w-[170px]`}>
-                {(filters.data?.departments ?? []).map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-                {scope.missingDepartment ? <option value="">No department</option> : null}
-              </select>
-            </label>
-          ) : (
-            <MultiSelect label="Department" value={departmentId} onChange={setDepartmentId} allLabel="All departments" options={(filters.data?.departments ?? []).map((d) => ({ value: d.id, label: d.name }))} />
-          )}
+          <MultiSelect
+            label="Check type"
+            value={activityId}
+            onChange={setActivityId}
+            allLabel="All check types"
+            options={checkTypeOptions(filters.data?.activities ?? [])}
+          />
           <MultiSelect label="Worker" value={workerId} onChange={setWorkerId} allLabel="All workers" options={(filters.data?.workers ?? []).map((w) => ({ value: w.id, label: w.name }))} />
-          <MultiSelect label="Machine" value={machineId} onChange={setMachineId} allLabel="All machines" options={(filters.data?.machines ?? []).map((m) => ({ value: m.id, label: m.name }))} />
-          <MultiSelect label="Shift" value={shiftId} onChange={setShiftId} allLabel="All shifts" options={(filters.data?.shifts ?? []).map((x) => ({ value: x.id, label: x.name }))} />
-          <label className="min-w-0">
-            <span className={filterLabel}>PO No.</span>
-            <input
-              type="text"
-              value={jobSearch}
-              onChange={(e) => setJobSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && searchJob()}
-              onBlur={searchJob}
-              placeholder="e.g. J-4417"
-              aria-label="PO No."
-              className={`${inputClass} sm:w-[140px] ${activeClass(!!jobNo)}`}
-            />
-          </label>
+          {more && (
+            <>
+              <MultiSelect label="Machine" value={machineId} onChange={setMachineId} allLabel="All machines" options={(filters.data?.machines ?? []).map((m) => ({ value: m.id, label: m.name }))} />
+              <MultiSelect label="Shift" value={shiftId} onChange={setShiftId} allLabel="All shifts" options={(filters.data?.shifts ?? []).map((x) => ({ value: x.id, label: x.name }))} />
+              <label className="min-w-0">
+                <span className={filterLabel}>PO No.</span>
+                <input
+                  type="text"
+                  value={jobSearch}
+                  onChange={(e) => setJobSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && searchJob()}
+                  onBlur={searchJob}
+                  placeholder="e.g. J-4417"
+                  aria-label="PO No."
+                  className={`${inputClass} sm:w-[140px] ${activeClass(!!jobNo)}`}
+                />
+              </label>
+            </>
+          )}
+          <MoreFiltersButton open={more} active={[machineId, shiftId, jobNo].filter(Boolean).length} onToggle={() => setMore((m) => !m)} />
           <Button size="field" variant="ghost" onClick={reset} icon={<RotateCcw className="w-3 h-3" />}>
             Reset
           </Button>
@@ -316,19 +323,19 @@ export const PerformancePage: React.FC = () => {
         </DataState>
       )}
 
-      {/* 2. Overall score: each worker from their first check up to today (not the filters above).
+      {/* 2. Overall score: each worker from their first check up to today: the filters above, but not the dates.
           Shown with Worker Performance view, like the rest of the page (the server checks the same). */}
       <section aria-labelledby="overall-score-heading" className="space-y-3 pt-5 border-t border-line">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
           <h2 id="overall-score-heading" className="text-[16.5px] font-semibold text-ink">
             Overall score
           </h2>
-          <p className="text-[13.5px] text-ink-muted">From each worker's first check up to today</p>
+          <p className="text-[13.5px] text-ink-muted">From each worker's first check up to today · follows the filters, not the dates</p>
         </div>
-        <OverallScores />
+        <OverallScores filters={scoreFilters} />
       </section>
 
-      {/* 3. Weekly scores: everyone's day-wise scores, with its own week (not the filters above). */}
+      {/* 3. Weekly scores: day-wise scores with the filters above, for the week of the To date or another one. */}
       <section aria-labelledby="weekly-scores-heading" className="space-y-3 pt-5 border-t border-line">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
           <h2 id="weekly-scores-heading" className="text-[16.5px] font-semibold text-ink">
@@ -336,10 +343,10 @@ export const PerformancePage: React.FC = () => {
           </h2>
           <p className="inline-flex items-center gap-1.5 text-[13.5px] text-ink-muted">
             <CalendarDays className="w-3 h-3" aria-hidden />
-            Sunday to Saturday · choose the week with the arrows
+            Sunday to Saturday · follows the filters · shows the week of the To date, or choose one with the arrows
           </p>
         </div>
-        <WeeklyScores />
+        <WeeklyScores filters={scoreFilters} day={weekDay} />
       </section>
     </div>
   )

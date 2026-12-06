@@ -82,6 +82,8 @@ export interface ExceptionReasonDto extends MonitoringReasonDto {
   /** A reading asked with the exception (e.g. "Viscosity"), and its unit; null: none. */
   readingLabel: string | null
   readingUnit: string | null
+  /** The worker must choose Pass or Fail with the exception. */
+  requiresResult: boolean
 }
 
 const exceptionReasonDto = (row: typeof exceptionReasons.$inferSelect): ExceptionReasonDto => ({
@@ -93,6 +95,7 @@ const exceptionReasonDto = (row: typeof exceptionReasons.$inferSelect): Exceptio
   videoEvidence: row.videoEvidence,
   readingLabel: row.readingLabel ?? null,
   readingUnit: row.readingUnit ?? null,
+  requiresResult: row.requiresResult,
   isActive: row.isActive,
   sortOrder: row.sortOrder
 })

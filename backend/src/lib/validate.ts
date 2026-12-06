@@ -45,6 +45,28 @@ export function validItemCode(raw: string | null | undefined): string {
 }
 
 /**
+ * IPQC Viscosity (e.g. White Viscosity) may be Not Applicable only on Label and Sleeve items (FGLA,
+ * FGSL); Pouch items (FGPO) always need the reading. Its photo is still required when Not Applicable.
+ * The worker app copies this rule from the check form (naItemCodes, naNeedsPhoto).
+ * ponytail: matched on the parameter name; move to a per-parameter setting if more parameters need it.
+ */
+export const VISCOSITY_NA_ITEM_CODES = ['FGLA', 'FGSL']
+export const viscosityNaRule = (parameterName: string, module: string | null | undefined) => module !== 'QC' && /viscosity/i.test(parameterName)
+
+/**
+ * Label and Sleeve items (FGLA, FGSL) have no White Viscosity: once such an Item Code is entered the
+ * IPQC Viscosity parameter leaves the form (the app hides it, from skipItemCodes) and is recorded as
+ * Not Applicable with this reason, whatever an older app sends. Pouch items (FGPO) need the reading.
+ */
+export const VISCOSITY_SKIPPED_REASON = 'Not needed for FGLA / FGSL items'
+
+/** Whether every Item Code starts with one of the prefixes (no Item Code: no). */
+export const itemCodesMatch = (itemCode: string | null | undefined, prefixes: string[]) => {
+  const codes = splitCodes(itemCode)
+  return codes.length > 0 && codes.every((code) => prefixes.some((prefix) => code.startsWith(prefix)))
+}
+
+/**
  * Exception reasons about the machine itself (stopped, maintenance, breakdown) need only the machine.
  * ponytail: matched on the admin-editable label; add a flag on exception_reasons if labels drift.
  */
@@ -81,8 +103,13 @@ export function validReading(raw: unknown, what: string): number {
   return Number(text)
 }
 
-/** "Viscosity: 21.5 sec", for every place an exception is shown; null when the exception has no reading. */
-export function readingText(e: { readingLabel: string | null; readingValue: number | null; readingUnit: string | null }): string | null {
-  if (e.readingValue === null || e.readingValue === undefined) return null
-  return `${e.readingLabel ?? 'Reading'}: ${e.readingValue}${e.readingUnit ? ` ${e.readingUnit}` : ''}`
+/**
+ * What the reason asked for, for every place an exception is shown: "Fail", "Viscosity: 21.5 sec" or
+ * both ("Fail · Viscosity: 21.5 sec"); null when it asked for neither.
+ */
+export function readingText(e: { result?: 'PASS' | 'FAIL' | null; readingLabel?: string | null; readingValue?: number | null; readingUnit?: string | null }): string | null {
+  const result = e.result ? (e.result === 'PASS' ? 'Pass' : 'Fail') : null
+  const reading =
+    e.readingValue === null || e.readingValue === undefined ? null : `${e.readingLabel ?? 'Reading'}: ${e.readingValue}${e.readingUnit ? ` ${e.readingUnit}` : ''}`
+  return [result, reading].filter(Boolean).join(' · ') || null
 }

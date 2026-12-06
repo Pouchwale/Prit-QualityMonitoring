@@ -207,6 +207,8 @@ export interface BarListRow {
   /** Right-hand figure, e.g. "92%". */
   value: React.ReactNode
   valueTone?: string
+  /** A button at the end of the row. */
+  action?: React.ReactNode
 }
 
 /**
@@ -250,6 +252,7 @@ export const BarList: React.FC<{ rows: BarListRow[]; series: Series[]; valueLabe
                 </span>
               </td>
               <td className={`py-1.5 text-right font-semibold tabular-nums whitespace-nowrap w-14 ${r.valueTone ?? 'text-ink'}`}>{r.value}</td>
+              {r.action && <td className="py-1.5 pl-3 w-12 text-right">{r.action}</td>}
             </tr>
           )
         })}

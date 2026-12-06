@@ -60,11 +60,13 @@ interface ReasonForm {
   /** A reading the worker must enter with the exception (empty label: none). */
   readingLabel: string
   readingUnit: string
+  /** The worker must choose Pass or Fail with the exception. */
+  requiresResult: boolean
   isActive: boolean
   sortOrder: string
 }
 
-const emptyReasonForm: ReasonForm = { label: '', requiresRemark: false, requiresJobDetails: true, photoEvidence: 'REQUIRED', videoEvidence: 'OFF', readingLabel: '', readingUnit: '', isActive: true, sortOrder: '0' }
+const emptyReasonForm: ReasonForm = { label: '', requiresRemark: false, requiresJobDetails: true, photoEvidence: 'REQUIRED', videoEvidence: 'OFF', readingLabel: '', readingUnit: '', requiresResult: false, isActive: true, sortOrder: '0' }
 
 const EVIDENCE_OPTIONS: { value: EvidenceRule; label: string }[] = [
   { value: 'OFF', label: 'Off' },
@@ -136,6 +138,7 @@ export const ReasonsSection: React.FC<ReasonsSectionProps> = ({ title, descripti
       videoEvidence: r.videoEvidence ?? 'OFF',
       readingLabel: r.readingLabel ?? '',
       readingUnit: r.readingUnit ?? '',
+      requiresResult: r.requiresResult ?? false,
       isActive: r.isActive,
       sortOrder: String(r.sortOrder)
     })
@@ -154,7 +157,13 @@ export const ReasonsSection: React.FC<ReasonsSectionProps> = ({ title, descripti
       // Sent only by the Super Admin; for anyone else the stored setting stays as it is.
       ...(jobDetails && canSetJobDetails ? { requiresJobDetails: form.requiresJobDetails } : {}),
       ...(evidence
-        ? { photoEvidence: form.photoEvidence, videoEvidence: form.videoEvidence, readingLabel: form.readingLabel.trim() || null, readingUnit: form.readingUnit.trim() || null }
+        ? {
+            photoEvidence: form.photoEvidence,
+            videoEvidence: form.videoEvidence,
+            readingLabel: form.readingLabel.trim() || null,
+            readingUnit: form.readingUnit.trim() || null,
+            requiresResult: form.requiresResult
+          }
         : {}),
       isActive: form.isActive,
       sortOrder: Number(form.sortOrder) || 0
@@ -219,6 +228,7 @@ export const ReasonsSection: React.FC<ReasonsSectionProps> = ({ title, descripti
                       {jobDetails && <th title="The exception must name the PO No. / Item Code as well as the machine">PO No. / Item Code</th>}
                       {evidence && <th title="Photo evidence with the exception">Photo</th>}
                       {evidence && <th title="Video evidence with the exception">Video</th>}
+                      {evidence && <th title="The worker must choose Pass or Fail with the exception">Pass / Fail</th>}
                       {evidence && <th title="A reading the worker must enter with the exception">Reading</th>}
                       <th>Status</th>
                       {canWrite && <th className="text-right">Actions</th>}
@@ -249,6 +259,11 @@ export const ReasonsSection: React.FC<ReasonsSectionProps> = ({ title, descripti
                         {evidence && (
                           <td>
                             <EvidenceCell rule={r.videoEvidence ?? 'OFF'} />
+                          </td>
+                        )}
+                        {evidence && (
+                          <td>
+                            <EvidenceCell rule={r.requiresResult ? 'REQUIRED' : 'OFF'} />
                           </td>
                         )}
                         {evidence && (
@@ -330,6 +345,14 @@ export const ReasonsSection: React.FC<ReasonsSectionProps> = ({ title, descripti
             label="Requires remark"
             description="The worker must type an explanation when choosing this reason."
           />
+          {evidence && (
+            <Toggle
+              checked={form.requiresResult}
+              onChange={(v) => setForm((f) => ({ ...f, requiresResult: v }))}
+              label="Requires Pass / Fail"
+              description="The worker must choose Pass or Fail before the exception can be sent, e.g. for Registration. It does not change the score."
+            />
+          )}
           {evidence && (
             <div className="space-y-2.5 rounded-lg border border-line bg-panel p-3">
               <div className="text-[14px] font-medium text-ink-secondary">Evidence with the exception</div>

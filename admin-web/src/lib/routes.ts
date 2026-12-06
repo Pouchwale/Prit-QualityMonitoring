@@ -2,6 +2,7 @@ import type { NavTab } from '../components/layout/Sidebar'
 
 /** The URL of every admin panel page. Bookmarks and shared links use these, so keep them stable. */
 export const NAV_PATH: Record<NavTab, string> = {
+  score: '/score-dashboard',
   dashboard: '/dashboard',
   checks: '/quality-checks',
   jobs: '/jobs',
@@ -28,7 +29,7 @@ export const NAV_PATH: Record<NavTab, string> = {
   account: '/account'
 }
 
-export type ModuleId = 'monitoring' | 'machines' | 'reports' | 'performance' | 'people' | 'leave' | 'setup' | 'admin'
+export type ModuleId = 'monitoring' | 'machines' | 'reports' | 'people' | 'leave' | 'setup'
 
 export interface AppModule {
   label: string
@@ -47,8 +48,9 @@ export const MODULES: Record<ModuleId, AppModule> = {
   monitoring: {
     label: 'Quality Monitoring',
     keepName: true,
-    views: ['dashboard', 'checks', 'jobs', 'exceptions'],
-    viewLabel: { dashboard: 'Overview', checks: 'Checks', jobs: 'Jobs', exceptions: 'Exceptions' }
+    // The one Dashboard first (scores and the old Overview together): the sidebar entry and sign-in open it.
+    views: ['score', 'checks', 'jobs', 'exceptions'],
+    viewLabel: { score: 'Dashboard', dashboard: 'Overview', checks: 'Checks', jobs: 'Jobs', exceptions: 'Exceptions' }
   },
   machines: {
     label: 'Machines',
@@ -57,16 +59,10 @@ export const MODULES: Record<ModuleId, AppModule> = {
     viewLabel: { breakdowns: 'Breakdowns', machines: 'All Machines' }
   },
   reports: {
+    // Worker Performance is part of the Score Dashboard now; /performance goes there.
     label: 'Reports',
     views: ['reports'],
     viewLabel: { reports: 'Quality Reports' }
-  },
-  // Its own sidebar entry (same page, address and permission as before).
-  performance: {
-    label: 'Worker Performance',
-    keepName: true,
-    views: ['performance'],
-    viewLabel: { performance: 'Worker Performance' }
   },
   people: {
     label: 'Workers & Departments',
@@ -88,14 +84,18 @@ export const MODULES: Record<ModuleId, AppModule> = {
     }
   },
   setup: {
-    label: 'Quality Setup',
-    views: ['parameters', 'activities', 'schedules', 'exception-config'],
-    viewLabel: { parameters: 'Parameters', activities: 'Check Types', schedules: 'Schedules', 'exception-config': 'Exception Configuration' }
-  },
-  admin: {
-    label: 'Administration',
-    views: ['access', 'audit-logs', 'backup'],
-    viewLabel: { access: 'Roles & Permissions', 'audit-logs': 'Audit Logs', backup: 'Backup & Restore' }
+    // Quality setup and administration together: one sidebar entry, each page keeps its own permission.
+    label: 'Setup & Access',
+    // Schedules are set inside Check Types; /schedules goes there.
+    views: ['parameters', 'activities', 'exception-config', 'access', 'audit-logs', 'backup'],
+    viewLabel: {
+      parameters: 'Parameters',
+      activities: 'Check Types',
+      'exception-config': 'Exception Configuration',
+      access: 'Roles & Permissions',
+      'audit-logs': 'Audit Logs',
+      backup: 'Backup & Restore'
+    }
   }
 }
 

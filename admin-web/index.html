@@ -7,10 +7,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Industrial Quality Monitoring System for printing and packaging manufacturing operations. Real-time periodic checks, dynamic parameters, live evidence capture, and exception workflows." />
     <title>Quality Monitoring — Admin Panel</title>
-    <!-- Saved theme (lib/theme.ts) applied before the first paint, so dark mode never flashes white -->
+    <!-- Dark mode was removed: the panel is always light. Forget a dark choice saved earlier. -->
     <script>
       try {
-        if (localStorage.getItem('qa-admin-theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark')
+        localStorage.removeItem('qa-admin-theme')
       } catch (e) {}
     </script>
   </head>

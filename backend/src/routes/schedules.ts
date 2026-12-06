@@ -9,6 +9,7 @@ import { audit, snapshot } from '../lib/audit'
 import { invalidateCheckGeneration, removeUpcomingChecks } from '../services/checkGenerator'
 import { departmentScope, scopedWorkerIds, type DepartmentScope } from '../services/departmentScope'
 import { HttpError } from '../lib/http'
+import { accessOff } from '../services/workerAccess'
 
 /**
  * Whether a schedule is in a Manager's area (services/departmentScope.ts): its module (IPQC / QC),
@@ -93,7 +94,8 @@ async function validateRefs(data: z.infer<typeof input>) {
 
 /**
  * A fingerprint of the schedule list: it changes whenever a schedule is added, edited, removed or
- * moved to another shift (e.g. a worker's shift changed in Workers & Users), or a shift is edited.
+ * moved to another shift (e.g. a worker's shift changed in Workers & Users), a shift is edited, or
+ * a worker's access is turned off or on.
  * The Check Schedules page asks for it every few seconds and reloads the list only when it changed,
  * so every open page shows the change without a manual refresh.
  */
@@ -102,11 +104,12 @@ schedulesRouter.get('/version', async (_req, res) => {
     .select({
       count: sql<number>`count(*)::int`,
       schedules: sql<string | null>`max(${schedules.updatedAt})::text`,
-      shifts: sql<string | null>`(select max(${shifts.updatedAt})::text from ${shifts})`
+      shifts: sql<string | null>`(select max(${shifts.updatedAt})::text from ${shifts})`,
+      blocked: sql<string | null>`(select md5(string_agg(${users.id}::text, ',' order by ${users.id})) from ${users} where ${accessOff})`
     })
     .from(schedules)
   res.setHeader('Cache-Control', 'no-store')
-  res.json({ version: `${row.count}|${row.schedules ?? ''}|${row.shifts ?? ''}` })
+  res.json({ version: `${row.count}|${row.schedules ?? ''}|${row.shifts ?? ''}|${row.blocked ?? ''}` })
 })
 
 schedulesRouter.get('/', async (req, res) => {
@@ -124,7 +127,9 @@ schedulesRouter.get('/', async (req, res) => {
       shiftEndTime: shifts.endTime,
       workerName: users.name,
       workerEmployeeId: users.employeeId,
-      workerQualityRole: users.workerQualityRole
+      workerQualityRole: users.workerQualityRole,
+      // The worker's access is off (services/workerAccess.ts): the schedule makes no tasks meanwhile.
+      workerDisabled: sql<boolean>`coalesce(${accessOff}, false)`
     })
     .from(schedules)
     .innerJoin(activities, eq(schedules.activityId, activities.id))

@@ -421,6 +421,62 @@
       "when": 1795755880836,
       "tag": "0059_services_split",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795787796900,
+      "tag": "0060_shift_choice_lock",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795886175921,
+      "tag": "0061_schedule_machine_rotation",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795931423354,
+      "tag": "0062_activity_schedule_grace",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795934317917,
+      "tag": "0063_user_test_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796015079330,
+      "tag": "0064_check_marked_missed",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796021636719,
+      "tag": "0065_user_access_since",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796038754087,
+      "tag": "0066_exception_result",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796547666626,
+      "tag": "0067_mapping_product_name",
+      "breakpoints": true
     }
   ]
 }

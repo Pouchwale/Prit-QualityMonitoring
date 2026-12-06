@@ -28,8 +28,10 @@ import { PERMISSION_AUDIT_ACTIONS } from './access'
 import { checkEditForm, checkEditInput, editCheck } from '../services/checkEdit'
 import { CHECK_RESULTS, RESULT_LABEL, RESULT_STATUSES, resultOf } from '../lib/result'
 import { addDays, dateKey, formatLocalDate, parseDateKey, startOfDay } from '../lib/time'
-import { countChecks, listChecks } from '../services/checks'
+import { countChecks, listChecks, listPhotos, photoCounts } from '../services/checks'
+import { markMissed, markMissedInput, undoMissed } from '../services/markMissed'
 import { assertCheckInScope, assertWorkInScope, assertWorkerInScope, checkScopeWhere, departmentScope, jobScopeWhere, scopedDepartmentId } from '../services/departmentScope'
+import { notTestAccount } from '../services/testAccounts'
 import { buildQualityReport } from '../services/reportData'
 import { buildTraceReport } from '../services/traceReport'
 import { renderScoreReportPdf, scoreReport } from '../services/scoreSummaryReport'
@@ -66,7 +68,8 @@ export const monitoringRouter = Router()
 async function scopeFor(req: Request, requested?: string | string[]) {
   const scope = await departmentScope(req.user!)
   const departmentId = scopedDepartmentId(scope, requested)
-  return { scope, departmentId, where: checkScopeWhere(scope) }
+  // Lists, the dashboard and every report leave test accounts out (services/testAccounts.ts).
+  return { scope, departmentId, where: and(checkScopeWhere(scope), notTestAccount(qualityChecks.workerId)) }
 }
 
 const formatDay = (d: Date) => formatLocalDate(d)
@@ -171,6 +174,33 @@ monitoringRouter.get('/quality-checks', requireAnyView('checks', 'dashboard', 'r
   res.setHeader('X-Total-Count', String(total))
   if (total > rows.length) res.setHeader('X-Truncated', '1')
   res.json(rows)
+})
+
+/**
+ * Photos and videos of the checks above, with the same filters, scope and permission as their list:
+ * whoever may see a check's photos there sees the same ones here.
+ */
+const photoPage = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(48),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  /** Photos only, or videos only; nothing: both. */
+  kind: z.enum(['PHOTO', 'VIDEO']).optional()
+})
+monitoringRouter.get('/photos', requireAnyView('checks', 'dashboard', 'reports'), async (req, res) => {
+  const { from, to } = dateRange(req)
+  const f = checkFilters.parse(req.query)
+  const { departmentId, where } = await scopeFor(req, f.departmentId)
+  const { rows, total } = await listPhotos({ ...f, from, to, departmentId, where, ...statusScope(f) }, photoPage.parse(req.query))
+  res.setHeader('X-Total-Count', String(total))
+  res.json(rows)
+})
+
+/** Photos and videos per worker for the same filters, scope and permission as GET /photos. */
+monitoringRouter.get('/photos/counts', requireAnyView('checks', 'dashboard', 'reports'), async (req, res) => {
+  const { from, to } = dateRange(req)
+  const f = checkFilters.parse(req.query)
+  const { departmentId, where } = await scopeFor(req, f.departmentId)
+  res.json({ workers: await photoCounts({ ...f, from, to, departmentId, where, ...statusScope(f) }) })
 })
 
 /**
@@ -281,8 +311,9 @@ monitoringRouter.post('/quality-checks', requireModule('checks', 'manage'), asyn
 // The detail page opens from the check list, the dashboard, exceptions, reports and a job's checks.
 monitoringRouter.get('/quality-checks/:id', requireAnyView('checks', 'jobs', 'dashboard', 'exceptions', 'reports'), async (req, res) => {
   const id = idParam(req)
-  const { departmentId, where } = await scopeFor(req)
-  const [check] = await listChecks({ ids: [id], departmentId, where })
+  const { scope, departmentId } = await scopeFor(req)
+  // One check opened by id (e.g. a test account's, from Create Test Check) still opens.
+  const [check] = await listChecks({ ids: [id], departmentId, where: checkScopeWhere(scope) })
   if (!check) throw notFound('Quality check')
   res.json(check)
 })
@@ -297,6 +328,23 @@ monitoringRouter.get('/quality-checks/:id/edit', correctChecks, async (req, res)
 monitoringRouter.put('/quality-checks/:id', correctChecks, async (req, res) => {
   const id = idParam(req)
   await editCheck(req, id, checkEditInput.parse(req.body))
+  const [check] = await listChecks({ ids: [id] })
+  res.json(check)
+})
+
+/** The Super Admin counts a submitted check as missed (e.g. a wrong photo), or takes that back. */
+const markMissedOnly = requireSuperAdmin('Only the Super Admin can mark a check as missed')
+
+monitoringRouter.post('/quality-checks/:id/mark-missed', markMissedOnly, async (req, res) => {
+  const id = idParam(req)
+  await markMissed(req, id, markMissedInput.parse(req.body).reason)
+  const [check] = await listChecks({ ids: [id] })
+  res.json(check)
+})
+
+monitoringRouter.post('/quality-checks/:id/undo-missed', markMissedOnly, async (req, res) => {
+  const id = idParam(req)
+  await undoMissed(req, id)
   const [check] = await listChecks({ ids: [id] })
   res.json(check)
 })
@@ -668,6 +716,8 @@ const reasonInput = z.object({
   /** Exception reasons only: a reading the worker must enter (label, e.g. "Viscosity", and unit); empty: none. */
   readingLabel: z.string().trim().max(60).nullable().optional(),
   readingUnit: z.string().trim().max(20).nullable().optional(),
+  /** Exception reasons only: the worker must choose Pass or Fail. */
+  requiresResult: z.boolean().optional(),
   isActive: z.boolean().optional(),
   sortOrder: z.coerce.number().int().min(0).max(9999).optional()
 })
@@ -756,6 +806,7 @@ monitoringRouter.post('/exception-reasons', requireModule('activities', 'manage'
       videoEvidence: body.videoEvidence ?? 'OFF',
       readingLabel: body.readingLabel || null,
       readingUnit: body.readingLabel ? body.readingUnit || null : null,
+      requiresResult: body.requiresResult ?? false,
       isActive: body.isActive ?? true,
       sortOrder: body.sortOrder ?? 0
     })
@@ -785,6 +836,7 @@ monitoringRouter.put('/exception-reasons/:id', requireModule('activities', 'mana
       ...(body.readingLabel !== undefined
         ? { readingLabel: body.readingLabel || null, readingUnit: body.readingLabel ? body.readingUnit || null : null }
         : {}),
+      requiresResult: body.requiresResult ?? before.requiresResult,
       isActive: body.isActive ?? before.isActive,
       sortOrder: body.sortOrder ?? before.sortOrder,
       updatedAt: new Date()

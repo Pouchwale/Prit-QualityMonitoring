@@ -268,7 +268,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                               </Text>
                             </View>
                             <Text className="text-[17px] font-semibold text-ink" numberOfLines={1}>
-                              {c.activityName}
+                              {c.activityName}{c.machineName ? ` · ${c.machineName}` : ''}
                             </Text>
                           </View>
                           <Text className="mt-0.5 text-[14px] text-due" numberOfLines={1}>
@@ -298,7 +298,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                       <View
                         key={c.id}
                         accessible
-                        accessibilityLabel={`${c.activityName}, locked until ${formatTime(c.scheduledAt)}`}
+                        accessibilityLabel={`${c.activityName}${c.machineName ? ` ${c.machineName}` : ''}, locked until ${formatTime(c.scheduledAt)}`}
                         className="min-h-[64px] flex-row items-center py-3 pl-4 pr-3"
                       >
                         <View className="mr-3 h-2.5 w-2.5 rounded-full bg-line-strong" />
@@ -314,7 +314,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                               </Text>
                             </View>
                             <Text className="text-[16px] font-medium text-ink" numberOfLines={1}>
-                              {c.activityName}
+                              {c.activityName}{c.machineName ? ` · ${c.machineName}` : ''}
                             </Text>
                           </View>
                           <Text className="mt-0.5 text-[13px] text-ink-muted" numberOfLines={1}>
@@ -360,7 +360,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                               </Text>
                             </View>
                             <Text className="text-[16px] font-medium text-ink" numberOfLines={1}>
-                              {c.activityName}
+                              {c.activityName}{c.machineName ? ` · ${c.machineName}` : ''}
                             </Text>
                           </View>
                           {isExcused(c) ? (
@@ -419,11 +419,13 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                               </Text>
                             </View>
                             <Text className="text-[16px] font-medium text-ink" numberOfLines={1}>
-                              {c.activityName}
+                              {c.activityName}{c.machineName ? ` · ${c.machineName}` : ''}
                             </Text>
                           </View>
                           <Text className="mt-0.5 text-[13px] text-missed" numberOfLines={1}>
-                            Window expired ({formatTime(c.scheduledAt)} – {formatTime(c.windowEndsAt)})
+                            {c.missedReason
+                              ? `Marked as missed: ${c.missedReason}`
+                              : `Window expired (${formatTime(c.scheduledAt)} – ${formatTime(c.windowEndsAt)})`}
                           </Text>
                         </View>
                         <View className="rounded px-2 py-0.5 bg-missed-bg">

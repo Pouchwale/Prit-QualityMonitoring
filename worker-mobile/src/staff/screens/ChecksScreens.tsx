@@ -412,7 +412,7 @@ export const CheckDetailScreen: React.FC<{ params: { id: string } }> = ({ params
                   <List>
                     <KV label="Status" value={<StatusBadge status={check.exception.status} />} />
                     <KV label="Reason" value={check.exception.reason} />
-                    {check.exception.reading ? <KV label="Reading" value={check.exception.reading} /> : null}
+                    {check.exception.reading ? <KV label={check.exception.result ? 'Result' : 'Reading'} value={check.exception.reading} /> : null}
                     <KV label="Raised" value={formatDateTime(check.exception.createdAt)} />
                     <KV label="Worker remark" value={check.exception.remark} />
                     <KV label="Reviewed by" value={check.exception.reviewedByName} />

@@ -1,0 +1,88 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1280px;background:#f4f6f8;font-family:"Segoe UI",Arial,sans-serif;color:#1b2430;padding:26px 32px}
+.idea{display:none}
+h1{font-size:22px;font-weight:700;margin-bottom:4px}
+.why{font-size:14px;color:#6b7686;margin-bottom:18px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.col .tag{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:5px 12px;border-radius:999px;margin-bottom:10px}
+.before .tag{background:#fdeeee;color:#b02f2f}.after .tag{background:#e8f7ef;color:#177a45}
+.box{background:#fff;border:1px solid #e2e6ec;border-radius:14px;padding:16px;min-height:300px}
+.after .box{border-color:#9fd8b8}
+.ring{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none}
+.r{border:4px solid #e05252;background:#fdeeee;color:#b02f2f}.a{border:4px solid #e3a21a;background:#fdf5e3;color:#8a5a06}.g{border:4px solid #2fb36a;background:#e8f7ef;color:#177a45}
+.row{display:flex;align-items:center;gap:12px}
+.nm{font-weight:600;font-size:15px}.ln{font-size:12px;color:#6b7686;margin-top:2px}
+.chip{font-size:11px;border-radius:999px;padding:3px 9px;border:1px solid #d9dee5;margin-right:5px;display:inline-block}
+.bars{display:flex;gap:4px;align-items:flex-end;height:34px;margin-top:10px}
+.bars i{flex:1;background:#2fb36a;border-radius:3px}
+.card{border:1px solid #e2e6ec;border-radius:12px;padding:14px;margin-bottom:10px}
+.sc{margin-left:auto;text-align:right;font-size:20px;font-weight:700}
+.sc small{display:block;font-size:11px;font-weight:600}
+.tiles{display:grid;gap:10px}
+.tile{border:1px solid #e2e6ec;border-radius:12px;padding:12px 14px}
+.tile b{font-size:26px;display:block}.tile span{font-size:12px;color:#6b7686}
+.pill{border:1px solid #d9dee5;border-radius:999px;padding:8px 14px;font-size:13px;background:#fff;display:inline-block;margin:0 6px 8px 0}
+.dash{border-style:dashed;color:#3b6fd4}
+.field{border:1px solid #d9dee5;border-radius:8px;padding:9px 12px;font-size:12px;color:#6b7686;background:#fff}
+.mini{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.mini div{border:1px solid #e2e6ec;border-radius:8px;height:46px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#6b7686}
+.btn{display:block;text-align:center;border:1px solid #cdd4dd;border-radius:999px;padding:10px;font-size:13px;font-weight:600;color:#3b6fd4;margin-top:14px;background:#fff}
+.sect{border:1px solid #e2e6ec;border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:12px;color:#6b7686}
+.sect b{color:#1b2430;font-size:13px;display:block}
+.tabs{display:flex;gap:4px;border-bottom:1px solid #e2e6ec;margin-bottom:12px}
+.tab{padding:8px 14px;font-size:13px;font-weight:600;color:#6b7686}.tab.on{color:#3b6fd4;border-bottom:3px solid #3b6fd4}
+.sw{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.sw span{font-size:11px;padding:4px 10px;border-radius:999px;color:#fff}
+.big{font-size:18px;font-weight:700;margin:8px 0}
+.note{margin-top:14px;font-size:12px;color:#8a94a3;text-align:center}
+</style></head><body>
+
+<div class="idea" id="i1"><h1>Idea 1 - Card: only 4 things</h1><div class="why">Ring, name, one line, score. Chips and week bars move inside the worker.</div>
+<div class="cols">
+<div class="col before"><span class="tag">Abhi</span><div class="box"><div class="row"><div class="ring r">-35</div><div><div class="nm">Ramesh Patel</div><div class="ln">3 missed today · last missed 2:10 pm</div></div><div class="sc">-35%<small style="color:#c93a3a">Action needed</small></div></div>
+<div style="margin-top:10px"><span class="chip">8 completed</span><span class="chip">1 exception</span><span class="chip">3 missed</span></div>
+<div class="bars"><i style="height:90%"></i><i style="height:70%"></i><i style="height:100%"></i><i style="height:40%;background:#e05252"></i><i style="height:80%"></i><i style="height:60%;background:#e3a21a"></i><i style="height:30%;background:#e05252"></i></div></div></div>
+<div class="col after"><span class="tag">Naya</span><div class="box"><div class="row"><div class="ring r">-35</div><div><div class="nm">Ramesh Patel</div><div class="ln">3 missed today</div></div><div class="sc">-35%<small style="color:#c93a3a">Action needed</small></div></div></div></div></div>
+<div class="note">Mock-up with made-up data</div></div>
+
+<div class="idea" id="i2"><h1>Idea 2 - Tiles: 5 become 3</h1><div class="why">Fewer boxes at the top. Exceptions move into the Done tile's small line.</div>
+<div class="cols">
+<div class="col before"><span class="tag">Abhi</span><div class="box"><div class="tiles" style="grid-template-columns:1fr 1fr"><div class="tile"><b>14</b><span>Workers</span></div><div class="tile"><b style="color:#c93a3a">3</b><span>Need attention</span></div><div class="tile"><b>92%</b><span>Checks done</span></div><div class="tile"><b>4</b><span>Exceptions</span></div><div class="tile"><b style="color:#b9770e">7</b><span>Missed</span></div></div></div></div>
+<div class="col after"><span class="tag">Naya</span><div class="box"><div class="tiles"><div class="tile" style="background:#fff6f6;border-color:#f0b8b8"><b style="color:#c93a3a">3</b><span>Need attention</span></div><div class="tile"><b style="color:#b9770e">7</b><span>Missed checks today</span></div><div class="tile"><b style="color:#1f9d55">92%</b><span>Checks done · 4 with exception</span></div></div></div></div></div>
+<div class="note">Mock-up with made-up data</div></div>
+
+<div class="idea" id="i3"><h1>Idea 3 - Problem workers first</h1><div class="why">Morning first look shows only who needs help. Everyone else is one button away.</div>
+<div class="cols">
+<div class="col before"><span class="tag">Abhi</span><div class="box"><div class="mini"><div>Worker</div><div>Worker</div><div>Worker</div><div>Worker</div><div>Worker</div><div>Worker</div><div>Worker</div><div>Worker</div><div>Worker</div><div>Worker</div><div>Worker</div><div>Worker</div></div><div class="ln" style="margin-top:10px">All 14 workers in one big grid. Problem ones are hard to spot.</div></div></div>
+<div class="col after"><span class="tag">Naya</span><div class="box"><div class="nm" style="margin-bottom:10px">Look at these first</div>
+<div class="card row"><div class="ring r">-35</div><div class="nm">Ramesh Patel</div><div class="sc">-35%</div></div>
+<div class="card row"><div class="ring r">-28</div><div class="nm">Kiran Shah</div><div class="sc">-28%</div></div>
+<div class="card row"><div class="ring a">-12</div><div class="nm">Mahesh Rana</div><div class="sc">-12%</div></div>
+<div class="btn">Show all 11 on track</div></div></div></div>
+<div class="note">Mock-up with made-up data</div></div>
+
+<div class="idea" id="i4"><h1>Idea 4 - Filters: only date on top</h1><div class="why">Check type, worker and PO No. are one click away under More filters.</div>
+<div class="cols">
+<div class="col before"><span class="tag">Abhi</span><div class="box"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="field">From 06/12/2026</div><div class="field">To 06/12/2026</div><div class="field">Check type: All</div><div class="field">Worker: All</div><div class="field" style="grid-column:span 2">Search PO No.</div></div></div></div>
+<div class="col after"><span class="tag">Naya</span><div class="box"><span class="pill">06/12/2026</span><span class="pill dash">More filters</span></div></div></div>
+<div class="note">Mock-up with made-up data</div></div>
+
+<div class="idea" id="i5"><h1>Idea 5 - Worker panel in tabs</h1><div class="why">One thing at a time. No long scrolling past photos to reach reports.</div>
+<div class="cols">
+<div class="col before"><span class="tag">Abhi</span><div class="box"><div class="sect"><b>Scores</b>Overall, selected days, each day...</div><div class="sect"><b>Photos (24)</b>grid of 24 photos...</div><div class="sect"><b>Videos (3)</b>3 videos...</div><div class="sect"><b>Reports</b>download buttons...</div><div class="ln">Everything stacked, long scroll.</div></div></div>
+<div class="col after"><span class="tag">Naya</span><div class="box"><div class="tabs"><div class="tab on">Score by day</div><div class="tab">Photos (24)</div><div class="tab">Videos (3)</div><div class="tab">Reports</div></div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><div class="tile"><span>04/12</span><b style="color:#1f9d55">0%</b></div><div class="tile"><span>05/12</span><b style="color:#b9770e">-17%</b></div><div class="tile"><span>06/12</span><b style="color:#c93a3a">-35%</b></div></div></div></div></div>
+<div class="note">Mock-up with made-up data</div></div>
+
+<div class="idea" id="i6"><h1>Idea 6 - 3 colours, plain words</h1><div class="why">Green, yellow, red only. Short words, and % only where it helps.</div>
+<div class="cols">
+<div class="col before"><span class="tag">Abhi</span><div class="box"><div class="sw"><span style="background:#2fb36a">Completed</span><span style="background:#7a5af8">Exception</span><span style="background:#e3a21a">Watch</span><span style="background:#e05252">Missed</span><span style="background:#0e9aa7">No checks</span><span style="background:#6b7686">Not due</span></div><div class="ln">Six colours and many labels. Hard to remember.</div></div></div>
+<div class="col after"><span class="tag">Naya</span><div class="box"><div class="sw"><span style="background:#2fb36a">On track</span><span style="background:#e3a21a">Watch</span><span style="background:#e05252">Action needed</span></div><div class="big" style="color:#c93a3a">3 missed today</div><div class="ln">One colour means one thing.</div></div></div></div>
+<div class="note">Mock-up with made-up data</div></div>
+
+<script>
+var n=(location.search.match(/n=(\d)/)||[0,1])[1];document.getElementById('i'+n).style.display='block';
+</script></body></html>

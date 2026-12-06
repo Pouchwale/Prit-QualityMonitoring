@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm'
+import { notTestAccount } from './testAccounts'
 import { db } from '../db/client'
 import { qualityChecks, reportEmailLogs, reportEmailSettings, settings } from '../db/schema'
 import {
@@ -282,6 +283,8 @@ export async function sampleEligibleChecks(options: {
 
   const inPeriod = and(
     options.where,
+    // Test accounts are never sampled into a report.
+    notTestAccount(qualityChecks.workerId),
     inArray(qualityChecks.status, ['COMPLETED', 'EXCEPTION']),
     sql`COALESCE(${qualityChecks.submittedAt}, ${qualityChecks.scheduledAt}) >= ${periodFrom}`,
     sql`COALESCE(${qualityChecks.submittedAt}, ${qualityChecks.scheduledAt}) <= ${periodTo}`

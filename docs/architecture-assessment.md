@@ -184,6 +184,23 @@ They share the one PostgreSQL database (each owns its own tables/columns) and ta
 
 **Not done:** captures do not survive the app being closed (check drafts keep readings only, not photos/videos), so an upload resumes after a Wi-Fi drop or a server restart but not after the app is killed. 50/100-user runs and real-phone tests are Phase 5.
 
+## 10. Whole-codebase review: what changed and what did not (27/11/2026)
+
+**Method.** Live request logs (all days), database statistics, and a measurement of every heavy screen on the isolated copy (ports 64429–64432, never 4100) that also timed how long each one held up everyone else (a health call every 50 ms meanwhile).
+
+**Finding 1 – reports froze the API.** A month's Quality Monitoring PDF (1,166 checks, 790 photos, 114 MB) took 98–111 s and **blocked every other request for up to 23.3 s**: pdfmake lays the PDF out on the process's only JavaScript thread. The scheduled report emails build the same PDF inside the API every day. This matches the live log of 25/11 (requests waiting ~15 s for the database and failing, while a 10.7 s Quality Monitoring PDF was being built on a CPU-starved PC).
+→ **Report service** (`src/microservices/report/`, 127.0.0.1:4013): the same application code, given by the API only the requests that build a PDF or Excel file (`routes.ts`: Quality Monitoring and Score Summary PDFs, Late Entry/Early Exit PDF, weekly scores Excel, Report Sharing preview / send now / resend, holiday calendar import); it also sends the scheduled report emails. Same sign-in, permissions and department scope (same code). Result: **others blocked at most 0.29 s** (was 23.3 s); the PDF is identical.
+
+**Finding 2 – the same photos were shrunk again for every report** (66 of the ~98 s). → **Report photo copies** (`services/reportPhotoCache.ts`, `uploads/.report-cache`): the report-sized JPEG (same size and quality as before) is kept after the first report; the media service makes them for new photos every 10 minutes; removing a photo removes its copy; backups skip the folder. Result: the month's PDF in **24 s** (was 81–111 s).
+
+**Finding 3 – database connections.** Four processes with 30 connections each could exceed PostgreSQL's 100. → Pools per service: api 30, report 8, upload 6, media 4 (`DB_POOL_MAX_*`).
+
+**Finding 4 – the log hid the real database error** ("Failed query: …"). → The error log now starts with the database's own reason and code (pool timeout, lock timeout, lost connection).
+
+**Not changed, on purpose (measured fast, no benefit from splitting):** dashboard 0.13 s, checks list 0.4 s (2 MB, sent gzipped), score summary 0.05 s, worker's today list 0.16 s, machines 0.22 s; database 20 MB with indexed lookups. Photo compression at submission stays in the API (sharp runs on its own threads). Backup & Restore stays in the API (its maintenance pause must stop the API itself).
+
+**Open (needs a decision):** the month's PDF is 114 MB because photos go in at up to 1200 px (about 2× the printed size); 800 px would roughly halve size and time but makes photos less sharp when zoomed. Not changed.
+
 ### Before going further
 
 - Move the unrelated workloads (Playwright/Chrome, mockup-pipeline, rendering jobs) **off the server PC**, or stop them during shifts; then re-run the baseline. Without this, no software change can give predictable performance.

@@ -2,6 +2,9 @@ import React from 'react'
 import { ClipboardList, FileSearch, History, Package, Truck, Users } from 'lucide-react'
 import type { QualityCheck, TraceChange, TraceGroup, TraceReport, TraceWorker } from '../../../types'
 import { formatDateTime } from '../../../lib/format'
+import { EvidenceViewer } from '../../../components/common/EvidenceViewer'
+import { PhotosButton } from '../../../components/common/Photos'
+import type { PhotoRequest } from '../../../lib/photos'
 import { StatusBadge } from '../../../components/common/StatusBadge'
 import { Card, CardHeader, EmptyState } from '../../../components/ui/Card'
 import { itemCodeOf, jobNoOf, readingText } from './checkFields'
@@ -10,6 +13,9 @@ const doerOf = (c: QualityCheck) => ({
   name: c.submittedByName ?? c.workerName ?? 'Unassigned',
   employeeId: c.submittedByEmployeeId ?? c.workerEmployeeId
 })
+
+/** The report's period and filters; each row adds its own item, PO or worker. */
+type ReportPhotos = Pick<PhotoRequest, 'detail' | 'query'>
 
 const NONE = <span className="text-ink-faint">None</span>
 const list = (values: string[]) => (values.filter(Boolean).length ? values.filter(Boolean).join(', ') : NONE)
@@ -84,7 +90,7 @@ export const TraceSummary: React.FC<{ trace: TraceReport; scope: string }> = ({ 
 }
 
 /** Per Item Code (with its PO Nos.) or per PO No. (with its Item Codes). */
-export const TraceGroupTable: React.FC<{ kind: 'item' | 'job'; rows: TraceGroup[]; onPick?: (value: string) => void }> = ({ kind, rows, onPick }) => {
+export const TraceGroupTable: React.FC<{ kind: 'item' | 'job'; rows: TraceGroup[]; photos: ReportPhotos; onPick?: (value: string) => void }> = ({ kind, rows, photos, onPick }) => {
   const isItem = kind === 'item'
   return (
     <Section
@@ -114,6 +120,7 @@ export const TraceGroupTable: React.FC<{ kind: 'item' | 'job'; rows: TraceGroup[
                 <th>Workers</th>
                 <th>Machines</th>
                 <th>First / last check</th>
+                <th className="no-print">Photos</th>
               </tr>
             </thead>
             <tbody>
@@ -143,6 +150,7 @@ export const TraceGroupTable: React.FC<{ kind: 'item' | 'job'; rows: TraceGroup[
                     {formatDateTime(r.firstAt)}
                     <div className="text-[13px] text-ink-muted">{formatDateTime(r.lastAt)}</div>
                   </td>
+                  <td className="no-print">{r.key && <PhotosButton compact title={r.key} detail={photos.detail} query={{ ...photos.query, [isItem ? 'itemCode' : 'jobNo']: r.key }} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -161,7 +169,7 @@ const Figure: React.FC<{ label: string; value: number; tone?: string }> = ({ lab
 )
 
 /** Each worker with every Item Code they checked, its PO Nos. and number of checks. */
-export const TraceWorkers: React.FC<{ workers: TraceWorker[]; onPickItem?: (value: string) => void }> = ({ workers, onPickItem }) => (
+export const TraceWorkers: React.FC<{ workers: TraceWorker[]; photos: ReportPhotos; onPickItem?: (value: string) => void }> = ({ workers, photos, onPickItem }) => (
   <Section
     icon={<Users className="w-4 h-4" />}
     title="Worker activity by Item Code"
@@ -188,6 +196,7 @@ export const TraceWorkers: React.FC<{ workers: TraceWorker[]; onPickItem?: (valu
                 </span>
               </span>
               <span className="text-[13.5px] text-ink-muted">Machines: {list(w.machines)}</span>
+              {w.workerId && <PhotosButton title={w.name} detail={photos.detail} query={{ ...photos.query, workerId: w.workerId }} />}
             </div>
             <div className="overflow-x-auto mt-2">
               <table className="data-table">
@@ -307,13 +316,13 @@ export const TraceChanges: React.FC<{ changes: TraceChange[] }> = ({ changes }) 
 const readingTone = (v: QualityCheck['values'][number]) =>
   v.notApplicable ? 'bg-subtle text-ink-muted ring-line' : v.result === 'FAIL' ? 'bg-missed-bg text-missed ring-missed-line' : 'bg-surface text-ink ring-line'
 
-/** Every check in full: when, where, item and job, who, result, every reading and the exception. */
+/** Every check in full: when, where, item and job, who, result, its photos and videos, every reading and the exception. */
 export const DetailedRecords: React.FC<{ checks: QualityCheck[]; onViewCheck?: (id: string) => void }> = ({ checks, onViewCheck }) => (
   <Section
     icon={<ClipboardList className="w-4 h-4" />}
     title="Detailed records"
-    subtitle="Every check with its readings and remarks"
-    note="Every check with all its parameter readings, who did it and any exception."
+    subtitle="Every check with its photos, readings and remarks"
+    note="Every check with its photos and videos, all its parameter readings, who did it and any exception. Click a photo or video to open it large, with zoom."
     count={checks.length}
   >
     {checks.length === 0 ? (
@@ -329,12 +338,14 @@ export const DetailedRecords: React.FC<{ checks: QualityCheck[]; onViewCheck?: (
               <th>Check type</th>
               <th>Worker</th>
               <th>Result</th>
+              <th>Evidence</th>
               <th>Readings and remarks</th>
             </tr>
           </thead>
           <tbody>
             {checks.map((c) => {
               const doer = doerOf(c)
+              const evidence = [...c.media, ...(c.exception?.media ?? [])]
               return (
                 <tr key={c.id} className="[&>td]:align-top">
                   <td className="whitespace-nowrap tabular-nums">
@@ -372,6 +383,9 @@ export const DetailedRecords: React.FC<{ checks: QualityCheck[]; onViewCheck?: (
                       <span className="inline-flex items-center h-5 px-1.5 rounded-full ring-2 ring-inset ring-line-strong bg-surface text-ink-muted text-[12.5px] font-medium">Open</span>
                     )}
                     {c.submissionType && <div className="text-[13px] text-ink-muted mt-0.5">{c.submissionType === 'MANUAL' ? 'Manual' : 'Notification'}</div>}
+                  </td>
+                  <td className="min-w-[152px]">
+                    {evidence.length > 0 ? <EvidenceViewer media={evidence} compact all /> : <span className="text-ink-faint">—</span>}
                   </td>
                   <td className="min-w-[240px]">
                     {c.values.length > 0 && (

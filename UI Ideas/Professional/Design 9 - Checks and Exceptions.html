@@ -1,0 +1,79 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--y:#F3E33F;--p:#FE4587;--b:#149EDA;--o:#FF561D;--ink:#111;--mut:#4A4A4A;--g:#2fb36a}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1280px;background:#fff;font-family:Mulish,"Segoe UI",Arial,sans-serif;color:var(--ink);padding:24px 32px}
+.idea{display:none}
+h1{font-family:Mada,"Segoe UI",Arial,sans-serif;font-weight:900;text-transform:uppercase;font-size:28px;line-height:1}
+.why{font-size:15px;font-weight:600;color:var(--mut);margin:6px 0 16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.tag{display:inline-block;font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:6px 14px;border-radius:999px;border:2px solid var(--ink);margin-bottom:10px}
+.before .tag{background:#fff}.after .tag{background:var(--y)}
+.box{border:2px solid var(--ink);border-radius:14px;padding:14px;min-height:400px;box-shadow:4px 4px 0 0 var(--ink);background:#fff}
+.after .box{background:#FFFBD0}
+.row{display:flex;align-items:center;gap:10px}
+.sp{margin-left:auto}
+.pill{border:2px solid var(--ink);border-radius:999px;padding:5px 12px;font-weight:800;font-size:12px;background:#fff;display:inline-block;white-space:nowrap}
+.pk{background:var(--p);color:#fff}.yl{background:var(--y)}.bl{background:var(--b);color:#fff}.gr{background:var(--g);color:#fff}.og{background:var(--o);color:#fff}.ik{background:var(--ink);color:#fff}
+.btn{display:inline-block;border:2px solid var(--ink);border-radius:999px;padding:8px 18px;font-weight:800;font-size:13px;text-transform:uppercase;box-shadow:3px 3px 0 0 var(--ink);background:var(--p);color:#fff}
+.field{border:2px solid var(--ink);border-radius:10px;padding:7px 12px;font-size:12px;font-weight:600;color:var(--mut);background:#fff}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:10px 0}
+.tile{border:2px solid var(--ink);border-radius:10px;padding:8px 10px;background:#fff;box-shadow:2px 2px 0 0 var(--ink)}
+.tile b{font-size:20px;display:block;font-family:Mada,Arial}.tile span{font-size:10px;color:var(--mut);font-weight:700}
+table{border-collapse:collapse;width:100%;font-size:11px}
+th{background:var(--y);border:1px solid var(--ink);padding:5px 6px;text-align:left}
+td{border:1px solid #bbb;padding:6px}
+.item{border:2px solid var(--ink);border-radius:12px;padding:10px 12px;background:#fff;margin-bottom:8px;display:flex;align-items:center;gap:12px}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--ink);flex:none}
+.nm{font-weight:800;font-size:14px}.ln{font-size:11px;color:var(--mut);font-weight:600;margin-top:1px}
+.big{font-family:Mada,Arial;font-weight:900;font-size:20px;text-transform:uppercase}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chip{border:2px solid var(--ink);border-radius:999px;padding:8px 16px;font-weight:800;font-size:13px;background:#fff;box-shadow:2px 2px 0 0 var(--ink)}
+.menu{border:2px solid var(--ink);border-radius:12px;background:#fff;padding:6px;width:190px;box-shadow:3px 3px 0 0 var(--ink)}
+.menu div{padding:7px 10px;font-weight:700;font-size:12px;border-radius:8px}.menu div:hover{background:var(--y)}
+.photo{width:74px;height:74px;border-radius:10px;border:2px solid var(--ink);background:repeating-linear-gradient(45deg,#ddd,#ddd 6px,#eee 6px,#eee 12px);flex:none}
+.tabs{display:flex;border:2px solid var(--ink);border-radius:999px;overflow:hidden;margin:10px 0}
+.tabs span{flex:1;text-align:center;padding:9px 6px;font-weight:800;font-size:13px;border-right:2px solid var(--ink)}
+.tabs span:last-child{border:0}.tabs .on{background:var(--p);color:#fff}
+.foot{margin-top:14px;font-size:12px;color:#6b6b6b;text-align:center;font-weight:600}
+</style></head><body>
+
+<!-- 1 CHECKS: status chips -->
+<div class="idea" id="i1"><h1>Checks 1: one status strip</h1><div class="why">Abhi 5 tiles, a status switch and a pass/fail switch. Naya: one row of status buttons that also filter the list.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="row"><span class="field">Date range</span><span class="field">Check type</span><span class="field">Worker</span><span class="field">Machine</span><span class="field">Shift</span></div><div class="field" style="margin-top:8px">Search PO No. or Item Code</div><div class="tiles"><div class="tile"><b>120</b><span>Total</span></div><div class="tile"><b>88</b><span>Completed</span></div><div class="tile"><b>7</b><span>Missed</span></div><div class="tile"><b>4</b><span>Exceptions</span></div><div class="tile"><b>21</b><span>Open</span></div></div><div class="row"><span class="pill ik">All</span><span class="pill">Completed</span><span class="pill">Missed</span><span class="pill">Open</span></div><div class="row" style="margin-top:8px"><span class="pill ik">All results</span><span class="pill">Pass</span><span class="pill">Fail</span></div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="row"><span class="pill yl">This week</span><span class="field sp" style="flex:1">Search PO No. or Item Code</span><span class="pill">More filters</span></div><div class="chips"><span class="chip" style="background:var(--p);color:#fff">7 Missed</span><span class="chip" style="background:var(--y)">4 Exceptions</span><span class="chip">21 Open</span><span class="chip">88 Completed</span><span class="chip">All 120</span></div><div class="ln" style="margin-top:20px">Click a button to see only those checks. One row replaces tiles, status switch and pass/fail switch. Problems come first, in pink.</div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<!-- 2 CHECKS: simple rows -->
+<div class="idea" id="i2"><h1>Checks 2: rows, not a wide table</h1><div class="why">Abhi 9 columns. Naya shows 4 things per row; the rest opens when you click the row.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><table><tr><th></th><th>Time</th><th>Check</th><th>Worker</th><th>PO / Item</th><th>Dept</th><th>Status</th><th>Evidence</th><th></th></tr><tr><td>x</td><td>09:10</td><td>Seal test</td><td>Ramesh</td><td>PO-1042</td><td>IPQC</td><td>Missed</td><td>2</td><td>v c d</td></tr><tr><td>x</td><td>09:30</td><td>Print check</td><td>Kiran</td><td>PO-1043</td><td>QC</td><td>Done</td><td>1</td><td>v c d</td></tr><tr><td>x</td><td>10:00</td><td>Seal test</td><td>Mahesh</td><td>PO-1042</td><td>IPQC</td><td>Open</td><td>0</td><td>v c d</td></tr><tr><td>x</td><td>10:15</td><td>Lamination</td><td>Ramesh</td><td>PO-1050</td><td>IPQC</td><td>Done</td><td>3</td><td>v c d</td></tr></table></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="item"><span class="dot" style="background:var(--p)"></span><div><div class="nm">Seal test · Ramesh</div><div class="ln">09:10 · PO-1042</div></div><span class="pill pk sp">Missed</span></div><div class="item"><span class="dot" style="background:var(--g)"></span><div><div class="nm">Print check · Kiran</div><div class="ln">09:30 · PO-1043</div></div><span class="pill gr sp">Done</span></div><div class="item"><span class="dot" style="background:var(--y)"></span><div><div class="nm">Seal test · Mahesh</div><div class="ln">10:00 · PO-1042</div></div><span class="pill sp">Open</span></div><div class="item"><span class="dot" style="background:var(--g)"></span><div><div class="nm">Lamination · Ramesh</div><div class="ln">10:15 · PO-1050</div></div><span class="pill gr sp">Done</span></div><div class="ln">Click a row for department, photos, readings, correct or delete.</div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<!-- 3 CHECKS: hidden tools -->
+<div class="idea" id="i3"><h1>Checks 3: rare tools in a menu</h1><div class="why">Create test check, CSV, correct and delete are for admins and rare. They sit in "..." menus so the page stays clean.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="row" style="flex-wrap:wrap"><span class="pill">Refresh</span><span class="pill">Download CSV</span><span class="btn">Create test check</span></div><div class="item" style="margin-top:14px"><span class="nm">Seal test · Ramesh</span><span class="sp row"><span class="pill">View</span><span class="pill">Correct</span><span class="pill og">Delete</span></span></div><div class="item"><span class="nm">Print check · Kiran</span><span class="sp row"><span class="pill">View</span><span class="pill">Correct</span><span class="pill og">Delete</span></span></div><div class="ln">Three buttons on every row, three at the top.</div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="row"><span class="big" style="font-size:18px">Checks</span><span class="pill sp">...</span></div><div class="menu" style="margin:6px 0 14px auto"><div>Refresh</div><div>Download CSV</div><div>Create test check</div></div><div class="item"><span class="nm">Seal test · Ramesh</span><span class="pill sp">...</span></div><div class="menu" style="margin:-4px 0 8px auto"><div>View</div><div>Correct</div><div style="color:#b92f06">Delete</div></div><div class="item"><span class="nm">Print check · Kiran</span><span class="pill sp">...</span></div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<!-- 4 EXCEPTIONS: 3 tabs -->
+<div class="idea" id="i4"><h1>Exceptions 1: three tabs, not five tiles</h1><div class="why">Under review, Acknowledged, Action taken and Resolved become three plain steps: To review, In progress, Done.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="tiles"><div class="tile"><b>14</b><span>Total</span></div><div class="tile"><b>3</b><span>Under review</span></div><div class="tile"><b>2</b><span>Acknowledged</span></div><div class="tile"><b>1</b><span>Action taken</span></div><div class="tile"><b>8</b><span>Resolved</span></div></div><div class="row"><span class="pill ik">All</span><span class="pill">Under review</span><span class="pill">Acknowledged</span><span class="pill">Action taken</span><span class="pill">Resolved</span></div><div class="ln" style="margin-top:12px">Five tiles and five buttons say nearly the same thing.</div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="tabs"><span class="on">To review 3</span><span>In progress 3</span><span>Done 8</span></div><div class="item"><div><div class="nm">Seal leak · Machine 4</div><div class="ln">Ramesh · waiting 2 days</div></div><span class="pill pk sp">Review</span></div><div class="item"><div><div class="nm">Wrong print · Machine 2</div><div class="ln">Kiran · waiting 1 day</div></div><span class="pill pk sp">Review</span></div><div class="ln">The oldest waiting one is on top.</div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<!-- 5 EXCEPTIONS: photo cards -->
+<div class="idea" id="i5"><h1>Exceptions 2: photo cards</h1><div class="why">Abhi a 7-column table with a tiny photo. Naya: big photo, one reason line, one button.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><table><tr><th>Raised</th><th>Machine</th><th>Worker</th><th>Reason</th><th>Status</th><th>Photo</th><th></th></tr><tr><td>06/12 09:10</td><td>M4</td><td>Ramesh</td><td>Seal leak</td><td>Review</td><td>1</td><td>o</td></tr><tr><td>05/12 15:40</td><td>M2</td><td>Kiran</td><td>Wrong print</td><td>Ack.</td><td>2</td><td>o</td></tr><tr><td>05/12 11:05</td><td>M7</td><td>Mahesh</td><td>Film tear</td><td>Resolved</td><td>1</td><td>o</td></tr></table></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="item"><div class="photo"></div><div><div class="nm">Seal leak</div><div class="ln">Machine 4 · Ramesh · today 09:10</div><span class="pill pk" style="margin-top:6px">Waiting 2 days</span></div><span class="btn sp">Review</span></div><div class="item"><div class="photo"></div><div><div class="nm">Wrong print</div><div class="ln">Machine 2 · Kiran · yesterday</div><span class="pill yl" style="margin-top:6px">In progress</span></div><span class="btn sp" style="background:#fff;color:var(--ink)">Open</span></div></div></div></div>
+<div class="foot">Mock-up with made-up data</div></div>
+
+<script>
+var n=(location.search.match(/n=(\d)/)||[0,1])[1];document.getElementById('i'+n).style.display='block';
+</script></body></html>

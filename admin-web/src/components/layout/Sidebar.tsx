@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { CalendarCheck, Cpu, Factory, FileSpreadsheet, LayoutDashboard, ShieldCheck, SlidersHorizontal, Users, X, Trophy } from 'lucide-react'
+import { CalendarCheck, Cpu, Factory, FileSpreadsheet, LayoutDashboard, SlidersHorizontal, Users, X } from 'lucide-react'
 import type { ModuleKey } from '../../types'
 import { portalLabel, useAuth } from '../../lib/auth'
 import { Link } from 'react-router-dom'
@@ -7,6 +7,7 @@ import { MODULES, NAV_PATH, type ModuleId } from '../../lib/routes'
 import { useDialogFocus } from '../../lib/useDialogFocus'
 
 export type NavTab =
+  | 'score'
   | 'dashboard'
   | 'checks'
   | 'jobs'
@@ -34,6 +35,7 @@ export type NavTab =
 
 /** Page names, also shown as the title in the compact mobile header. */
 export const NAV_LABEL: Record<NavTab, string> = {
+  score: 'Dashboard',
   dashboard: 'Dashboard',
   checks: 'Quality Checks',
   jobs: 'Jobs',
@@ -62,6 +64,8 @@ export const NAV_LABEL: Record<NavTab, string> = {
 
 /** The permission module behind each page. Roles & Permissions (Super Admin only) and My Account are not modules. */
 export const NAV_MODULE: Partial<Record<NavTab, ModuleKey>> = {
+  // Scores of every worker, with their photos and report downloads (each by its own permission).
+  score: 'performance',
   dashboard: 'dashboard',
   checks: 'checks',
   // Jobs have their own module: view to follow them, manage to plan / hand over / close.
@@ -90,7 +94,7 @@ export const NAV_MODULE: Partial<Record<NavTab, ModuleKey>> = {
 
 /** Pages in menu order, used to find where to land when the current page is not allowed. */
 export const NAV_ORDER: NavTab[] = [
-  'dashboard', 'checks', 'jobs', 'exceptions', 'breakdowns', 'reports', 'performance', 'leave-approval', 'leave-requests', 'leave-reports', 'leave-settings', 'parameters', 'activities', 'machines', 'schedules', 'calendar',
+  'score', 'checks', 'jobs', 'exceptions', 'breakdowns', 'reports', 'leave-approval', 'leave-requests', 'leave-reports', 'leave-settings', 'parameters', 'activities', 'machines', 'schedules', 'calendar',
   'workers', 'department-config', 'exception-config', 'shifts', 'audit-logs', 'access', 'backup', 'account'
 ]
 
@@ -106,6 +110,9 @@ export function useCanOpen() {
     // Exception Configuration holds the exception reasons (Check Types permission); its department
     // rules are the Super Admin's alone (the backend refuses everyone else too).
     if (tab === 'exception-config') return isSuperAdmin || can('activities')
+    // The Dashboard has the scores (Worker Performance) and the plant's figures (the old Overview,
+    // Quality Monitoring view): either one opens it, and it shows the parts that account may see.
+    if (tab === 'score') return can('performance') || can('dashboard')
     const module = NAV_MODULE[tab]
     return module ? can(module) : false
   }
@@ -195,8 +202,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         ...moduleItem('monitoring', <LayoutDashboard className="w-4 h-4" />, { count: alerts, label: 'missed checks and exceptions today', color: 'bg-missed-bg text-missed ring-missed-line' }),
         ...moduleItem('machines', <Cpu className="w-4 h-4" />, { count: breakdownPending, label: 'breakdown reports waiting for a decision', color: 'bg-due-bg text-due ring-due-line' }),
-        ...moduleItem('reports', <FileSpreadsheet className="w-4 h-4" />),
-        ...moduleItem('performance', <Trophy className="w-4 h-4" />)
+        ...moduleItem('reports', <FileSpreadsheet className="w-4 h-4" />)
       ]
     },
     {
@@ -209,8 +215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       title: 'Settings',
       items: [
-        ...moduleItem('setup', <SlidersHorizontal className="w-4 h-4" />),
-        ...moduleItem('admin', <ShieldCheck className="w-4 h-4" />)
+        ...moduleItem('setup', <SlidersHorizontal className="w-4 h-4" />)
       ]
     }
   ]
@@ -219,7 +224,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const brand = (
     <div className="flex items-center gap-3 min-w-0">
-      <img src="/pouchwale-yellow.png" alt="PouchWale" className="h-9 w-auto shrink-0" />
+      {/* Pink on the yellow sidebar, yellow on the dark one. */}
+      <img src="/pouchwale-pink.png" alt="PouchWale" className="pw-logo-light h-9 w-auto shrink-0" />
+      <img src="/pouchwale-yellow.png" alt="" className="pw-logo-dark h-9 w-auto shrink-0" />
       <div className="min-w-0">
         <div className="font-display uppercase text-[15px] text-sidebar-ink leading-[0.95]">Quality Monitoring</div>
         <div className="text-[12px] font-bold text-sidebar-muted mt-0.5 truncate">{portalLabel(user?.role)}</div>
@@ -242,10 +249,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   to={NAV_PATH[item.id]}
                   onClick={() => onSelectTab(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`group relative w-full flex items-center justify-between gap-2 h-10 lg:h-9 px-3 rounded-full border text-[15.5px] lg:text-[14.5px] font-bold transition-[background-color,box-shadow,transform] duration-[140ms] ${
+                  className={`group relative w-full flex items-center justify-between gap-2 h-11 lg:h-10 px-3.5 rounded-full border text-[15.5px] lg:text-[14.5px] font-extrabold transition-[background-color,box-shadow,transform] duration-[140ms] ${
                     isActive
-                      ? 'bg-sidebar-active text-sidebar-active-ink border-sidebar-active shadow-[3px_3px_0_0_var(--color-pw-pink)]'
-                      : 'border-transparent text-sidebar-ink hover:bg-sidebar-hover hover:border-sidebar-line'
+                      ? 'bg-sidebar-active text-sidebar-active-ink border-sidebar-active'
+                      : 'border-transparent text-sidebar-ink hover:bg-sidebar-hover'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">

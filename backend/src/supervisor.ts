@@ -24,9 +24,10 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const SERVICES: Record<string, string> = {
   api: path.join(here, 'index.ts'),
   upload: path.join(here, 'microservices', 'upload', 'main.ts'),
-  media: path.join(here, 'microservices', 'media', 'main.ts')
+  media: path.join(here, 'microservices', 'media', 'main.ts'),
+  report: path.join(here, 'microservices', 'report', 'main.ts')
 }
-const wanted = (process.env.SERVICES ?? 'api,upload,media')
+const wanted = (process.env.SERVICES ?? 'api,upload,media,report')
   .split(',')
   .map((s) => s.trim())
   .filter((s) => s in SERVICES)

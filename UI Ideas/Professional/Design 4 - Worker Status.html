@@ -1,0 +1,93 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Design 4 - Worker Status</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Mada:wght@400;500;700;900&family=Mulish:wght@400;500;600;700;800;900&display=swap');
+:root{--y:#F3E33F;--p:#FE4587;--b:#149EDA;--o:#FF561D;--ink:#111;--g:#1F9D6B;--fg2:#4A4A4A;--line:#E6E6E6}
+*{box-sizing:border-box}
+body{margin:0;width:1440px;height:900px;font-family:'Mulish',sans-serif;color:var(--ink);background:#fff;display:flex;overflow:hidden}
+aside{width:232px;background:var(--y);padding:22px 16px;display:flex;flex-direction:column;gap:6px;border-right:2px solid var(--ink)}
+.logo{border:2px dashed var(--ink);border-radius:0;padding:14px;text-align:center;font-weight:800;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:18px}
+.nav{padding:11px 14px;border-radius:999px;font-weight:800;font-size:14px}
+.nav.on{background:var(--ink);color:#fff}
+main{flex:1;display:flex;flex-direction:column;min-width:0}
+.band{background:var(--p);padding:30px 32px 38px;position:relative;display:flex;justify-content:space-between;align-items:center}
+.band::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:8px;background:linear-gradient(135deg,#fff 25%,transparent 25%) 0 0/16px 16px repeat-x,linear-gradient(225deg,#fff 25%,transparent 25%) 0 0/16px 16px repeat-x;transform:scaleY(-1)}
+.eye{font-weight:800;font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:#fff;margin-bottom:6px}
+h1{font-family:'Mada',sans-serif;font-weight:900;font-size:46px;line-height:.92;text-transform:uppercase;color:#fff;margin:0}
+.sub{color:#fff;font-weight:700;font-size:17px;margin-top:8px}
+.btn{background:#fff;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink);border-radius:999px;padding:10px 18px;font-weight:800;font-size:13px;text-transform:uppercase}
+.wrap{padding:22px 32px;display:flex;flex-direction:column;gap:20px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.k{border:2px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 var(--ink);padding:14px 18px;background:#fff}
+.k p{margin:0;font-weight:800;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg2)}
+.k b{display:block;font-family:'Mada',sans-serif;font-weight:900;font-size:40px;line-height:1;margin-top:6px}
+.k.red{background:var(--p)} .k.red p,.k.red b{color:#fff}
+.k span{font-size:12.5px;font-weight:700;color:var(--fg2)}
+.k.red span{color:#fff}
+.tbl{border:2px solid var(--ink);border-radius:14px;box-shadow:5px 5px 0 var(--ink);overflow:hidden}
+.row{display:grid;grid-template-columns:2fr 150px 2fr 230px 100px;gap:16px;align-items:center;padding:12px 20px;border-top:2px solid var(--line)}
+.head{background:var(--y);border-top:0;font-weight:900;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;padding:10px 20px;border-bottom:2px solid var(--ink)}
+.who{display:flex;align-items:center;gap:12px}
+.av{width:36px;height:36px;border-radius:50%;border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;font-weight:900;font-family:'Mada',sans-serif;font-size:16px}
+.n{font-weight:900;font-size:14px;text-transform:uppercase;margin:0}
+.m{font-size:12px;font-weight:600;color:var(--fg2);margin:0}
+.pill{display:inline-block;border:2px solid var(--ink);border-radius:999px;padding:5px 12px;font-weight:900;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.act{background:var(--p);color:#fff}.watch{background:var(--y)}.ok{background:#fff}
+.note{font-weight:700;font-size:13.5px}
+.strip{display:flex;gap:3px}
+.strip i{flex:1;height:18px;border-radius:3px;border:1.5px solid var(--ink)}
+.d{background:var(--g)}.x{background:var(--p)}.w{background:#fff;border-style:dashed!important}
+.wk{text-align:right;font-family:'Mada',sans-serif;font-weight:900;font-size:20px}
+.legend{display:flex;gap:18px;font-size:12px;font-weight:700;color:var(--fg2)}
+.legend i{display:inline-block;width:12px;height:12px;border:1.5px solid var(--ink);border-radius:3px;vertical-align:-2px;margin-right:6px}
+</style>
+</head>
+<body>
+<aside>
+  <div class="logo">PouchWale logo</div>
+  <div class="nav on">Dashboard</div>
+  <div class="nav">Quality checks</div>
+  <div class="nav">Workers</div>
+  <div class="nav">Reports</div>
+  <div class="nav">Leave</div>
+  <div class="nav">Setup</div>
+</aside>
+<main>
+  <div class="band">
+    <div>
+      <div class="eye">Quality monitoring</div>
+      <h1>Dashboard</h1>
+      <div class="sub">Aaj, 02/12/2026 · 18 workers · updates every minute</div>
+    </div>
+    <div class="btn">Download</div>
+  </div>
+  <div class="wrap">
+    <div class="kpis">
+      <div class="k"><p>Workers on shift</p><b>18</b><span>3 departments</span></div>
+      <div class="k red"><p>Need attention</p><b>4</b><span>1 action, 3 watch</span></div>
+      <div class="k"><p>Checks done today</p><b>96%</b><span>284 of 296</span></div>
+      <div class="k"><p>Missed today</p><b>11</b><span>6 by one worker</span></div>
+    </div>
+    <div class="tbl">
+      <div class="row head"><span>Worker</span><span>Status</span><span>What happened</span><span>Today's checks</span><span style="text-align:right">This week</span></div>
+      <div id="rows"></div>
+    </div>
+    <div class="legend"><span><i class="d"></i>Done</span><span><i class="x"></i>Missed</span><span><i class="w" style="border-style:dashed"></i>Still to come</span><span>Worst first · click a worker for photos, videos and report</span></div>
+  </div>
+</main>
+<script>
+const W=[
+['Ramesh Patel','IPQC (Print) · Shift A','act','Action needed','6 checks missed since 11:00','ddddxxxxxxddd...','-12% ↓','var(--p)'],
+['Afjalkhan Baloch','Pouch · Shift B','watch','Watch','2 checks missed today','dddddddxdddxdd..','-1% ↓','var(--y)'],
+['Suresh Kumar','IPQC (Print) · Shift A','watch','Watch','Started 40 min late','ww dddddddddddd..'.replace(' ',''),'-3% ↑','var(--y)'],
+['Imran Shaikh','Lamination · Shift B','watch','Watch','1 check missed at 14:30','dddddddddxdddd..','-1% →','var(--y)'],
+['Krunal Nai','Pouch · Shift A','ok','On track','All checks on time','dddddddddddddd..','0% →','#fff'],
+['Mahesh Desai','IPQC (Print) · Shift A','ok','On track','All checks on time','dddddddddddddd..','0% →','#fff'],
+['Vijay Thakor','IPQC (Print) · Shift B','ok','On track','All checks on time','dddddddddddddd..','0% →','#fff']];
+document.getElementById('rows').innerHTML=W.map(([n,s,c,l,note,st,wk,bg])=>`<div class="row"><div class="who"><div class="av" style="background:${bg};color:${c==='act'?'#fff':'#111'}">${n[0]}</div><div><p class="n">${n}</p><p class="m">${s}</p></div></div><span><span class="pill ${c}">${l}</span></span><span class="note">${note}</span><div class="strip">${[...st].map(x=>`<i class="${x==='.'?'w':x}"></i>`).join('')}</div><span class="wk" style="color:${c==='act'?'var(--p)':'#111'}">${wk}</span></div>`).join('');
+</script>
+</body>
+</html>

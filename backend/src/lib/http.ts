@@ -24,7 +24,11 @@ function pgCode(err: unknown): string | undefined {
 
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   // The request log (lib/requestLog.ts) records why it failed, with the request id.
-  res.locals.error = (err instanceof Error ? err.message : String(err)).slice(0, 300)
+  // A database error is wrapped ("Failed query: …"): the real reason (pool timeout, lock timeout,
+  // connection lost) is its cause, put first so the log shows why, not only which query.
+  const cause = (err as { cause?: { message?: string; code?: string } })?.cause
+  const message = err instanceof Error ? err.message : String(err)
+  res.locals.error = (cause?.message ? `${cause.code ? `[${cause.code}] ` : ''}${cause.message} | ${message}` : message).slice(0, 400)
   if (err instanceof HttpError) {
     res.status(err.status).json(err.code ? { error: err.message, code: err.code } : { error: err.message })
     return

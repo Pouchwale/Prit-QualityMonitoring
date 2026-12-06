@@ -1,0 +1,102 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--y:#F3E33F;--p:#FE4587;--b:#149EDA;--o:#FF561D;--ink:#111;--mut:#4A4A4A}
+*{box-sizing:border-box;margin:0;padding:0}
+body{width:1280px;background:#fff;font-family:Mulish,"Segoe UI",Arial,sans-serif;color:var(--ink);padding:24px 32px}
+.idea{display:none}
+h1{font-family:Mada,"Segoe UI",Arial,sans-serif;font-weight:900;text-transform:uppercase;font-size:28px;line-height:1}
+.why{font-size:15px;font-weight:600;color:var(--mut);margin:6px 0 16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.tag{display:inline-block;font-weight:800;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding:6px 14px;border-radius:999px;border:2px solid var(--ink);margin-bottom:10px}
+.before .tag{background:#fff}.after .tag{background:var(--y)}
+.box{border:2px solid var(--ink);border-radius:14px;padding:16px;min-height:380px;box-shadow:4px 4px 0 0 var(--ink);background:#fff}
+.after .box{background:#FFFBD0}
+.row{display:flex;align-items:center;gap:10px}
+.sp{margin-left:auto}
+.pill{border:2px solid var(--ink);border-radius:999px;padding:6px 14px;font-weight:800;font-size:12px;background:#fff;display:inline-block}
+.pill.pk{background:var(--p);color:#fff}.pill.yl{background:var(--y)}.pill.bl{background:var(--b);color:#fff}.pill.ik{background:var(--ink);color:#fff}
+.btn{display:inline-block;border:2px solid var(--ink);border-radius:999px;padding:10px 22px;font-weight:800;font-size:14px;text-transform:uppercase;box-shadow:3px 3px 0 0 var(--ink);background:var(--p);color:#fff}
+.btn.y{background:var(--y);color:var(--ink)}
+.field{border:2px solid var(--ink);border-radius:10px;padding:8px 12px;font-size:13px;font-weight:600;color:var(--mut);background:#fff;margin-bottom:8px}
+.lab{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px}
+.card{border:2px solid var(--ink);border-radius:12px;padding:12px 14px;background:#fff;margin-bottom:10px;box-shadow:3px 3px 0 0 var(--ink)}
+.mut{font-size:12px;color:var(--mut);font-weight:600}
+.side{background:var(--y);border:2px solid var(--ink);border-radius:12px;padding:10px;min-height:340px}
+.side div{padding:8px 12px;border-radius:999px;font-weight:800;font-size:13px;margin-bottom:4px}
+.side .on{background:var(--ink);color:#fff}
+.side small{display:block;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin:10px 12px 4px;color:#3D3A12}
+.tabs{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.step{display:flex;gap:6px;margin-bottom:12px}
+.dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;background:#fff}
+.dot.on{background:var(--p);color:#fff}.dot.done{background:var(--y)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cell{border:2px solid var(--ink);border-radius:8px;height:26px;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:11px}
+td,th{border:1px solid #bbb;padding:4px 6px;text-align:center}
+.seg{display:flex;border:2px solid var(--ink);border-radius:999px;overflow:hidden}
+.seg span{flex:1;text-align:center;padding:6px 4px;font-size:12px;font-weight:800;border-right:2px solid var(--ink)}
+.seg span:last-child{border-right:0}.seg .on{background:var(--p);color:#fff}
+.big{font-family:Mada,"Segoe UI",Arial;font-weight:900;font-size:22px;text-transform:uppercase}
+.foot{margin-top:14px;font-size:12px;color:#6b6b6b;text-align:center;font-weight:600}
+</style></head><body>
+
+<!-- 1 NAVIGATION -->
+<div class="idea" id="i1"><h1>1. Sidebar: daily work first</h1><div class="why">Abhi 7 modules and about 25 pages. Rarely used pages go under one "Settings" group, so the menu is short.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="side"><div class="on">Quality Monitoring</div><div>Machines</div><div>Reports &amp; Performance</div><div>Workers &amp; Departments</div><div>Leave Management</div><div>Quality Setup</div><div>Administration</div></div><div class="tabs"><span class="pill">Dashboard</span><span class="pill">Checks</span><span class="pill">Jobs</span><span class="pill">Exceptions</span></div><div class="mut" style="margin-top:8px">Each module has 2 to 5 tabs inside. Things are hard to find.</div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="side"><div class="on">Dashboard</div><div>Checks</div><div>Machines</div><div>Reports</div><div>People &amp; Leave</div><small>Settings (admins)</small><div>Setup &amp; Access</div></div><div class="mut" style="margin-top:8px">5 daily items. Parameters, Check Types, Schedules, Roles, Backup, Audit all sit in Setup &amp; Access.</div></div></div></div>
+<div class="foot">Mock-up with the PouchWale theme</div></div>
+
+<!-- 2 CHECK TYPE WIZARD -->
+<div class="idea" id="i2"><h1>2. Add Check Type: one step at a time</h1><div class="why">Abhi 5 sections in one tall dialog. Naya shows one question per screen with a progress bar.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="card"><b>1 Details</b><div class="field" style="margin-top:6px">Name, module, department</div></div><div class="card"><b>2 Worker form requirements</b><div class="mut">photo, video, notes...</div></div><div class="card"><b>3 When it is checked</b><div class="mut">Shift schedules or Job based, frequency...</div></div><div class="card"><b>4 Parameters on this form</b><div class="mut">list with move up, move down, remove</div></div><div class="card"><b>5 Machines</b></div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="step"><div class="dot done">1</div><div class="dot on">2</div><div class="dot">3</div><div class="dot">4</div><div class="dot">5</div></div><div class="big">What must the worker send?</div><div class="mut" style="margin:6px 0 14px">Step 2 of 5</div><div class="seg" style="margin-bottom:10px"><span class="on">Photo</span><span>Video</span><span>Photo + Video</span><span>None</span></div><div class="field">Notes: optional</div><div style="margin-top:80px" class="row"><span class="pill">Back</span><span class="btn sp">Next</span></div></div></div></div>
+<div class="foot">Mock-up with the PouchWale theme</div></div>
+
+<!-- 3 PARAMETER -->
+<div class="idea" id="i3"><h1>3. Add Parameter: simple first</h1><div class="why">Most parameters are Pass or Fail. Limits and rules show only when you pick "Measurement".</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="grid3"><div><div class="lab">Name</div><div class="field">&nbsp;</div></div><div><div class="lab">Code</div><div class="field">&nbsp;</div></div><div><div class="lab">Type</div><div class="field">&nbsp;</div></div><div><div class="lab">Min</div><div class="field">&nbsp;</div></div><div><div class="lab">Max</div><div class="field">&nbsp;</div></div><div><div class="lab">Unit</div><div class="field">&nbsp;</div></div><div><div class="lab">Rule</div><div class="field">&nbsp;</div></div><div><div class="lab">Options</div><div class="field">&nbsp;</div></div><div><div class="lab">Check types</div><div class="field">&nbsp;</div></div></div><div class="mut">Every field visible for every parameter.</div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="lab">Name</div><div class="field">e.g. Seal strength</div><div class="lab">What does the worker do?</div><div class="seg" style="margin-bottom:12px"><span class="on">Pass / Fail</span><span>Enter a number</span><span>Pick an option</span></div><div class="card"><b>Advanced</b> <span class="mut">(code, rule, check types)</span><span class="pill sp" style="float:right">Show</span></div><div style="margin-top:70px" class="row"><span class="pill">Cancel</span><span class="btn sp">Save</span></div></div></div></div>
+<div class="foot">Mock-up with the PouchWale theme</div></div>
+
+<!-- 4 ROLES -->
+<div class="idea" id="i4"><h1>4. Roles &amp; Permissions: 4 levels</h1><div class="why">Abhi a grid of many ticks per module. Naya picks one level per module; the exact ticks stay under "Advanced".</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><table><tr><th></th><th>View</th><th>Add</th><th>Edit</th><th>Delete</th><th>Export</th><th>Approve</th></tr><tr><td>Dashboard</td><td>x</td><td></td><td></td><td></td><td>x</td><td></td></tr><tr><td>Checks</td><td>x</td><td>x</td><td>x</td><td></td><td>x</td><td></td></tr><tr><td>Reports</td><td>x</td><td></td><td></td><td></td><td>x</td><td></td></tr><tr><td>Workers</td><td>x</td><td>x</td><td>x</td><td>x</td><td></td><td></td></tr><tr><td>Leave</td><td>x</td><td>x</td><td>x</td><td></td><td></td><td>x</td></tr><tr><td>Backup</td><td></td><td></td><td></td><td></td><td></td><td></td></tr></table><div class="mut" style="margin-top:8px">About 40 small ticks to read.</div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="row" style="margin-bottom:8px"><b style="width:90px">Dashboard</b><div class="seg" style="flex:1"><span>No access</span><span class="on">View</span><span>Edit</span><span>Full</span></div></div><div class="row" style="margin-bottom:8px"><b style="width:90px">Checks</b><div class="seg" style="flex:1"><span>No access</span><span>View</span><span class="on">Edit</span><span>Full</span></div></div><div class="row" style="margin-bottom:8px"><b style="width:90px">Reports</b><div class="seg" style="flex:1"><span>No access</span><span class="on">View</span><span>Edit</span><span>Full</span></div></div><div class="row" style="margin-bottom:8px"><b style="width:90px">Workers</b><div class="seg" style="flex:1"><span>No access</span><span>View</span><span>Edit</span><span class="on">Full</span></div></div><div class="row"><b style="width:90px">Backup</b><div class="seg" style="flex:1"><span class="on">No access</span><span>View</span><span>Edit</span><span>Full</span></div></div><div class="mut" style="margin-top:14px">Advanced: tick single actions only when needed.</div></div></div></div>
+<div class="foot">Mock-up with the PouchWale theme</div></div>
+
+<!-- 5 CALENDAR -->
+<div class="idea" id="i5"><h1>5. Plant Calendar: one calendar</h1><div class="why">Abhi 4 tabs. Naya shows one calendar and one Add button that asks what you want to add.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="tabs" style="margin:0 0 12px"><span class="pill pk">Calendar</span><span class="pill">Annual calendars</span><span class="pill">Weekly rules</span><span class="pill">Day offs</span></div><div class="grid3" style="grid-template-columns:repeat(7,1fr)"><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div></div><div class="mut" style="margin-top:10px">Holiday, weekly off, day off and machine plan live in different tabs.</div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="row" style="margin-bottom:10px"><b class="big" style="font-size:18px">December 2026</b><span class="btn sp" style="padding:7px 16px">+ Add</span></div><div class="grid3" style="grid-template-columns:repeat(7,1fr);margin-bottom:12px"><div class="cell"></div><div class="cell" style="background:var(--y)"></div><div class="cell"></div><div class="cell"></div><div class="cell" style="background:var(--p)"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell" style="background:var(--b)"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div><div class="cell"></div></div><div class="card"><b>Add to calendar</b><div class="tabs" style="margin-top:8px"><span class="pill yl">Holiday</span><span class="pill yl">Weekly off</span><span class="pill yl">Worker day off</span></div></div></div></div></div>
+<div class="foot">Mock-up with the PouchWale theme</div></div>
+
+<!-- 6 BACKUP -->
+<div class="idea" id="i6"><h1>6. Backup &amp; Restore: one big button</h1><div class="why">Abhi several cards, history and activity logs. Naya shows the one thing people need: is my data safe.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="card"><b>Backup folder</b><div class="mut">path settings</div></div><div class="card"><b>Backup history</b><div class="mut">long table of files</div></div><div class="card"><b>Backup &amp; restore activity</b><div class="mut">another long table</div></div><div class="card"><b>Restore dialog</b><div class="mut">Skip duplicate / Replace existing / Restore everything</div></div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="card" style="background:var(--y)"><div class="big">Last backup: today, 2:00 am</div><div class="mut" style="color:var(--ink)">Everything is safe</div></div><div style="text-align:center;margin:16px 0"><span class="btn" style="padding:14px 34px;font-size:16px">Back up now</span></div><div class="mut" style="margin-bottom:6px;font-weight:800">LAST 5 BACKUPS</div><div class="card row"><span>06/12 2:00 am</span><span class="pill sp">Restore</span></div><div class="card row"><span>05/12 2:00 am</span><span class="pill sp">Restore</span></div><div class="mut">Folder, activity log and restore options are under Advanced.</div></div></div></div>
+<div class="foot">Mock-up with the PouchWale theme</div></div>
+
+<!-- 7 REPORTS -->
+<div class="idea" id="i7"><h1>7. Reports: pick what you need</h1><div class="why">Abhi filters, charts, tables and 5 export buttons together. Naya starts with 3 big choices.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="row" style="flex-wrap:wrap;gap:6px"><span class="pill">Today</span><span class="pill">Yesterday</span><span class="pill">Last 7 Days</span><span class="pill">This Month</span><span class="pill">Check type</span><span class="pill">Worker</span><span class="pill">Machine</span></div><div class="row" style="margin:12px 0;flex-wrap:wrap;gap:6px"><span class="pill pk">Print</span><span class="pill">CSV</span><span class="pill">PDF</span><span class="pill">Photos</span></div><div class="grid3"><div class="cell" style="height:70px"></div><div class="cell" style="height:70px"></div><div class="cell" style="height:70px"></div></div><div class="cell" style="height:80px;margin-top:10px"></div></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box"><div class="row" style="margin-bottom:14px"><span class="pill yl">06/12/2026</span><span class="pill">More filters</span></div><div class="grid3"><div class="card" style="background:var(--p);color:#fff"><div class="big" style="font-size:17px">Quality report</div><div class="mut" style="color:#fff">PDF of every check</div></div><div class="card" style="background:var(--b);color:#fff"><div class="big" style="font-size:17px">Score report</div><div class="mut" style="color:#fff">PDF of worker scores</div></div><div class="card" style="background:var(--y)"><div class="big" style="font-size:17px">Excel</div><div class="mut" style="color:var(--ink)">Week by day</div></div></div><div class="mut" style="margin-top:14px">Charts and tables open below only when you click "See details".</div></div></div></div>
+<div class="foot">Mock-up with the PouchWale theme</div></div>
+
+<!-- 8 WORKER CHECK -->
+<div class="idea" id="i8"><h1>8. Worker app check: one reading per screen</h1><div class="why">Abhi one long form: details, readings and whole-check evidence. Naya asks one thing at a time with big buttons.</div>
+<div class="cols">
+<div class="before"><span class="tag">Abhi</span><div class="box"><div class="card"><b>CHECK DETAILS</b><div class="field" style="margin-top:6px">Machine, PO No.</div></div><div class="card"><b>READINGS (6)</b><div class="field">Reading 1</div><div class="field">Reading 2</div><div class="field">Reading 3</div><div class="mut">...scroll for more</div></div><div class="card"><b>WHOLE CHECK</b><div class="mut">Overall photo and video</div></div><span class="btn">Submit</span></div></div>
+<div class="after"><span class="tag">Naya</span><div class="box" style="text-align:center"><div class="step" style="justify-content:center"><div class="dot done">1</div><div class="dot on">2</div><div class="dot">3</div><div class="dot">4</div><div class="dot">5</div><div class="dot">6</div></div><div class="mut">Reading 2 of 6</div><div class="big" style="margin:8px 0 22px">Seal strength</div><div class="row" style="justify-content:center;gap:16px"><span class="btn" style="background:#2fb36a;padding:22px 40px;font-size:20px">Pass</span><span class="btn" style="padding:22px 40px;font-size:20px">Fail</span></div><div class="mut" style="margin-top:26px">Photo and video only when this reading needs it. Submit on the last screen.</div></div></div></div>
+<div class="foot">Mock-up with the PouchWale theme</div></div>
+
+<script>
+var n=(location.search.match(/n=(\d)/)||[0,1])[1];document.getElementById('i'+n).style.display='block';
+</script></body></html>

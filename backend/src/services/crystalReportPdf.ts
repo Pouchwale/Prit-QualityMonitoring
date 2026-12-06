@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import pdfmake from 'pdfmake'
 import sharp from 'sharp'
 import type { Content, ContentTable, TDocumentDefinitions, TableCell } from 'pdfmake/interfaces'
-import { asc, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm'
+import { notTestAccount } from './testAccounts'
 import { db } from '../db/client'
 import { activities, checkExceptions, departments, jobs, machines, media, qualityCheckValues, qualityChecks, shifts, users } from '../db/schema'
 import { config } from '../config'
@@ -13,6 +14,7 @@ import { resultOf } from '../lib/result'
 import { readingText } from '../lib/validate'
 import { weeklyScores, type DayScore } from './performance'
 import { formatDateKey } from '../lib/time'
+import { readReportCopy, reportCachePath, saveReportCopy } from './reportPhotoCache'
 
 /*
  * The Quality Inspection Report (PDF): one sheet per check, with a batch summary in front when the
@@ -211,7 +213,8 @@ export async function getChecksForCrystalReport(checkIds: string[]): Promise<Cry
     .leftJoin(users, eq(qualityChecks.workerId, users.id))
     .leftJoin(shifts, eq(qualityChecks.shiftId, shifts.id))
     .leftJoin(jobs, eq(qualityChecks.jobId, jobs.id))
-    .where(inArray(qualityChecks.id, checkIds))
+    // Only report PDFs read this: a test account's check is never in one.
+    .where(and(inArray(qualityChecks.id, checkIds), notTestAccount(qualityChecks.workerId)))
     .orderBy(desc(qualityChecks.scheduledAt))
 
   const ids = rows.map((r) => r.check.id)
@@ -314,25 +317,66 @@ type PreparedPhoto =
 
 export type ReportPhotos = Map<string, PreparedPhoto>
 
-/** Reads one stored photo and returns it as an upright JPEG sized for the page. */
+/**
+ * Reads one stored photo and returns it as an upright JPEG sized for the page: the kept report copy
+ * when there is one (services/reportPhotoCache.ts), otherwise made now and kept for the next report.
+ */
 async function preparePhoto(relPath: string): Promise<PreparedPhoto> {
   const root = path.resolve(config.uploadDir)
   const full = path.resolve(root, relPath)
   // Only files inside upload storage.
   if (!full.startsWith(root + path.sep)) return { status: 'unreadable' }
   if (!fs.existsSync(full)) return { status: 'missing' }
+  const kept = await readReportCopy(relPath)
+  if (kept) {
+    const meta = await sharp(kept).metadata().catch(() => null)
+    if (meta?.width && meta.height) return { status: 'ok', dataUri: `data:image/jpeg;base64,${kept.toString('base64')}`, width: meta.width, height: meta.height }
+  }
   try {
-    const { data, info } = await sharp(full, { failOn: 'none' })
-      .rotate() // EXIF orientation, so phone photos are not sideways
-      .resize({ width: PHOTO_MAX_PIXELS, height: PHOTO_MAX_PIXELS, fit: 'inside', withoutEnlargement: true })
-      .flatten({ background: '#FFFFFF' }) // transparent PNG/WebP on white, not black
-      .jpeg({ quality: 80, mozjpeg: true })
-      .toBuffer({ resolveWithObject: true })
+    const { data, info } = await makeReportJpeg(full)
+    await saveReportCopy(relPath, data)
     return { status: 'ok', dataUri: `data:image/jpeg;base64,${data.toString('base64')}`, width: info.width, height: info.height }
   } catch (err) {
     console.warn(`Report: photo ${relPath} could not be read: ${(err as Error).message}`)
     return { status: 'unreadable' }
   }
+}
+
+/** The photo as the report prints it: upright, at most PHOTO_MAX_PIXELS, JPEG quality 80. */
+function makeReportJpeg(full: string) {
+  return sharp(full, { failOn: 'none' })
+    .rotate() // EXIF orientation, so phone photos are not sideways
+    .resize({ width: PHOTO_MAX_PIXELS, height: PHOTO_MAX_PIXELS, fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#FFFFFF' }) // transparent PNG/WebP on white, not black
+    .jpeg({ quality: 80, mozjpeg: true })
+    .toBuffer({ resolveWithObject: true })
+}
+
+/**
+ * Makes the report copies of recent photos that have none yet, one at a time (media service, in the
+ * background), so the next report, e.g. the daily email, does not have to. Returns how many it made.
+ */
+export async function warmReportPhotos(sinceHours = 48, max = 500): Promise<number> {
+  const rows = await db
+    .select({ path: media.path })
+    .from(media)
+    .where(and(eq(media.kind, 'PHOTO'), gte(media.createdAt, new Date(Date.now() - sinceHours * 60 * 60_000))))
+    .orderBy(desc(media.createdAt))
+    .limit(max)
+  let made = 0
+  for (const { path: relPath } of rows) {
+    if (fs.existsSync(reportCachePath(relPath))) continue
+    const full = path.resolve(config.uploadDir, relPath)
+    if (!fs.existsSync(full)) continue
+    try {
+      const { data } = await makeReportJpeg(full)
+      await saveReportCopy(relPath, data)
+      made++
+    } catch {
+      // Unreadable photo: the report shows it as such, as before.
+    }
+  }
+  return made
 }
 
 /** Prepares every photo of these checks (a few at a time, to keep memory in check). */
@@ -772,7 +816,7 @@ function buildCheckSheet(check: CrystalReportCheck, data: CrystalReportBatchData
                     { width: 'auto', text: humanize(exc.status), fontSize: 8, bold: true, color: C.warn }
                   ]
                 },
-                ...(exc.reading ? [{ text: exc.reading, fontSize: 9, bold: true, color: C.text, margin: [0, 3, 0, 0] as [number, number, number, number] }] : []),
+                ...(exc.reading ? [{ text: /^(Pass|Fail)/.test(exc.reading) ? `Result: ${exc.reading}` : exc.reading, fontSize: 9, bold: true, color: C.text, margin: [0, 3, 0, 0] as [number, number, number, number] }] : []),
                 ...(exc.remark ? [{ text: exc.remark, fontSize: 8.5, color: C.text, margin: [0, 3, 0, 0] as [number, number, number, number] }] : []),
                 { text: `Reported ${formatDateTime(exc.createdAt)}`, fontSize: 7.5, color: C.muted, margin: [0, 4, 0, 0] }
               ]

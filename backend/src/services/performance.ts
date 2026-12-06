@@ -1,8 +1,9 @@
-import { and, eq, gte, inArray, lt, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, exists, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '../db/client'
-import { departments, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
+import { activities, departments, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
 import { checkScopeWhere, departmentScope, scopedWorkerIds, workerScopeWhere, type DepartmentScope } from './departmentScope'
-import { addDays, dateKey, startOfDay, weekdayOf } from '../lib/time'
+import { addDays, dateKey, localParts, startOfDay, weekdayOf } from '../lib/time'
+import { notTestAccount } from './testAccounts'
 
 /**
  * Worker performance: how many checks a worker was given, how many they did, and the score that
@@ -42,7 +43,7 @@ export interface PerformanceFilters {
   workerId?: string | string[]
   machineId?: string | string[]
   shiftId?: string | string[]
-  activityId?: string
+  activityId?: string | string[]
   jobId?: string
   jobNo?: string
   /** Only checks of this department: the department of the work recorded on the check, not the worker's own. */
@@ -76,6 +77,28 @@ export interface WorkerPerformance {
 /** One id or any of several. */
 const matches = (column: Parameters<typeof eq>[0], v: string | string[]) => (Array.isArray(v) ? inArray(column, v) : eq(column, v))
 
+/** The page's filters without its dates, as the weekly and overall scores use them too. */
+export type WorkFilters = Pick<PerformanceFilters, 'workerId' | 'machineId' | 'shiftId' | 'activityId' | 'departmentId' | 'jobNo'>
+
+/** A filter on the work itself (not on who did it) is set: only workers with such checks are listed. */
+const filtersWork = (f: WorkFilters) => !!(f.machineId?.length || f.shiftId?.length || f.activityId?.length || f.departmentId?.length || f.jobNo)
+
+/** The checks of the chosen departments, machines, shifts, check types and PO No. */
+function workConditions(f: WorkFilters): SQL[] {
+  const where: SQL[] = []
+  if (f.departmentId?.length) where.push(matches(qualityChecks.departmentId, f.departmentId))
+  if (f.machineId?.length) where.push(matches(qualityChecks.machineId, f.machineId))
+  if (f.shiftId?.length) where.push(matches(qualityChecks.shiftId, f.shiftId))
+  if (f.activityId?.length) where.push(matches(qualityChecks.activityId, f.activityId))
+  if (f.jobNo) {
+    const wanted = f.jobNo.trim().toLowerCase()
+    where.push(
+      sql`(lower(trim(coalesce(${qualityChecks.jobNo}, ''))) = ${wanted} or exists (select 1 from ${jobs} where ${jobs.id} = ${qualityChecks.jobId} and lower(trim(${jobs.jobNo})) = ${wanted}))`
+    )
+  }
+  return where
+}
+
 function conditions(f: PerformanceFilters): SQL {
   const where: SQL[] = [
     gte(qualityChecks.scheduledAt, f.from),
@@ -85,24 +108,18 @@ function conditions(f: PerformanceFilters): SQL {
     sql`${qualityChecks.status} <> 'EXCUSED'`
   ]
   if (f.workerId?.length) where.push(matches(qualityChecks.workerId, f.workerId))
-  if (f.departmentId?.length) where.push(matches(qualityChecks.departmentId, f.departmentId))
-  if (f.machineId?.length) where.push(matches(qualityChecks.machineId, f.machineId))
-  if (f.shiftId?.length) where.push(matches(qualityChecks.shiftId, f.shiftId))
-  if (f.activityId) where.push(eq(qualityChecks.activityId, f.activityId))
+  // Test accounts are left out of every list and total; only a test account's own score (its app) shows it.
+  else where.push(notTestAccount(qualityChecks.workerId))
+  where.push(...workConditions(f))
   if (f.jobId) where.push(eq(qualityChecks.jobId, f.jobId))
   // A Manager's scope: their checks, of their workers.
   if (f.where) where.push(f.where)
   if (f.workerIds) where.push(inArray(qualityChecks.workerId, f.workerIds.length ? f.workerIds : ['00000000-0000-0000-0000-000000000000']))
-  if (f.jobNo) {
-    const wanted = f.jobNo.trim().toLowerCase()
-    where.push(
-      sql`(lower(trim(coalesce(${qualityChecks.jobNo}, ''))) = ${wanted} or exists (select 1 from ${jobs} where ${jobs.id} = ${qualityChecks.jobId} and lower(trim(${jobs.jobNo})) = ${wanted}))`
-    )
-  }
   return and(...where)!
 }
 
-export const rate = (done: number, assigned: number) => (assigned ? Math.round((done / assigned) * 100) : 100)
+// Rounded down, so any missed check shows: 1,085 of 1,089 is 99 (score -1), never a rounded-up 100.
+export const rate = (done: number, assigned: number) => (assigned ? Math.floor((done * 100) / assigned) : 100)
 
 /**
  * Completion % minus 100: 8 of 10 done is -20, everything done is 0, nothing done is -100, and a
@@ -187,13 +204,18 @@ export async function performanceOf(workerId: string, filters: Omit<PerformanceF
 }
 
 /**
- * Values for the filter dropdowns: the active machines and shifts, every department and every
- * worker. `scope` is sent back for older app builds that still read it.
+ * Values for the filter dropdowns: the active machines and shifts, the check types (an inactive one
+ * only when it has checks, as those still count in the scores), every department and every worker. `scope` is sent back for older app builds that still read it.
  */
 export async function performanceFilterValues(scope: PerformanceScope) {
-  const [machineRows, shiftRows, departmentRows, workerRows] = await Promise.all([
+  const [machineRows, shiftRows, activityRows, departmentRows, workerRows] = await Promise.all([
     db.select({ id: machines.id, name: machines.name }).from(machines).where(eq(machines.isActive, true)).orderBy(machines.name),
     db.select({ id: shifts.id, name: shifts.name }).from(shifts).where(eq(shifts.isActive, true)).orderBy(shifts.name),
+    db
+      .select({ id: activities.id, name: activities.name, isActive: activities.isActive })
+      .from(activities)
+      .where(or(eq(activities.isActive, true), exists(db.select({ id: qualityChecks.id }).from(qualityChecks).where(eq(qualityChecks.activityId, activities.id)))))
+      .orderBy(desc(activities.isActive), activities.name),
     db
       .select({ id: departments.id, name: departments.name })
       .from(departments)
@@ -202,10 +224,63 @@ export async function performanceFilterValues(scope: PerformanceScope) {
     db
       .select({ id: users.id, name: users.name, employeeId: users.employeeId, departmentId: users.departmentId })
       .from(users)
-      .where(and(eq(users.role, 'WORKER'), workerScopeWhere(scope)))
+      .where(and(eq(users.role, 'WORKER'), eq(users.isTestAccount, false), workerScopeWhere(scope)))
       .orderBy(users.name)
   ])
-  return { machines: machineRows, shifts: shiftRows, departments: departmentRows, workers: workerRows, scope }
+  return { machines: machineRows, shifts: shiftRows, activities: activityRows, departments: departmentRows, workers: workerRows, scope }
+}
+
+// ------------------------------------------------------------------------------- today by hour
+
+export interface HourSlot {
+  /** Plant-local hour, 0-23. */
+  hour: number
+  /** Completed + exceptions. */
+  done: number
+  missed: number
+  /** Still open inside its window, or not due yet. */
+  open: number
+}
+
+/**
+ * Each worker's checks of one plant day, grouped by the hour they were due: the Dashboard's
+ * "today's checks" strip. Same rules as the score (a check open past its window is missed; excused
+ * ones are left out), with the page's filters. Only hours that had checks are listed.
+ */
+export async function hourlyChecks(day: Date, scope?: PerformanceScope, filters: WorkFilters = {}) {
+  const from = startOfDay(day)
+  const where = conditions({ from, to: addDays(from, 1), ...filters, ...(await scopeFilters(scope)) })
+  const rows = await db
+    .select({
+      workerId: qualityChecks.workerId,
+      at: qualityChecks.scheduledAt,
+      state: sql<'done' | 'missed' | 'open'>`case
+        when ${qualityChecks.status} in ('COMPLETED', 'EXCEPTION') then 'done'
+        when ${qualityChecks.status} = 'MISSED' or ${qualityChecks.windowEndsAt} < now() then 'missed'
+        else 'open' end`
+    })
+    .from(qualityChecks)
+    .where(where)
+  const byWorker = new Map<string, Map<number, HourSlot>>()
+  const lastMissed = new Map<string, Date>()
+  for (const r of rows) {
+    const id = r.workerId!
+    const hour = localParts(r.at).hour
+    const hours = byWorker.get(id) ?? new Map<number, HourSlot>()
+    byWorker.set(id, hours)
+    const slot = hours.get(hour) ?? { hour, done: 0, missed: 0, open: 0 }
+    hours.set(hour, slot)
+    slot[r.state]++
+    if (r.state === 'missed' && (!lastMissed.has(id) || lastMissed.get(id)! < r.at)) lastMissed.set(id, r.at)
+  }
+  return {
+    day: dateKey(from),
+    workers: [...byWorker].map(([workerId, hours]) => ({
+      workerId,
+      hours: [...hours.values()].sort((a, b) => a.hour - b.hour),
+      lastMissedAt: lastMissed.get(workerId) ?? null
+    }))
+  }
 }
 
 // ------------------------------------------------------------------------------- weekly report
@@ -242,26 +317,39 @@ const dayScore = (w: WorkerPerformance | undefined): DayScore => {
  * counts and score as the Performance page. The week score is worked out from the whole week's
  * checks (not an average of the days), so a busy day weighs more than a quiet one.
  */
-/** `onlyWorkerId`: one worker's own week (the worker app); without it every worker (Admins). */
-export async function weeklyScores(anyDay: Date, onlyWorkerId?: string, scope?: PerformanceScope) {
+/**
+ * `onlyWorkerId`: one worker's own week (the worker app); without it every worker (Admins), or those
+ * the Performance page's `filters` choose.
+ */
+export async function weeklyScores(anyDay: Date, onlyWorkerId?: string, scope?: PerformanceScope, filters: WorkFilters = {}) {
   const day = startOfDay(anyDay)
-  const limit = await scopeFilters(scope)
+  const limit = { ...filters, workerId: onlyWorkerId ?? filters.workerId, ...(await scopeFilters(scope)) }
   const sunday = addDays(day, -weekdayOf(day))
   const days = Array.from({ length: 7 }, (_, i) => addDays(sunday, i))
   const [daily, week, people] = await Promise.all([
-    Promise.all(days.map((d) => workerPerformance({ from: d, to: addDays(d, 1), workerId: onlyWorkerId, ...limit }))),
-    workerPerformance({ from: sunday, to: addDays(sunday, 7), workerId: onlyWorkerId, ...limit }),
+    Promise.all(days.map((d) => workerPerformance({ from: d, to: addDays(d, 1), ...limit }))),
+    workerPerformance({ from: sunday, to: addDays(sunday, 7), ...limit }),
     db
       .select({ id: users.id, name: users.name, employeeId: users.employeeId, isActive: users.isActive, department: departments.name })
       .from(users)
       .leftJoin(departments, eq(departments.id, users.departmentId))
-      .where(onlyWorkerId ? eq(users.id, onlyWorkerId) : and(eq(users.role, 'WORKER'), scope ? workerScopeWhere(scope) : undefined))
+      .where(
+        onlyWorkerId
+          ? eq(users.id, onlyWorkerId)
+          : and(
+              eq(users.role, 'WORKER'),
+              eq(users.isTestAccount, false),
+              scope ? workerScopeWhere(scope) : undefined,
+              filters.workerId?.length ? matches(users.id, filters.workerId) : undefined
+            )
+      )
   ])
   const byDay = daily.map((r) => new Map(r.workers.map((w) => [w.workerId, w])))
   const byWeek = new Map(week.workers.map((w) => [w.workerId, w]))
   const rows = people
-    // Every active worker; a disabled one only when they had checks this week.
-    .filter((p) => p.isActive || byWeek.has(p.id))
+    // Every active worker; a disabled one only when they had checks this week. With a filter on the
+    // work, only those with such checks.
+    .filter((p) => (p.isActive && !filtersWork(filters)) || byWeek.has(p.id))
     .map((p) => ({
       workerId: p.id,
       name: p.name,
@@ -283,28 +371,41 @@ export async function weeklyScores(anyDay: Date, onlyWorkerId?: string, scope?: 
  * score as the Performance page (one sum over all of it, not an average of days or weeks). `since` is
  * the plant date of the worker's first check (null when they have none yet).
  */
-/** `onlyWorkerId`: one worker's own score (the worker app); without it every worker (Admins). */
-export async function overallScores(onlyWorkerId?: string, now = new Date(), scope?: PerformanceScope) {
+/**
+ * `onlyWorkerId`: one worker's own score (the worker app); without it every worker (Admins), or those
+ * the Performance page's `filters` choose (`since` is then their first check that matches).
+ */
+export async function overallScores(onlyWorkerId?: string, now = new Date(), scope?: PerformanceScope, filters: WorkFilters = {}) {
   const to = addDays(startOfDay(now), 1)
-  const limit = await scopeFilters(scope)
+  const limit = { ...filters, workerId: onlyWorkerId ?? filters.workerId, ...(await scopeFilters(scope)) }
   const [all, firsts, people] = await Promise.all([
-    workerPerformance({ from: new Date(0), to, workerId: onlyWorkerId, ...limit }),
+    workerPerformance({ from: new Date(0), to, ...limit }),
     db
       .select({ workerId: qualityChecks.workerId, first: sql<Date>`min(${qualityChecks.scheduledAt})` })
       .from(qualityChecks)
-      .where(and(onlyWorkerId ? eq(qualityChecks.workerId, onlyWorkerId) : sql`${qualityChecks.workerId} is not null`, limit.where))
+      .where(and(onlyWorkerId ? eq(qualityChecks.workerId, onlyWorkerId) : sql`${qualityChecks.workerId} is not null`, limit.where, ...workConditions(filters)))
       .groupBy(qualityChecks.workerId),
     db
       .select({ id: users.id, name: users.name, employeeId: users.employeeId, isActive: users.isActive, department: departments.name })
       .from(users)
       .leftJoin(departments, eq(departments.id, users.departmentId))
-      .where(onlyWorkerId ? eq(users.id, onlyWorkerId) : and(eq(users.role, 'WORKER'), scope ? workerScopeWhere(scope) : undefined))
+      .where(
+        onlyWorkerId
+          ? eq(users.id, onlyWorkerId)
+          : and(
+              eq(users.role, 'WORKER'),
+              eq(users.isTestAccount, false),
+              scope ? workerScopeWhere(scope) : undefined,
+              filters.workerId?.length ? matches(users.id, filters.workerId) : undefined
+            )
+      )
   ])
   const byWorker = new Map(all.workers.map((w) => [w.workerId, w]))
   const since = new Map(firsts.map((f) => [f.workerId, f.first ? dateKey(new Date(f.first)) : null]))
   return people
-    // Every active worker; a disabled one only when they have checks.
-    .filter((p) => p.isActive || byWorker.has(p.id))
+    // Every active worker; a disabled one only when they have checks. With a filter on the work, only
+    // those with such checks.
+    .filter((p) => (p.isActive && !filtersWork(filters)) || byWorker.has(p.id))
     .map((p) => ({
       workerId: p.id,
       name: p.name,

@@ -12,6 +12,7 @@ import {
   stopVideoWork,
   videoOptimizationEnabled
 } from '../../services/mediaOptimizer'
+import { warmReportPhotos } from '../../services/crystalReportPdf'
 import { onShutdown } from '../shared/lifecycle'
 
 /**
@@ -58,6 +59,26 @@ void releaseAbandonedVideos()
   .then(kick)
   .catch((err) => console.error('Media clean-up failed', err))
 setInterval(kick, 60_000)
+
+/**
+ * Report-sized copies of new photos (services/reportPhotoCache.ts), made in the background so PDF
+ * reports, the daily email first of all, find them ready. Every 10 minutes, after the videos.
+ */
+let warming = false
+async function warm() {
+  if (warming) return
+  warming = true
+  try {
+    const made = await warmReportPhotos()
+    if (made) logEvent('info', 'report_photos_prepared', { count: made })
+  } catch (err) {
+    console.error('Preparing report photos failed', err)
+  } finally {
+    warming = false
+  }
+}
+setTimeout(() => void warm(), 60_000)
+setInterval(() => void warm(), 10 * 60_000)
 setInterval(() => void cleanOldTempFiles().catch((err) => console.error('Media clean-up failed', err)), 60 * 60_000)
 
 const health = http.createServer(async (req, res) => {

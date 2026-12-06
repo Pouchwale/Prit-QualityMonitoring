@@ -17,6 +17,7 @@ import { JobScreen } from '../screens/JobScreen'
 import { BreakdownScreen } from '../screens/BreakdownScreen'
 import { dismissKeyboard } from '../utils/keyboard'
 import { WorkerFeaturesContext, featuresOf } from './features'
+import { useMissedNotices } from './useMissedNotices'
 
 /** How often the open app tells the server it is on company Wi-Fi (Company Wi-Fi rule). */
 const PRESENCE_EVERY_MS = 2 * 60_000
@@ -59,6 +60,9 @@ export const WorkerApp: React.FC<{ profile: Profile; onLogout: () => Promise<voi
   const [breakdownOpen, setBreakdownOpen] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [leaveForm, setLeaveForm] = useState(false)
+
+  // A task the Super Admin marked as missed: a popup with the reason.
+  useMissedNotices(() => setRefreshKey((k) => k + 1))
 
   // The Super Admin switched Leave off while it was open: leave the tab (and any half-filled form).
   useEffect(() => {

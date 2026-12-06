@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { downloadPost, errorText } from '../../lib/api'
 import { Button } from '../../components/common/Button'
-import { Field, FormError, TextInput } from '../../components/common/Form'
+import { Field, FormError, Select, TextInput } from '../../components/common/Form'
 import { Modal } from '../../components/common/Modal'
 
 /**
@@ -13,10 +13,12 @@ export const ExportPasswordsModal: React.FC<{ isOpen: boolean; onClose: () => vo
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [only, setOnly] = useState<'' | 'IPQC'>('')
 
   useEffect(() => {
     setConfirmPassword('')
     setError(null)
+    setOnly('')
   }, [isOpen])
 
   const submit = async (e: React.SyntheticEvent) => {
@@ -25,7 +27,11 @@ export const ExportPasswordsModal: React.FC<{ isOpen: boolean; onClose: () => vo
     setLoading(true)
     setError(null)
     try {
-      await downloadPost('/api/users/passwords/export', { confirmPassword }, 'user-credentials.pdf')
+      await downloadPost(
+        '/api/users/passwords/export',
+        only ? { confirmPassword, only } : { confirmPassword },
+        only ? 'ipqc-credentials.pdf' : 'user-credentials.pdf'
+      )
       setConfirmPassword('')
       onClose()
     } catch (err) {
@@ -59,6 +65,12 @@ export const ExportPasswordsModal: React.FC<{ isOpen: boolean; onClose: () => vo
           <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-accent" aria-hidden />
           <span>Confirm it is you. This export is recorded in the audit log. Keep the file private and delete it after use.</span>
         </div>
+        <Field label="Accounts">
+          <Select value={only} onChange={(e) => setOnly(e.target.value as '' | 'IPQC')}>
+            <option value="">Every account</option>
+            <option value="IPQC">IPQC workers only</option>
+          </Select>
+        </Field>
         <Field label="Your password" required>
           <TextInput type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="current-password" autoFocus />
         </Field>

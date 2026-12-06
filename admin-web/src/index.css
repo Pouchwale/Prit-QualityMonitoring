@@ -37,7 +37,8 @@
   --radius-xl: 20px;
 
   /* Surfaces */
-  --color-canvas: #F6F6F7;
+  /* A white page, like the PouchWale tools: the stamp cards carry the structure. */
+  --color-canvas: #FFFFFF;
   --color-surface: #FFFFFF;
   --color-subtle: #F1F1F3;
   /* Footer strip of modals, drawers and dialogs */
@@ -67,20 +68,20 @@
   --color-inverse-secondary: #4A4A4A;
   --color-media: #111111;
 
-  /* App chrome: the ink sidebar, the white header, and the backdrop behind dialogs */
+  /* App chrome: the yellow sidebar (the current page a black pill), the white header, and the backdrop behind dialogs */
   --color-chrome: #FFFFFF;
-  --color-sidebar: #111111;
-  --color-sidebar-ink: #FFFFFF;
-  --color-sidebar-muted: #B8B8B8;
-  --color-sidebar-hover: #2A2A2A;
-  --color-sidebar-line: #3A3A3A;
-  --color-sidebar-active: #FFFFFF;
-  --color-sidebar-active-ink: #111111;
-  --color-sidebar-active-icon: #D52A6C;
+  --color-sidebar: #F3E33F;
+  --color-sidebar-ink: #111111;
+  --color-sidebar-muted: #3D3A12;
+  --color-sidebar-hover: #E8D72E;
+  --color-sidebar-line: #D9C92A;
+  --color-sidebar-active: #111111;
+  --color-sidebar-active-ink: #FFFFFF;
+  --color-sidebar-active-icon: #FFFFFF;
   --color-scrim: #111111;
 
   /* Table header strip, dialog header band and row hover */
-  --color-table-head: #ECECEF;
+  --color-table-head: #F3E33F;
   --color-row-hover: #F7F7F8;
 
   /* Status (text on white or on the matching -bg passes 4.5:1) */
@@ -170,8 +171,16 @@
   }
 
   /* Elevation: hard offset shadows with no blur */
-  --shadow-card: 4px 4px 0 0 #111111;
-  --shadow-pop: 6px 6px 0 0 #111111;
+  --shadow-card: 5px 5px 0 0 #111111;
+  --shadow-pop: 7px 7px 0 0 #111111;
+}
+
+/* The page header band (PageHeader.tsx): one brand colour per module. Plain variables, not theme
+   tokens, so Tailwind always outputs them (they are only read through an inline style). */
+:root {
+  --color-band-pink: #FE4587;
+  --color-band-blue: #149EDA;
+  --color-band-orange: #FF561D;
 }
 
 @layer base {
@@ -182,6 +191,7 @@
     background-color: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    font-weight: 500;
     font-size: 15px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -258,9 +268,67 @@
   .card {
     background-color: var(--color-surface);
     border: 2px solid var(--color-line-strong);
-    border-radius: 12px;
+    border-radius: 14px;
     box-shadow: var(--shadow-card);
   }
+}
+
+/* Outside the layers, so the page's own spacing utilities (space-y-*) cannot undo the band's margins. */
+@media screen {
+  /*
+   * The page header band (PageHeader.tsx): a full-width brand colour field under the header, with a
+   * zigzag heat-seal edge at the bottom. It reaches the edges of the content area (the main padding
+   * is 12 / 20 / 24px), and up to the header when it is the page's first part.
+   */
+  .page-band {
+    position: relative;
+    background-color: var(--band);
+    margin: 0 -12px 14px;
+    padding: 22px 12px 26px;
+  }
+  .page-band::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 8px;
+    background:
+      linear-gradient(135deg, var(--color-canvas) 25%, transparent 25%) 0 0 / 16px 16px repeat-x,
+      linear-gradient(225deg, var(--color-canvas) 25%, transparent 25%) 0 0 / 16px 16px repeat-x;
+    transform: scaleY(-1);
+  }
+  /* Buttons on the band are white stamps, so a pink button never vanishes on a pink band. */
+  .page-band-actions > button:not(:disabled),
+  .page-band-actions > * > button:not(:disabled) {
+    background-color: #ffffff;
+    color: #111111;
+    border: 2px solid #111111;
+    box-shadow: 3px 3px 0 0 #111111;
+  }
+  .page-band-actions > button:not(:disabled):hover,
+  .page-band-actions > * > button:not(:disabled):hover {
+    background-color: #f3e33f;
+  }
+  @media (min-width: 640px) {
+    .page-band { margin: 0 -20px 18px; padding: 28px 20px 32px; }
+  }
+  @media (min-width: 1024px) {
+    .page-band { margin: 0 -24px 20px; padding: 30px 24px 34px; }
+  }
+  .page-enter > :first-child > .page-band:first-child,
+  .page-enter > :first-child > :first-child > .page-band:first-child { margin-top: -12px; }
+  @media (min-width: 640px) {
+    .page-enter > :first-child > .page-band:first-child,
+    .page-enter > :first-child > :first-child > .page-band:first-child { margin-top: -20px; }
+  }
+  @media (min-width: 1024px) {
+    .page-enter > :first-child > .page-band:first-child,
+    .page-enter > :first-child > :first-child > .page-band:first-child { margin-top: -24px; }
+  }
+}
+
+@layer components {
 
   /*
    * Data tables (design-system/MASTER.md "Tables"): compact rows, quiet uppercase headers that stay
@@ -323,70 +391,83 @@
   :root[data-theme='dark'] {
     color-scheme: dark;
 
-    --color-canvas: #111111;
-    --color-chrome: #111111;
-    --color-sidebar: #111111;
-    --color-surface: #1C1C1C;
-    --color-subtle: #2A2A2A;
-    --color-panel: #1C1C1C;
-    --color-line: #333333;
-    --color-line-strong: #767676;
-    --color-sidebar-hover: #2A2A2A;
-    --color-sidebar-line: #333333;
+    /* Layers: the sidebar darkest, then the page, the header and the cards. */
+    --color-canvas: #0E0E10;
+    --color-chrome: #141417;
+    --color-sidebar: #09090B;
+    --color-surface: #17171B;
+    --color-subtle: #222228;
+    --color-panel: #141417;
+    /* Quiet edges: the stamp shape stays, without bright grey boxes everywhere. */
+    --color-line: #2A2A31;
+    --color-line-strong: #3F3F48;
+    --color-sidebar-hover: #19191D;
+    --color-sidebar-line: #232329;
+    /* Dark sidebar; the current page is a yellow pill. */
+    --color-sidebar-ink: #F2F2F4;
+    --color-sidebar-muted: #A9A9B3;
+    --color-sidebar-active: #F3E33F;
+    --color-sidebar-active-ink: #111111;
+    --color-sidebar-active-icon: #111111;
+    /* Header bands a step deeper, so they do not glare on the dark page. */
+    --color-band-pink: #C2245F;
+    --color-band-blue: #0C6F9C;
+    --color-band-orange: #C2410C;
     --color-scrim: #000000;
 
-    --color-ink: #FFFFFF;
-    --color-ink-secondary: #E6E6E6;
-    --color-ink-muted: #C9C9C9;
-    --color-ink-faint: #A8A8A8;
+    --color-ink: #F2F2F4;
+    --color-ink-secondary: #DCDCE0;
+    --color-ink-muted: #A9A9B3;
+    --color-ink-faint: #8A8A94;
 
-    --color-accent: #FF7BAA;
+    --color-accent: #FF6F9F;
     --color-accent-strong: #FFB5D1;
-    --color-accent-soft: #3A1626;
-    --color-accent-line: #7A2A4C;
+    --color-accent-soft: #2A1520;
+    --color-accent-line: #6A2A45;
 
-    --color-success: #5CC593;
-    --color-success-bg: #13241C;
-    --color-success-line: #224232;
+    /* Status: a faint tint behind bright text, never the muddy brown and olive fills. */
+    --color-success: #5FD3A0;
+    --color-success-bg: #12201A;
+    --color-success-line: #2C6B4E;
 
-    --color-due: #9CD9EE;
-    --color-due-bg: #11262F;
-    --color-due-line: #1F4B5E;
+    --color-due: #6CC8EE;
+    --color-due-bg: #0F1C23;
+    --color-due-line: #245A72;
 
-    --color-missed: #FFB59A;
-    --color-missed-bg: #33180E;
-    --color-missed-line: #6B2F19;
+    --color-missed: #FF8A5C;
+    --color-missed-bg: #241410;
+    --color-missed-line: #7A3720;
 
-    --color-exception: #FAF1A6;
-    --color-exception-bg: #2E2A0C;
-    --color-exception-line: #6B5F00;
+    --color-exception: #F3E33F;
+    --color-exception-bg: #1F1D10;
+    --color-exception-line: #6E6516;
 
-    --color-failed: #FFB59A;
-    --color-failed-bg: #33180E;
-    --color-failed-line: #6B2F19;
+    --color-failed: #FF8A5C;
+    --color-failed-bg: #241410;
+    --color-failed-line: #7A3720;
 
-    --color-chart-completed: #3FA97B;
-    --color-chart-missed: #FF561D;
+    --color-chart-completed: #3FB884;
+    --color-chart-missed: #FF6A33;
     --color-chart-exception: #F3E33F;
-    --color-chart-open: #8A8A8A;
+    --color-chart-open: #7C7C86;
     --color-chart-primary: #FE4587;
-    --color-chart-grid: #2A2A2A;
+    --color-chart-grid: #26262C;
 
     --color-accent-fill: #D52A6C;
     --color-accent-fill-hover: #B31F58;
     --color-danger-fill: #C23408;
     --color-danger-fill-hover: #A32B06;
 
-    --color-inverse: #2A2A2A;
-    --color-inverse-secondary: #4A4A4A;
-    --color-media: #060606;
+    --color-inverse: #2A2A31;
+    --color-inverse-secondary: #4A4A52;
+    --color-media: #050506;
 
-    --color-table-head: #2A2A2A;
-    --color-row-hover: #242424;
+    --color-table-head: #1E1E23;
+    --color-row-hover: #1D1D22;
 
-    /* Hard offset shadows in a quiet graphite on the dark canvas. */
-    --shadow-card: 4px 4px 0 0 #3A3A3A;
-    --shadow-pop: 6px 6px 0 0 #4A4A4A;
+    /* A short black offset: depth without a glowing grey edge. */
+    --shadow-card: 3px 3px 0 0 #000000;
+    --shadow-pop: 6px 6px 0 0 #000000;
   }
 
   :root[data-theme='dark'] ::selection {
@@ -723,5 +804,17 @@
   .card {
     border-width: 1px;
     box-shadow: none;
+  }
+  .page-band {
+    background: none !important;
+    margin: 0 0 12px !important;
+    padding: 0 !important;
+  }
+  .page-band::after {
+    display: none;
+  }
+  .page-band,
+  .page-band * {
+    color: #000000 !important;
   }
 }
