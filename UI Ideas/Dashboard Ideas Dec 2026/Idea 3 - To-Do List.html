@@ -1,0 +1,34 @@
+﻿<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.cols { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
+.item { display: grid; grid-template-columns: 54px 1fr auto; gap: 14px; align-items: center; padding: 14px 18px; border-bottom: 2px solid #DEDEE3; }
+.item:last-child { border-bottom: 0; }
+.ic { width: 54px; height: 54px; border-radius: 50%; border: 2px solid #111; display: grid; place-content: center; font-size: 24px; }
+.t { font-weight: 900; font-size: 16px; } .d { font-size: 13.5px; margin-top: 2px; }
+.btn { border: 2px solid #111; border-radius: 999px; padding: 8px 16px; font-weight: 900; font-size: 12.5px; text-transform: uppercase; background: #fff; box-shadow: 2px 2px 0 #111; white-space: nowrap; }
+.btn.p { background: #D52A6C; color: #fff; }
+.side { padding: 18px; display: grid; gap: 14px; }
+.score { text-align: center; padding: 6px 0 2px; }
+.ring { width: 150px; height: 150px; border-radius: 50%; margin: 0 auto; background: conic-gradient(#1FA35B 0 94%, #E0284A 94% 100%); display: grid; place-content: center; border: 2px solid #111; }
+.ring > div { width: 112px; height: 112px; border-radius: 50%; background: #fff; border: 2px solid #111; display: grid; place-content: center; }
+.line { display: flex; justify-content: space-between; font-weight: 800; font-size: 14px; padding: 6px 0; border-bottom: 1px solid #DEDEE3; }
+.done { opacity: .55; text-decoration: line-through; }
+</style></head><body>
+<div class="note"><b>IDEA 3</b> To-Do List: aankda nahi, "aaje mare shu karvanu chhe" ni yaadi. Darek line par seedhu button. Kaam thai jaay etle ✔.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Aaje dhyan aapo</h1><div class="sub">13/12/2026 · 5 kaam baki · 1 puru</div></div>
+<div class="wrap"><div class="cols">
+  <div class="card">
+    <div class="item"><div class="ic" style="background:#FFE1E6">🚫</div><div><div class="t">rudrakumar.h e aaje ek pan check nathi karyo</div><div class="d muted">17 ma thi 17 missed · leave ke day-off nathi · app pan nathi kholi</div></div><div style="display:flex;gap:8px"><span class="btn">Leave muko</span><span class="btn p">Checks juo</span></div></div>
+    <div class="item"><div class="ic" style="background:#FFE1E6">⏰</div><div><div class="t">krishn.s na 5 checks missed</div><div class="d muted">12:30, 14:00, 14:30, 16:30, 17:00 · star-2, star-3</div></div><div style="display:flex;gap:8px"><span class="btn p">Checks juo</span></div></div>
+    <div class="item"><div class="ic" style="background:#FFF4C2">📶</div><div><div class="t">Sinha Ankit no phone network 40 vaar gumaavyo</div><div class="d muted">sauthi lambu 09:41 – 09:57 (16 min) · error: server sudhi pahonchtu nathi</div></div><div style="display:flex;gap:8px"><span class="btn">Network Log</span></div></div>
+    <div class="item"><div class="ic" style="background:#FFF4C2">⚠️</div><div><div class="t">Exception bahu vadhu: 450 (fakt 89 completed)</div><div class="d muted">Sauthi vadhu kaaran: "Machine not running" 312 · "No job" 98</div></div><div style="display:flex;gap:8px"><span class="btn p">Exceptions juo</span></div></div>
+    <div class="item"><div class="ic" style="background:#E6F4FB">📱</div><div><div class="t">2 workers e haju app update nathi lidhi</div><div class="d muted">nileshkumar.v, rudrakumar.h · ek vaar internet par app kholi UPDATE dabavvu</div></div><div style="display:flex;gap:8px"><span class="btn">Yaadi</span></div></div>
+    <div class="item done"><div class="ic" style="background:#DDF5E6">✔</div><div><div class="t">Early Exit request: tarang.d (13:30)</div><div class="d muted">Approve thai gayu · 2 checks excuse thaya</div></div><div></div></div>
+  </div>
+  <div class="card side">
+    <div class="h2">Aaj no score</div>
+    <div class="score"><div class="ring"><div><div class="num" style="font-size:38px;color:#B0122E">−6%</div><div class="muted small">94% done</div></div></div></div>
+    <div><div class="line"><span>Workers</span><span>15</span></div><div class="line"><span>Barabar (0%)</span><span style="color:#0B6B33">9</span></div><div class="line"><span>Dhyan aapo</span><span style="color:#B0122E">6</span></div><div class="line"><span>Missed</span><span style="color:#B0122E">33</span></div><div class="line" style="border:0"><span>Haju khula</span><span>42</span></div></div>
+    <span class="btn" style="text-align:center">Badha workers juo →</span>
+  </div>
+</div></div></body></html>

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, lt, max, ne, notExists, or, sql, type SQL } from 'drizzle-orm'
 import { config } from '../config'
 import { db, withDbRetry } from '../db/client'
 import {
@@ -10,6 +10,7 @@ import {
   departments,
   jobHandovers,
   machineActivities,
+  machineDepartments,
   machines,
   checkExceptions,
   media,
@@ -81,6 +82,7 @@ import {
 } from '../services/uploads'
 import { requestVideoProcessing } from '../services/mediaOptimizer'
 import { overallScores, performanceOf, weeklyScores } from '../services/performance'
+import { workerAwards } from '../services/awards'
 import { markOnNetwork } from '../services/wifiRule'
 import { performanceRange } from './performance'
 import { shiftAt } from '../services/shiftTime'
@@ -120,14 +122,29 @@ async function assertQualityRole(userId: string, module: 'IPQC' | 'QC', checkTyp
  * machines, so a change there or to the worker's role applies on the next request.
  */
 export async function roleMachineIds(userId: string): Promise<string[]> {
-  const [user] = await db.select({ role: users.workerQualityRole }).from(users).where(eq(users.id, userId))
+  const [user] = await db.select({ role: users.workerQualityRole, departmentId: users.departmentId }).from(users).where(eq(users.id, userId))
   const modules = (QUALITY_ROLE_MODULES[user?.role ?? 'IPQC'] ?? ['IPQC']) as ('IPQC' | 'QC')[]
+  // A QC-only worker (Pouch or Lamination) sees only the machines of their own department; a machine
+  // with no department set is open to all, as in Machines settings. IPQC and both-role workers are unchanged.
+  const ownOnly = user?.role === 'QC' && !!user.departmentId
   const rows = await db
     .selectDistinct({ id: machines.id })
     .from(machines)
     .innerJoin(machineActivities, eq(machineActivities.machineId, machines.id))
     .innerJoin(activities, eq(activities.id, machineActivities.activityId))
-    .where(and(eq(machines.isActive, true), eq(activities.isActive, true), inArray(activities.module, modules)))
+    .where(
+      and(
+        eq(machines.isActive, true),
+        eq(activities.isActive, true),
+        inArray(activities.module, modules),
+        ownOnly
+          ? or(
+              notExists(db.select({ x: sql`1` }).from(machineDepartments).where(eq(machineDepartments.machineId, machines.id))),
+              exists(db.select({ x: sql`1` }).from(machineDepartments).where(and(eq(machineDepartments.machineId, machines.id), eq(machineDepartments.departmentId, user!.departmentId!))))
+            )
+          : undefined
+      )
+    )
   return rows.map((r) => r.id)
 }
 
@@ -1175,6 +1192,14 @@ workerRouter.get('/performance/weekly', ownPerformance, async (req, res) => {
 workerRouter.get('/performance/overall', ownPerformance, async (req, res) => {
   const [mine] = await overallScores(req.user!.id)
   res.json({ asOf: dateKey(new Date()), since: mine?.since ?? null, overall: mine?.overall ?? null })
+})
+
+/**
+ * The signed-in worker's streak and awards (services/awards.ts): worked out from their checks, with
+ * the same counts as the scores. Only this worker's own figures, plus how many workers hold each award.
+ */
+workerRouter.get('/awards', ownPerformance, async (req, res) => {
+  res.json(await workerAwards(req.user!.id))
 })
 
 /** Filter options for the history screen: only machines this worker has records for. */

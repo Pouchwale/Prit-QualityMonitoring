@@ -150,7 +150,6 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   const [missing, setMissing] = useState<Record<string, string[]>>({})
   const [missingOverall, setMissingOverall] = useState<string[]>([])
   /** Guided mode: 0 = Check details, 1..N = one reading each, N+1 = Whole check evidence (when the check has it). */
-  const [step, setStep] = useState(0)
 
   // Exception form
   const [reason, setReason] = useState<string | null>(null)
@@ -340,19 +339,6 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     [machinesList, selectedMachineId]
   )
 
-  /**
-   * Guided mode: one reading per screen. Only for a check with 2 or more readings; with 0 or 1 the
-   * form is the one long page as before. Validation, photos, exceptions and submit are unchanged.
-   */
-  const guided = !!form && form.check.canSubmit && mode === 'check' && parameters.length >= 2
-  const hasWholeStep = !!form && (form.activity.requirePhoto || form.activity.requireVideo)
-  const lastStep = parameters.length + (hasWholeStep ? 1 : 0)
-  const stepNow = Math.min(step, lastStep)
-  const goStep = (n: number) => {
-    setStep(Math.max(0, Math.min(n, lastStep)))
-    scroller.current?.scrollTo({ y: 0, animated: false })
-  }
-
   /** After a failed submit: jump to the first card that still needs something. */
   const scrollToFirst = (parameterId: string | null) => {
     const y = parameterId ? cardsTop.current + (cardY.current[parameterId] ?? 0) : 0
@@ -394,13 +380,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     setMissingOverall(overall)
     if (Object.keys(perParameter).length || overall.length) {
       const first = parameters.find((p) => perParameter[p.id])
-      if (guided) {
-        // Guided: open the step that still needs something (details, the first reading, or the whole check).
-        const detailsBad = overall.some((o) => o === 'PO No.' || o === 'Machine' || o === 'Item Code')
-        goStep(detailsBad ? 0 : first ? parameters.indexOf(first) + 1 : lastStep)
-      } else {
-        scrollToFirst(overall.length ? null : (first?.id ?? null))
-      }
+      scrollToFirst(overall.length ? null : (first?.id ?? null))
       explainMissing(perParameter, overall)
       return
     }
@@ -905,32 +885,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                   {activity.name}
                 </Text>
                 <Text className="mt-1 text-[15px] text-ink-secondary">{startedBy}</Text>
-                {check.canSubmit && guided ? (
-                  <View className="mt-5 items-center">
-                    <View className="flex-row flex-wrap justify-center gap-2" accessibilityRole="tablist">
-                      {parameters.map((p, i) => {
-                        const current = stepNow === i + 1
-                        const done = isDone(p, values[p.id] ?? '', na[p.id] ?? null, media)
-                        return (
-                          <Pressable
-                            key={p.id}
-                            onPress={() => goStep(i + 1)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Reading ${i + 1}: ${p.name}`}
-                            accessibilityState={{ selected: current }}
-                            className={`h-9 w-9 items-center justify-center rounded-full border-2 border-ink ${current ? 'bg-pw-pink' : done ? 'bg-pw-yellow' : 'bg-surface'}`}
-                          >
-                            <Text className={`text-[14px] font-bold ${current ? 'text-white' : 'text-ink'}`}>{i + 1}</Text>
-                          </Pressable>
-                        )
-                      })}
-                    </View>
-                    <Text className="mt-2 text-[14px] font-medium text-ink-muted" accessibilityLiveRegion="polite">
-                      {stepNow === 0 ? `Check details · ${doneCount} of ${parameters.length} readings done` : stepNow <= parameters.length ? `Reading ${stepNow} of ${parameters.length}` : 'Whole check'}
-                    </Text>
-                  </View>
-                ) : null}
-                {check.canSubmit && !guided && parameters.length > 0 ? (
+                {check.canSubmit && parameters.length > 0 ? (
                   <View className="mt-5">
                     <ProgressBar done={doneCount} total={parameters.length} label={`${doneCount} of ${parameters.length} done`} />
                   </View>
@@ -954,7 +909,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                 />
               ) : (
                 <View className="gap-7">
-                  {!guided || stepNow === 0 ? <View>
+                  <View>
                     <SectionHeader title="Check details" />
                     {detailsGroup}
                     <Text className="mt-2 px-4 text-[13px] text-ink-muted">{detailsHelp}</Text>
@@ -963,13 +918,13 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                         {`${skippedNames.join(', ')} is not needed for FGLA / FGSL items.`}
                       </Text>
                     ) : null}
-                  </View> : null}
+                  </View>
 
-                  {parameters.length > 0 && (!guided || (stepNow >= 1 && stepNow <= parameters.length)) && (
+                  {parameters.length > 0 && (
                     <View onLayout={(e) => (cardsTop.current = e.nativeEvent.layout.y)}>
-                      <SectionHeader title={guided ? `Reading ${stepNow} of ${parameters.length}` : 'Readings'} detail={guided ? undefined : `${parameters.length}`} />
+                      <SectionHeader title="Readings" detail={`${parameters.length}`} />
                       <View className="gap-3">
-                        {parameters.map((p, index) => guided && index !== stepNow - 1 ? null : (
+                        {parameters.map((p, index) => (
                           <ParameterCard
                             key={p.id}
                             parameter={p}
@@ -1014,7 +969,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                     </View>
                   )}
 
-                  {showOverallEvidence && (!guided || stepNow === lastStep) && (
+                  {showOverallEvidence && (
                     <View>
                       <SectionHeader title="Whole check" detail="Overall evidence" />
                       <View className="gap-3">
@@ -1046,16 +1001,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
             {check.canSubmit && (
               <KeyboardAvoider>
                 <ActionBar>
-                {guided && stepNow > 0 ? (
-                  <View className="mb-3">
-                    <Button label="Back" variant="secondary" size="compact" icon="chevron-back" onPress={() => goStep(stepNow - 1)} disabled={sending} />
-                  </View>
-                ) : null}
-                {guided && stepNow < lastStep ? (
-                  <Button label="Next" onPress={() => goStep(stepNow + 1)} />
-                ) : (
-                  <Button label={sending ? sendingLabel : 'Submit'} onPress={sendCheck} loading={sending} />
-                )}
+                <Button label={sending ? sendingLabel : 'Submit'} onPress={sendCheck} loading={sending} />
                 {sending ? (
                   <View className="mt-3">
                     <ProgressBar done={Math.round(progress * 100)} total={100} />

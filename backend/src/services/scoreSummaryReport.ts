@@ -4,10 +4,11 @@ import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } 
 import { db } from '../db/client'
 import { activities, departments, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
 import { addDays, dateKey, formatDateKey, formatLocalDate, formatLocalTime } from '../lib/time'
-import { rate, scoreOf } from './performance'
+import { inCheckDays, rate, scoreOf } from './performance'
 import { notTestAccount } from './testAccounts'
 import { getCompanyPlantName } from './automatedReports'
 import { C, logoDataUri } from './crystalReportPdf'
+import { approvedLeaveIn } from './leaveMarks'
 
 pdfmake.addFonts({
   Helvetica: { normal: 'Helvetica', bold: 'Helvetica-Bold', italics: 'Helvetica-Oblique', bolditalics: 'Helvetica-BoldOblique' }
@@ -70,6 +71,8 @@ export interface WorkerScore {
   deduction: number
   /** The final score, as on the Performance page. */
   score: number
+  /** Approved leave in the period ("Leave", "Half-day leave", "Leave, 2 days"); null when none. */
+  leave: string | null
   /** Only with details: missed tasks, then completed and exception tasks, each in time order. */
   missedTasks?: ScoreTask[]
   completedTasks?: ScoreTask[]
@@ -92,18 +95,23 @@ export interface ScoreReport {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; workerIds?: string[]; departmentIds?: string[]; details?: boolean } = {}): Promise<ScoreReport> {
+export async function scoreReport(
+  from: Date,
+  to: Date,
+  /** scopeWorkerIds: a Manager's workers (null: everyone), for the workers on leave without tasks. */
+  opts: { where?: SQL; workerIds?: string[]; departmentIds?: string[]; details?: boolean; scopeWorkerIds?: string[] | null } = {}
+): Promise<ScoreReport> {
   const counted = sql<boolean>`(${qualityChecks.status} in ('COMPLETED', 'MISSED', 'EXCEPTION') or ${qualityChecks.windowEndsAt} < now())`
   const conditions: SQL[] = [
-    gte(qualityChecks.scheduledAt, from),
-    lt(qualityChecks.scheduledAt, to),
+    // A night shift counts whole in the day it started.
+    inCheckDays(from, to),
     isNotNull(qualityChecks.workerId),
     sql`${qualityChecks.status} <> 'EXCUSED'`
   ]
   if (opts.where) conditions.push(opts.where)
   if (opts.workerIds?.length) conditions.push(inArray(qualityChecks.workerId, opts.workerIds))
-  // Test accounts are left out unless asked for by name (a test account's own report).
-  else conditions.push(notTestAccount(qualityChecks.workerId))
+  // Test accounts and deactivated accounts are left out unless asked for by name.
+  else conditions.push(notTestAccount(qualityChecks.workerId), eq(users.isActive, true))
   // The worker's own department (as the report groups them); "none" = workers without one.
   const deptIds = (opts.departmentIds ?? []).filter((d) => d !== 'none')
   if (opts.departmentIds?.length) {
@@ -145,7 +153,7 @@ export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; wor
   for (const r of rows) {
     let w = byWorker.get(r.workerId!)
     if (!w) {
-      w = { workerId: r.workerId!, name: r.name, employeeId: r.employeeId, department: r.department ?? null, assigned: 0, completed: 0, exceptions: 0, missed: 0, pending: 0, completionRate: 100, pointsPerTask: 0, deduction: 0, score: 0, tasks: [] }
+      w = { workerId: r.workerId!, name: r.name, employeeId: r.employeeId, department: r.department ?? null, assigned: 0, completed: 0, exceptions: 0, missed: 0, pending: 0, completionRate: 100, pointsPerTask: 0, deduction: 0, score: 0, leave: null, tasks: [] }
       byWorker.set(r.workerId!, w)
     }
     if (!r.counted) {
@@ -171,6 +179,27 @@ export async function scoreReport(from: Date, to: Date, opts: { where?: SQL; wor
       outcome,
       lateMinutes: late ? Math.round((r.submittedAt!.getTime() - r.scheduledAt.getTime()) / 60_000) : null
     })
+  }
+
+  // Approved leave: marked on the workers listed, and active workers on leave without any task in
+  // the period are listed too (with zeros), so the report says "Leave" rather than leaving them out.
+  const leaveFor = opts.workerIds?.length ? opts.workerIds : (opts.scopeWorkerIds ?? null)
+  const leave = await approvedLeaveIn(dateKey(from), dateKey(addDays(to, -1)), leaveFor)
+  const missing = [...leave.keys()].filter((id) => !byWorker.has(id))
+  if (missing.length) {
+    const people = await db
+      .select({ id: users.id, name: users.name, employeeId: users.employeeId, department: departments.name, departmentId: users.departmentId })
+      .from(users)
+      .leftJoin(departments, eq(departments.id, users.departmentId))
+      .where(and(inArray(users.id, missing), eq(users.role, 'WORKER'), eq(users.isActive, true), eq(users.isTestAccount, false)))
+    for (const p of people) {
+      if (opts.departmentIds?.length && !(p.departmentId ? deptIds.includes(p.departmentId) : opts.departmentIds.includes('none'))) continue
+      byWorker.set(p.id, { workerId: p.id, name: p.name, employeeId: p.employeeId, department: p.department ?? null, assigned: 0, completed: 0, exceptions: 0, missed: 0, pending: 0, completionRate: 100, pointsPerTask: 0, deduction: 0, score: 0, leave: null, tasks: [] })
+    }
+  }
+  for (const [id, mark] of leave) {
+    const w = byWorker.get(id)
+    if (w) w.leave = mark.label
   }
 
   const workers: WorkerScore[] = [...byWorker.values()].map(({ tasks, ...w }) => {
@@ -276,7 +305,8 @@ function band(left: string, right: string | null, size: number, margin: [number,
 
 /** The four summary cards of the screen: total workers, average score, tasks done, best performer. */
 function summaryCards(report: ScoreReport): Content {
-  const ranked = [...report.workers].sort(bestFirst)
+  // Workers on leave without tasks have no score: not in the average or the best performer.
+  const ranked = report.workers.filter((w) => !onLeaveOnly(w)).sort(bestFirst)
   const best = ranked[0]
   const average = ranked.length ? round2(ranked.reduce((s, w) => s + w.score, 0) / ranked.length) : 0
   const t = report.totals
@@ -355,6 +385,21 @@ function centredBar(w: WorkerScore, color: string): TableCell {
   } as unknown as TableCell
 }
 
+/** On leave and given no tasks in the period: shown as "Leave", not as a score. */
+export const onLeaveOnly = (w: WorkerScore) => !!w.leave && !w.assigned && !w.pending
+
+/** The bar of a worker on leave without tasks: a pale band with the leave written on it. */
+function leaveBar(label: string): TableCell {
+  const width = Math.round(BAR_AREA / 2)
+  const x = Math.round((BAR_AREA - width) / 2)
+  return {
+    stack: [
+      { canvas: [{ type: 'rect', x, y: 0, w: width, h: 17, r: 3, color: '#FEF3C7' }] },
+      { text: label.toUpperCase(), bold: true, fontSize: 7, color: '#92400E', alignment: 'center', characterSpacing: 0.2, margin: [0, -12.6, 0, 0] }
+    ]
+  } as unknown as TableCell
+}
+
 /**
  * One department as in the reference report: a card with a centred blue header
  * ("PRINTING — WORKER SCORE | dates"), then each worker's name on the left and a centred bar, best first.
@@ -364,10 +409,11 @@ function departmentSection(name: string, workers: WorkerScore[], period: string,
     {
       stack: [
         { text: w.name.toUpperCase(), bold: true, fontSize: 8, color: C.ink, alignment: 'right' },
-        { text: w.employeeId, fontSize: 6.5, color: C.muted, alignment: 'right', margin: [0, 1, 0, 0] }
+        { text: w.employeeId, fontSize: 6.5, color: C.muted, alignment: 'right', margin: [0, 1, 0, 0] },
+        ...(w.leave ? [{ text: w.leave.toUpperCase(), bold: true, fontSize: 6.5, color: '#92400E', alignment: 'right', margin: [0, 1, 0, 0] }] : [])
       ]
-    },
-    centredBar(w, BAR_COLORS[(colorStart + i) % BAR_COLORS.length])
+    } as unknown as TableCell,
+    onLeaveOnly(w) ? leaveBar(w.leave!) : centredBar(w, BAR_COLORS[(colorStart + i) % BAR_COLORS.length])
   ])
   return [
     {

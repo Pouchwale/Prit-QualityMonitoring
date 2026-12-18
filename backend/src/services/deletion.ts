@@ -406,7 +406,12 @@ const DELETED_WITH_USER = [
   'shift_change_requests.worker_id',
   'revoked_tokens.user_id',
   // The breakdowns the worker reported; their photos are removed after the commit.
-  'machine_breakdowns.worker_id'
+  'machine_breakdowns.worker_id',
+  // The worker's own days off, and their unfinished video uploads (cascade).
+  'day_offs.worker_id',
+  'upload_sessions.user_id',
+  // What the worker's phone recorded about reaching the server (Network Log).
+  'network_spans.user_id'
 ]
 /** Detached references, with how the dialog names what stays. */
 const DETACHED_LABEL: Record<string, string> = {
@@ -439,7 +444,10 @@ const DETACHED_LABEL: Record<string, string> = {
   'leave_requests.cancelled_by_id': 'Leave requests cancelled',
   'shift_change_requests.decided_by_id': 'Shift change requests decided',
   'shift_change_requests.cancelled_by_id': 'Shift change requests cancelled',
-  'machine_breakdowns.decided_by_id': 'Machine breakdowns decided'
+  'machine_breakdowns.decided_by_id': 'Machine breakdowns decided',
+  'leave_requests.approver_id': 'Leave requests where they were the approver',
+  'day_offs.created_by_id': 'Days off set for other workers',
+  'api_keys.created_by_id': 'API keys created'
 }
 /** Detached references whose record keeps its own copy of the person's name. */
 const KEEPS_NAME = new Set(['machine_breakdowns.decided_by_id'])
@@ -528,7 +536,10 @@ async function detachedCounts(tx: Db, userId: string): Promise<Dependent[]> {
     jobs: sql`and id not in (${ownJobsSql(u)})`,
     job_handovers: sql`and id not in (${userHandoversSql(u)})`,
     exceptions: sql`and check_id not in (${userChecksSql(u)})`,
-    machine_breakdowns: sql`and worker_id <> ${userId}::uuid`
+    machine_breakdowns: sql`and worker_id <> ${userId}::uuid`,
+    // The user's own requests and days off are deleted with them, not kept.
+    leave_requests: sql`and worker_id <> ${userId}::uuid`,
+    day_offs: sql`and worker_id <> ${userId}::uuid`
   }
   const result: Dependent[] = []
   // Only references that exist in this database: some listed tables belong to older installations.

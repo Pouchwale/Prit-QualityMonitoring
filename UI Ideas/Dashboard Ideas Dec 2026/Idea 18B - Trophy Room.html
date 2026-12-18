@@ -1,0 +1,138 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Mada:wght@900&family=Mulish:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}body{font-family:Mulish,sans-serif;background:#fff;color:#111;width:1440px;padding:26px}
+h1{font-family:Mada;font-size:34px;text-transform:uppercase;line-height:1}.sub{font-weight:700;color:#4a4a4a;margin:6px 0 18px}
+.row{display:flex;gap:26px;align-items:flex-start}.col{width:440px}.lab{font-weight:900;font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin:0 0 8px 4px}.lab span{color:#FE4587}
+.phone{width:440px;height:900px;border:3px solid #111;border-radius:32px;overflow:hidden;box-shadow:6px 6px 0 #111;position:relative;background:#16121f;color:#fff}
+.nav{padding:16px 18px 6px;display:flex;align-items:center;font-weight:800;color:#bbb}.nav b{flex:1;text-align:center;font-family:Mada;font-size:20px;color:#fff;margin-right:52px;letter-spacing:.02em}
+.pg{padding:6px 16px}
+/* hero next award */
+.hero{border-radius:22px;padding:16px;background:radial-gradient(circle at 25% 30%,#3a2a5c,#1f1830 70%);border:2px solid #3b3150;position:relative;overflow:hidden}
+.hero .k{font-size:11px;font-weight:900;letter-spacing:.12em;color:#F3E33F}
+.hero .in{display:flex;gap:14px;align-items:center;margin-top:8px}
+.ring{width:118px;height:118px;border-radius:50%;background:conic-gradient(#F3E33F 0 92%,#3b3150 92% 100%);display:grid;place-content:center;flex:none;box-shadow:0 0 28px rgba(243,227,63,.35)}
+.ring>div{width:100px;height:100px;border-radius:50%;background:#1f1830;display:grid;place-content:center}
+.hero h2{font-family:Mada;font-size:28px;line-height:.95;text-transform:uppercase}
+.hero .p{font-size:13px;font-weight:700;color:#cfc8e0;margin-top:5px}.hero .p b{color:#F3E33F;font-size:16px}
+.bar{height:12px;border-radius:99px;background:#3b3150;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;width:92%;background:linear-gradient(90deg,#FF561D,#F3E33F);border-radius:99px;position:relative}
+.bar i:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);animation:mv 1.8s infinite}
+@keyframes mv{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.rare{display:inline-block;margin-top:8px;font-size:11px;font-weight:900;background:#FE4587;color:#fff;border-radius:99px;padding:3px 9px}
+/* tiers */
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:18px 2px 10px}.sec b{font-family:Mada;font-size:19px;letter-spacing:.02em}.sec span{font-size:12px;font-weight:800;color:#9d94b5}
+.tro{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tc{border-radius:18px;padding:12px 6px 10px;text-align:center;position:relative;overflow:hidden;border:2px solid #3b3150;background:#1f1830}
+.tc .nm{font-weight:900;font-size:12.5px;margin-top:8px}.tc .ti{font-size:9.5px;font-weight:900;letter-spacing:.1em;margin-top:2px}
+.gold{border-color:#F3E33F;background:radial-gradient(circle at 50% 35%,#5a4a12,#1f1830 70%);box-shadow:0 0 18px rgba(243,227,63,.25)}.gold .ti{color:#F3E33F}
+.legend{border-color:#FE4587;background:radial-gradient(circle at 50% 35%,#5c1b3b,#1f1830 70%);box-shadow:0 0 22px rgba(254,69,135,.35)}.legend .ti{color:#FE4587}
+.silver .ti{color:#c9d3df}.lock{opacity:.9}.lock .ti{color:#7d7494}
+.holo:before{content:'';position:absolute;inset:-50%;background:conic-gradient(from 0deg,transparent,rgba(255,255,255,.18),transparent 30%);animation:rot 4s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+/* badge art */
+.b{width:70px;height:70px;margin:0 auto;position:relative;display:grid;place-content:center;z-index:1}
+.coin{width:64px;height:64px;border-radius:50%;border:3px solid #111;display:grid;place-content:center;font-family:Mada;font-size:22px;color:#111;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18),0 4px 0 #000;position:relative;overflow:hidden}
+.coin:after{content:'';position:absolute;top:-30%;left:-70%;width:40%;height:160%;background:rgba(255,255,255,.75);transform:skewX(-20deg);animation:sh 2.4s infinite}
+@keyframes sh{0%{left:-70%}50%,100%{left:140%}}
+.gem{width:50px;height:50px;transform:rotate(45deg);border:3px solid #111;background:linear-gradient(135deg,#9CD9EE,#149EDA 55%,#0E7BAB);box-shadow:0 0 22px rgba(20,158,218,.7);overflow:hidden;position:relative}
+.gem:after{content:'';position:absolute;top:-40%;left:-80%;width:40%;height:180%;background:rgba(255,255,255,.8);animation:sh 2s infinite}
+.qm{width:58px;height:58px;border-radius:50%;border:3px dashed #5d5475;display:grid;place-content:center;font-family:Mada;font-size:28px;color:#5d5475}
+.float{animation:fl 2.6s ease-in-out infinite}@keyframes fl{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.sp{position:absolute;width:11px;height:11px;background:#F3E33F;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:tw 1.6s infinite;z-index:2}
+@keyframes tw{0%,100%{transform:scale(.2);opacity:0}50%{transform:scale(1.2);opacity:1}}
+.mini{font-size:10.5px;font-weight:800;color:#9d94b5;margin-top:4px}.mini b{color:#fff}
+.mbar{height:6px;background:#3b3150;border-radius:9px;margin:6px 10px 0;overflow:hidden}.mbar i{display:block;height:100%;background:#F3E33F;border-radius:9px}
+/* unlock screen */
+.unl{background:#16121f;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:0 26px;position:relative;overflow:hidden}
+.rays{position:absolute;top:150px;left:50%;width:760px;height:760px;margin-left:-380px;background:repeating-conic-gradient(rgba(243,227,63,.16) 0 9deg,transparent 9deg 22deg);border-radius:50%;animation:rot 14s linear infinite}
+.glow{position:absolute;top:310px;left:50%;width:300px;height:300px;margin-left:-150px;border-radius:50%;background:radial-gradient(circle,rgba(254,69,135,.6),transparent 65%)}
+.big{width:190px;height:190px;border-radius:50%;border:5px solid #111;background:radial-gradient(circle at 35% 30%,#fff7a8,#F3E33F 45%,#D9C92A);display:grid;place-content:center;font-family:Mada;font-size:58px;color:#111;box-shadow:0 10px 0 #000,0 0 60px rgba(243,227,63,.7);position:relative;overflow:hidden;z-index:2}
+.big small{font-family:Mulish;font-size:14px;font-weight:900;display:block;margin-top:-6px;letter-spacing:.1em}
+.big:after{content:'';position:absolute;top:-30%;left:-70%;width:35%;height:160%;background:rgba(255,255,255,.8);transform:skewX(-20deg);animation:sh 2.2s infinite}
+.u1{font-size:13px;font-weight:900;letter-spacing:.2em;color:#F3E33F;z-index:2}
+.u2{font-family:Mada;font-size:46px;line-height:.95;text-transform:uppercase;margin-top:22px;z-index:2}
+.u3{font-size:15px;font-weight:700;color:#d7d0e8;margin-top:10px;z-index:2;line-height:1.4}
+.pill{display:inline-flex;gap:6px;margin-top:14px;z-index:2;flex-wrap:wrap;justify-content:center}.pill span{font-size:12px;font-weight:900;padding:6px 12px;border-radius:99px;border:2px solid #fff}
+.cta{z-index:2;margin-top:26px;width:100%;background:#F3E33F;color:#111;border:3px solid #111;border-radius:99px;padding:15px;font-weight:900;font-size:16px;text-transform:uppercase;box-shadow:0 5px 0 #000}
+.conf{position:absolute;width:10px;height:16px;border:2px solid #111;z-index:1}
+/* score card nudge */
+.nud{background:#fff;color:#111;height:100%}
+.ytop{background:#F3E33F;border-bottom:2px solid #111;padding:16px 20px;font-family:Mada;font-size:30px}
+.card{margin:14px 16px;border:3px solid #111;border-radius:20px;box-shadow:4px 4px 0 #111;overflow:hidden}
+.dk{background:#16121f;color:#fff;padding:14px;display:flex;gap:12px;align-items:center}
+.dk h4{font-family:Mada;font-size:22px;line-height:1;text-transform:uppercase}.dk p{font-size:12.5px;font-weight:700;color:#cfc8e0;margin-top:4px}
+.cnt{display:flex;gap:6px;margin-top:8px}.cnt div{background:#2a2240;border-radius:10px;padding:5px 8px;text-align:center}.cnt b{font-family:Mada;font-size:20px;color:#F3E33F;display:block;line-height:1}.cnt small{font-size:9px;font-weight:800;color:#9d94b5}
+.tasks{padding:12px 14px}.tk{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #ccc;font-weight:800;font-size:14px}.tk:last-child{border:0}
+.ck{width:24px;height:24px;border-radius:50%;border:2.5px solid #111;display:grid;place-content:center;font-size:13px;flex:none}.ck.d{background:#F3E33F}
+.tk span{margin-left:auto;font-size:12px;color:#666}
+.lb{padding:12px 14px;background:#FAF1A6;border-top:2px solid #111}.lb .t{font-weight:900;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#555}
+.lr{display:flex;align-items:center;gap:8px;margin-top:7px;font-weight:800;font-size:14px}.lr .n{width:22px;font-family:Mada;font-size:18px}.lr .av{width:28px;height:28px;border-radius:50%;border:2px solid #111;display:grid;place-content:center;font-family:Mada;font-size:13px;background:#fff}.lr .sc{margin-left:auto;font-family:Mada;font-size:17px}
+.me{background:#FE4587;color:#fff;border-radius:12px;padding:4px 6px;margin:6px -6px 0}.me .av{background:#F3E33F;color:#111}
+.foot{margin-top:16px;font-weight:700;font-size:14px;line-height:1.5}.foot b{background:#FAF1A6;padding:0 4px}
+</style></head><body>
+<h1>Trophy Room: award jeetvanu mann thay evu</h1>
+<div class="sub">Khas awards have "level" vala (Silver → Gold → Legend), aglu award haath ma j che evu dekhay, ane malta j moto celebration.</div>
+<div class="row">
+
+<div class="col"><div class="lab">1 · Score tab: <span>aaj nu mission</span></div>
+<div class="phone nud">
+ <div class="ytop">SCORE</div>
+ <div class="card"><div class="dk">
+   <div class="b float" style="width:84px;height:84px"><div class="gem"></div><span class="sp" style="top:4px;right:6px"></span><span class="sp" style="bottom:8px;left:2px;animation-delay:.8s"></span></div>
+   <div><div style="font-size:10.5px;font-weight:900;letter-spacing:.12em;color:#F3E33F">AGLU AWARD · LEGEND</div><h4>Diamond<br>Quality</h4><p>Fakt <b style="color:#F3E33F">37 checks</b> baki. Plant ma haju koi pase nathi!</p>
+    <div class="cnt"><div><b>37</b><small>CHECKS</small></div><div><b>~4</b><small>DIVAS</small></div><div><b>0</b><small>PASE CHHE</small></div></div></div>
+ </div>
+ <div class="tasks"><div style="font-weight:900;font-size:12px;letter-spacing:.06em;color:#555">AAJ NU MISSION · 2 / 3</div>
+  <div class="tk"><div class="ck d">✓</div>Pehlo check samay par<span>+1 Time na raja</span></div>
+  <div class="tk"><div class="ck d">✓</div>Aaje 0 missed atyar sudhi<span>🔥 streak 20</span></div>
+  <div class="tk"><div class="ck"></div>Badha 8 check puri karo<span>⭐ Perfect divas</span></div>
+ </div>
+ <div class="lb"><div class="t">Aa week · Week no #1 race</div>
+  <div class="lr"><span class="n">1</span><span class="av">Y</span>yug.r<span class="sc">100%</span></div>
+  <div class="lr me"><span class="n">2</span><span class="av">K</span>Tame<span class="sc">98%</span></div>
+  <div class="lr"><span class="n">3</span><span class="av">R</span>rahulkumar.m<span class="sc">95%</span></div>
+  <div style="font-size:12.5px;font-weight:800;margin-top:8px">⚡ 1 j missed ocho karo to #1 medal tamaro!</div>
+ </div></div>
+</div>
+<div class="foot">Kholta j khabar pade: <b>aglu award ketlu door</b>, aaje shu karvanu, ane week ma koni sathe race che.</div>
+</div>
+
+<div class="col"><div class="lab">2 · My Awards: <span>Trophy Room</span></div>
+<div class="phone"><div class="nav"><span>‹ Score</span><b>TROPHY ROOM</b></div><div class="pg">
+ <div class="hero"><div class="k">⚡ HAATH MA J CHHE</div><div class="in">
+  <div class="ring"><div><div class="b float"><div class="gem"></div></div></div></div>
+  <div><h2>Diamond<br>Quality</h2><div class="p"><b>1963</b> / 2000 checks</div><div class="bar"><i></i></div><span class="rare">💎 LEGEND · koi pase nathi</span></div>
+ </div></div>
+ <div class="sec"><b>👑 KHAS TROPHIES</b><span>5 / 9 jeetya</span></div>
+ <div class="tro">
+  <div class="tc legend holo"><div class="b float"><div class="coin" style="background:radial-gradient(circle at 35% 30%,#fff7a8,#F3E33F 50%,#D9C92A)">#1</div></div><span class="sp" style="top:10px;right:14px"></span><div class="nm">Week no #1</div><div class="ti">LEGEND · ×2</div></div>
+  <div class="tc gold holo"><div class="b"><div class="coin" style="background:#FFB5D1">500</div></div><div class="nm">Quality king</div><div class="ti">GOLD · 3 pase</div></div>
+  <div class="tc gold"><div class="b"><div class="coin" style="background:#FF561D;color:#fff">⏰</div></div><div class="nm">Time na raja</div><div class="ti">GOLD · ×9</div></div>
+  <div class="tc silver"><div class="b"><div class="coin" style="background:#e5ebf2">🔥</div></div><div class="nm">Comeback</div><div class="ti">SILVER</div></div>
+  <div class="tc silver"><div class="b"><div class="coin" style="background:#e5ebf2">20</div></div><div class="nm">20 din aag</div><div class="ti">SILVER</div></div>
+  <div class="tc lock"><div class="b"><div class="qm">?</div></div><div class="nm">Mahina no #1</div><div class="mini">Mahina ma <b>sauthi saro</b> score</div><div class="mbar"><i style="width:60%"></i></div></div>
+  <div class="tc lock"><div class="b"><div class="qm">?</div></div><div class="nm">Gupt award</div><div class="mini">Hint: <b>30 divas</b> 0 missed…</div></div>
+  <div class="tc lock"><div class="b"><div class="qm">?</div></div><div class="nm">Team top 3</div><div class="mini">Atyare <b>#5</b> · 2 ooncha javu</div><div class="mbar"><i style="width:70%"></i></div></div>
+  <div class="tc lock"><div class="b"><div class="qm">?</div></div><div class="nm">Checks hero</div><div class="mini"><b>963</b> / 1000</div><div class="mbar"><i style="width:96%"></i></div></div>
+ </div>
+</div></div>
+<div class="foot">Jeetela trophy <b>chamke ane tare</b>. Na jeetela "?" rahe: shu karvanu te hint ane progress sathe, etle <b>khulvanu mann thay</b>.</div>
+</div>
+
+<div class="col"><div class="lab">3 · Award male tyare: <span>moto celebration</span></div>
+<div class="phone"><div class="unl">
+ <div class="rays"></div><div class="glow"></div>
+ <span class="conf" style="top:70px;left:40px;background:#F3E33F;transform:rotate(20deg)"></span><span class="conf" style="top:120px;right:50px;background:#FE4587;transform:rotate(-30deg)"></span><span class="conf" style="top:600px;left:60px;background:#149EDA;transform:rotate(50deg)"></span><span class="conf" style="top:660px;right:70px;background:#FF561D;transform:rotate(10deg)"></span><span class="conf" style="top:200px;left:110px;background:#fff;transform:rotate(-60deg)"></span>
+ <div class="u1">🏆 LEGEND TROPHY UNLOCK</div>
+ <div style="height:26px"></div>
+ <div class="big">#1<small>WEEK</small></div>
+ <div class="u2">Week no #1!</div>
+ <div class="u3">Aakha plant ma aa week <b style="color:#F3E33F">tamaro score sauthi saro</b>.<br>14 workers ne pachhal mukya.</div>
+ <div class="pill"><span style="background:#FE4587">LEGEND</span><span>2ji vaar</span><span>Fakt 2 pase</span></div>
+ <div class="cta">Wah! Trophy Room ma muko</div>
+ <div style="z-index:2;margin-top:12px;font-size:13px;font-weight:800;color:#9d94b5">Aglu: Diamond Quality · 37 checks baki</div>
+</div></div>
+<div class="foot">Phone <b>vibrate</b> thay, kirano fare, trophy chamke. Turant <b>aglu lakshya</b> pan batave, etle josh chalu rahe.</div>
+</div>
+
+</div></body></html>

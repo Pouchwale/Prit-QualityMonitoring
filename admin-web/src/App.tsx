@@ -30,6 +30,7 @@ import { ShiftsPage } from './pages/admin/ShiftsPage'
 import { PlantCalendarPage } from './pages/admin/PlantCalendarPage'
 import { AuditLogsPage } from './pages/admin/AuditLogsPage'
 import { BackupRestorePage } from './pages/admin/BackupRestorePage'
+import { ApiKeysPage } from './pages/admin/ApiKeysPage'
 import { ExceptionConfigPage } from './pages/admin/ExceptionConfigPage'
 import { RolesPermissionsPage } from './pages/admin/RolesPermissionsPage'
 import { AccountPage } from './pages/admin/AccountPage'
@@ -37,6 +38,9 @@ import { LeaveRequestsPage } from './pages/admin/leave/LeaveRequestsPage'
 import { LeaveReportsPage } from './pages/admin/leave/LeaveReportsPage'
 import { LeaveSettingsPage } from './pages/admin/leave/LeaveSettingsPage'
 import { ScoreDashboard } from './pages/admin/ScoreDashboard'
+import { WeekPerformancePage } from './pages/admin/WeekPerformancePage'
+import { StreakAwardsPage } from './pages/admin/StreakSection'
+import { NetworkLogPage } from './pages/admin/NetworkLogPage'
 
 /** Redirects to the first page this user may open (e.g. "/" or a page whose access was removed). */
 const FirstAllowed: React.FC = () => {
@@ -261,8 +265,11 @@ const Shell: React.FC = () => {
             <Route path={NAV_PATH.breakdowns} element={moduleView('breakdowns', <BreakdownsPage onCountsChange={refreshBreakdowns} />)} />
             <Route path={NAV_PATH.machines} element={moduleView('machines', <MachinesPage />)} />
             <Route path={NAV_PATH.reports} element={moduleView('reports', <ReportsPage />)} />
-            {/* Worker Performance is part of the Score Dashboard now. */}
-            <Route path={NAV_PATH.performance} element={<Navigate to={NAV_PATH.score} replace />} />
+            {/* Performance: one date's scores and its week. */}
+            <Route path={NAV_PATH.performance} element={moduleView('performance', <WeekPerformancePage />)} />
+            {/* Network Log: when each worker's phone could reach the server. */}
+            <Route path={NAV_PATH.streaks} element={moduleView('streaks', <StreakAwardsPage />)} />
+            <Route path={NAV_PATH.network} element={moduleView('network', <NetworkLogPage />)} />
             <Route path={NAV_PATH.workers} element={moduleView('workers', <WorkersPage />)} />
             {/* Departments was merged into Department Configuration. */}
             <Route path="/departments" element={<Navigate to={NAV_PATH['department-config']} replace />} />
@@ -285,6 +292,7 @@ const Shell: React.FC = () => {
             <Route path={NAV_PATH.access} element={moduleView('access', <RolesPermissionsPage />)} />
             <Route path={NAV_PATH['audit-logs']} element={moduleView('audit-logs', <AuditLogsPage />)} />
             <Route path={NAV_PATH.backup} element={moduleView('backup', <BackupRestorePage />)} />
+            <Route path={NAV_PATH['api-keys']} element={moduleView('api-keys', <ApiKeysPage />)} />
             <Route path={NAV_PATH.account} element={<AccountPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

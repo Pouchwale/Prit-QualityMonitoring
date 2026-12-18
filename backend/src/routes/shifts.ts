@@ -1,12 +1,12 @@
 import { Router, type Request } from 'express'
 import { z } from 'zod'
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '../db/client'
-import { shifts, users } from '../db/schema'
+import { departments, shifts, users } from '../db/schema'
 import { byShiftName } from '../lib/shiftOrder'
 import { hhmm, idParam } from '../lib/validate'
 import { badRequest, forbidden, notFound } from '../lib/http'
-import { isAdminRole, requireModule } from '../lib/permissions'
+import { isAdminRole, requireModule, requireSuperAdmin } from '../lib/permissions'
 import { audit, snapshot } from '../lib/audit'
 import { deleteOrDisable } from '../lib/crud'
 import { denyActivation, isSuperAdmin } from '../lib/activation'
@@ -175,6 +175,27 @@ shiftsRouter.put('/:id', async (req, res) => {
   // Every worker on this shift follows its break from the next pass (services/workerBreaks.ts).
   invalidateCheckGeneration()
   await audit(req, 'UPDATE_SHIFT', 'Shift', id, { oldValue: snapshot(before), newValue: snapshot(row) })
+  res.json(row)
+})
+
+/**
+ * The departments whose workers see this shift at sign-in (services/workerShifts.ts shiftChoices).
+ * The Super Admin's alone; empty means every department. Checks are not touched: only who may pick it.
+ */
+const departmentsInput = z.object({ departmentIds: z.array(z.uuid()).max(200) })
+
+shiftsRouter.put('/:id/departments', requireSuperAdmin('Only the Super Admin can set the departments of a shift'), async (req, res) => {
+  const id = idParam(req)
+  const { departmentIds } = departmentsInput.parse(req.body)
+  const [before] = await db.select().from(shifts).where(eq(shifts.id, id))
+  if (!before) throw notFound('Shift')
+  const wanted = [...new Set(departmentIds)]
+  if (wanted.length) {
+    const found = await db.select({ id: departments.id }).from(departments).where(inArray(departments.id, wanted))
+    if (found.length !== wanted.length) throw badRequest('Choose departments from the list')
+  }
+  const [row] = await db.update(shifts).set({ departmentIds: wanted, updatedAt: new Date() }).where(eq(shifts.id, id)).returning()
+  await audit(req, 'UPDATE_SHIFT_DEPARTMENTS', 'Shift', id, { oldValue: { departmentIds: before.departmentIds }, newValue: { departmentIds: wanted } })
   res.json(row)
 })
 

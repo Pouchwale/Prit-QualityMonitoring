@@ -120,6 +120,10 @@ export const requestLogger: RequestHandler = (req, res, next) => {
         ms,
         bytes,
         ...(abort ? { aborted: true } : {}),
+        // A slow request also records the load at that moment, to tell a slow query from a busy PC.
+        ...(ms >= config.slowRequestMs
+          ? { load: { inFlight, cpuProcessPct: cpuPct.process, cpuPcPct: cpuPct.system, loopP99Ms: Math.round(loop.percentile(99) / 1e6) } }
+          : {}),
         ...(user ? { userId: user.id, role: user.role, employeeId: user.employeeId } : {}),
         ...((res.locals as { error?: string }).error ? { error: (res.locals as { error?: string }).error } : {})
       })

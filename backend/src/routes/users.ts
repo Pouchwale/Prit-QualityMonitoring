@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { Router, type Request } from 'express'
 import { z } from 'zod'
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm'
@@ -8,6 +9,7 @@ import { HttpError, badRequest, notFound } from '../lib/http'
 import { audit, snapshot } from '../lib/audit'
 import { passwordColumns, verifyPassword, type AuthUser } from '../lib/auth'
 import { decryptPassword } from '../lib/passwordVault'
+import { listGp3Employees } from '../services/masterLogin'
 import { renderCredentialsPdf } from '../services/credentialsPdf'
 import { can, clearUserModules, isAdminRole, requireAnyView, requireModule, type Role } from '../lib/permissions'
 import { invalidateCheckGeneration, prepareChecks, refreshStatuses } from '../services/checkGenerator'
@@ -133,9 +135,15 @@ const base = {
   workerQualityRole: z.enum(['IPQC', 'QC', 'BOTH']).default('IPQC'),
   isActive: z.boolean().default(true),
   appAccess: z.boolean().default(true),
+  /** Set when the account is added from the GP3 employee list: it may also sign in with its GP3 Home password. */
+  gp3Username: optionalText(80).optional()
 }
 
-const createInput = z.object({ ...base, password: z.string().min(6, 'Password must be at least 6 characters') })
+// An account added from GP3 may leave the password empty: it signs in with its GP3 Home password, and
+// gets a random password here that nobody knows (the Super Admin can set one later).
+const createInput = z
+  .object({ ...base, password: z.string().optional().transform((v) => v || undefined) })
+  .refine((d) => (d.password ? d.password.length >= 6 : !!d.gp3Username), { message: 'Password must be at least 6 characters', path: ['password'] })
 /**
  * An update changes only the fields it sends: a field left out keeps its stored value, so a screen
  * or app version that does not know a field (e.g. the worker's quality role) can never reset it, and
@@ -153,6 +161,7 @@ const updateInput = z.object({
   workerQualityRole: z.enum(['IPQC', 'QC', 'BOTH']).optional(),
   isActive: z.boolean().optional(),
   appAccess: z.boolean().optional(),
+  gp3Username: optionalText(80).optional(),
   password: z
     .string()
     .optional()
@@ -173,6 +182,7 @@ const publicColumns = {
   email: users.email,
   isActive: users.isActive,
   appAccess: users.appAccess,
+  gp3Username: users.gp3Username,
   lastLoginAt: users.lastLoginAt,
   createdAt: users.createdAt
 }
@@ -197,8 +207,32 @@ usersRouter.get('/', requireAnyView('workers', 'schedules', 'checks', 'jobs', 'e
   res.json(hideContacts ? rows.map((r) => ({ ...r, phone: null, email: null })) : rows)
 })
 
+/**
+ * GP3 Home's employees, to add one as an account here (Add User → Pick from GP3). Each says which
+ * account here already is that employee (same GP3 username, or the same Employee ID).
+ */
+usersRouter.get('/gp3-employees', createAccounts, async (_req, res) => {
+  let employees
+  try {
+    employees = await listGp3Employees()
+  } catch (err) {
+    throw new HttpError(502, `Could not load the GP3 employee list: ${err instanceof Error ? err.message : 'GP3 Home did not answer'}`)
+  }
+  const existing = await db.select({ name: users.name, employeeId: users.employeeId, gp3Username: users.gp3Username }).from(users)
+  const key = (v: string | null | undefined) => (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const byCode = new Map(existing.map((u) => [key(u.employeeId), u]))
+  const byUser = new Map(existing.filter((u) => u.gp3Username).map((u) => [u.gp3Username!.toLowerCase(), u]))
+  res.json(
+    employees.map((e) => {
+      const match = (e.username && byUser.get(e.username.toLowerCase())) || byCode.get(key(e.employeeCode))
+      return { ...e, addedAs: match ? `${match.name} (${match.employeeId})` : null }
+    })
+  )
+})
+
 usersRouter.post('/', createAccounts, async (req, res) => {
-  const { password, ...data } = createInput.parse(req.body)
+  const { password: typed, ...data } = createInput.parse(req.body)
+  const password = typed ?? randomBytes(18).toString('base64url')
   // Giving a new account a staff role is a role change: the Super Admin's alone.
   if (data.role !== 'WORKER' && req.user!.role !== 'SUPER_ADMIN') {
     await audit(req, 'ROLE_CHANGE_DENIED', 'User', null, { newValue: { requestedRole: data.role, newAccount: data.employeeId } }).catch(() => {})
@@ -238,7 +272,8 @@ usersRouter.put('/:id', editAccounts, async (req, res) => {
     email: pick('email') as string | null,
     workerQualityRole: pick('workerQualityRole') as 'IPQC' | 'QC' | 'BOTH',
     isActive: pick('isActive') as boolean,
-    appAccess: pick('appAccess') as boolean
+    appAccess: pick('appAccess') as boolean,
+    gp3Username: pick('gp3Username') as string | null
   }
   const roleChange = data.role !== before.role
   if (roleChange && req.user!.role !== 'SUPER_ADMIN') await denyRoleChange(req, id, data.role)

@@ -19,6 +19,7 @@ import { DeleteRecordsModal } from '../../components/common/DeleteRecordsModal'
 import { BulkDeleteBar, RowCheckbox, useSelection } from '../../components/common/BulkSelection'
 import { useDeletePermissions } from '../../lib/deletePermissions'
 import { RoleChangeModal } from './RoleChangeModal'
+import { Gp3EmployeePicker, type Gp3Employee } from './Gp3EmployeePicker'
 import { Pill, RoleBadge, UserAvatar } from '../../components/ui/Chips'
 import { Card, EmptyState } from '../../components/ui/Card'
 import { StatCard } from '../../components/ui/StatCard'
@@ -91,6 +92,10 @@ interface FormState {
   password: string
   isActive: boolean
   appAccess: boolean
+  /** Filled when the account is picked from the GP3 employee list (new accounts only). */
+  phone: string
+  email: string
+  gp3Username: string
 }
 
 const emptyForm: FormState = {
@@ -104,6 +109,9 @@ const emptyForm: FormState = {
   password: '',
   isActive: true,
   appAccess: true,
+  phone: '',
+  email: '',
+  gp3Username: '',
 }
 
 /**
@@ -216,9 +224,21 @@ export const WorkersPage: React.FC = () => {
   // Only the Super Admin manages passwords: other users' here, their own in My Account.
   const canResetPassword = me?.role === 'SUPER_ADMIN' && !isSelf
 
+  // Add User → Pick from GP3: the employee picked; it fills the form (the role is still chosen here).
+  const [gp3Picked, setGp3Picked] = useState<Gp3Employee | null>(null)
+  const pickGp3 = (e: Gp3Employee | null) => {
+    setGp3Picked(e)
+    setForm((f) =>
+      e
+        ? { ...f, employeeId: e.employeeCode, name: e.fullName, designation: e.designation ?? f.designation, phone: e.phone ?? '', email: e.email ?? '', gp3Username: e.username ?? '' }
+        : { ...f, phone: '', email: '', gp3Username: '' }
+    )
+  }
+
   const openNew = () => {
     // Only the Super Admin creates staff accounts; everyone else adds Workers.
     setForm({ ...emptyForm, role: isSuperAdmin && tab !== 'ALL' ? tab : 'WORKER', workerQualityRole: 'IPQC' })
+    setGp3Picked(null)
     setFormError(null)
     setEditing('new')
   }
@@ -235,6 +255,9 @@ export const WorkersPage: React.FC = () => {
       password: '',
       isActive: u.isActive,
       appAccess: u.appAccess,
+      phone: '',
+      email: '',
+      gp3Username: '',
     })
     setFormError(null)
     setEditing(u)
@@ -247,7 +270,8 @@ export const WorkersPage: React.FC = () => {
     const creating = editing === 'new'
     if (!form.employeeId.trim() || !form.name.trim()) return setFormError('Employee ID and name are required')
     if (creating && usesWorkArea && !currentArea) return setFormError('Choose the department (IPQC (Print), QC (Pouch), QC (Label), QC (Sleeve) or QC (Lamination))')
-    if (creating && form.password.length < 6) return setFormError('Password must be at least 6 characters')
+    // An account picked from GP3 may leave the password empty: it signs in with its GP3 Home password.
+    if (creating && (form.password || !form.gp3Username) && form.password.length < 6) return setFormError('Password must be at least 6 characters')
     if (!creating && form.password && form.password.length < 6) return setFormError('New password must be at least 6 characters')
 
     setSaving(true)
@@ -265,7 +289,9 @@ export const WorkersPage: React.FC = () => {
         isActive: form.isActive,
         // Only meaningful for workers; keep the stored value for others (turning it off would sign them out).
         appAccess: form.appAccess,
-        ...(form.password ? { password: form.password } : {})
+        ...(form.password ? { password: form.password } : {}),
+        // Picked from GP3: their contact details and GP3 Home username (new accounts only).
+        ...(creating && form.gp3Username ? { gp3Username: form.gp3Username, phone: form.phone || null, email: form.email || null } : {})
       }
       if (creating) {
         await api.post('/api/users', body)
@@ -606,6 +632,7 @@ export const WorkersPage: React.FC = () => {
         <form id="user-form" onSubmit={submit} className="space-y-3" autoComplete="off">
           <FormError message={formError} />
           {pickerError && <FormError message={`Could not load lists: ${pickerError}`} />}
+          {editing === 'new' && <Gp3EmployeePicker picked={gp3Picked} onPick={pickGp3} />}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Employee ID" required hint="Used to sign in">
               <TextInput value={form.employeeId} onChange={(e) => set('employeeId', e.target.value)} placeholder="e.g. EMP-104" maxLength={40} className="font-mono" autoFocus />
@@ -687,8 +714,14 @@ export const WorkersPage: React.FC = () => {
             {(editing === 'new' || canResetPassword) && (
               <Field
                 label={editing === 'new' ? 'Password' : 'New password'}
-                required={editing === 'new'}
-                hint={editing === 'new' ? 'At least 6 characters' : 'Leave blank to keep the current password'}
+                required={editing === 'new' && !form.gp3Username}
+                hint={
+                  editing !== 'new'
+                    ? 'Leave blank to keep the current password'
+                    : form.gp3Username
+                      ? 'Optional: they sign in with their GP3 Home password. Set one only for a separate password here.'
+                      : 'At least 6 characters'
+                }
               >
                 <TextInput type="password" value={form.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" minLength={editing === 'new' ? 6 : undefined} />
               </Field>

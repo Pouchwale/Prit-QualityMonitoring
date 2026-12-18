@@ -1,0 +1,38 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.board { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; align-items: start; }
+.col { padding: 0; overflow: hidden; }
+.col .top { padding: 10px 12px; border-bottom: 2px solid #111; display: flex; justify-content: space-between; align-items: center; }
+.cards { padding: 10px; display: grid; gap: 8px; }
+.c { border: 2px solid #111; border-radius: 10px; padding: 9px 10px; background: #fff; font-size: 12.5px; }
+.c b { font-size: 13.5px; display: block; }
+.mini { display: inline-block; margin-top: 6px; border: 2px solid #111; border-radius: 999px; padding: 2px 9px; font-weight: 900; font-size: 10.5px; background: #D52A6C; color: #fff; }
+.mini.o { background: #fff; color: #111; }
+</style></head><body>
+<div class="note"><b>IDEA 8</b> Status Columns: Trello jevu board. 5 khaana: Turant karo · Approval · Dhyan raakho · Network · Barabar. Kaam pate etle card "Barabar" ma jaay.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Aaj nu Board</h1><div class="sub">13/12/2026 · 15 workers · 8 machines</div></div>
+<div class="wrap"><div class="board">
+  <div class="card col"><div class="top" style="background:#FFE1E6"><div class="h2">Turant karo</div><span class="pill bad">3</span></div><div class="cards">
+    <div class="c"><b>rudrakumar.h</b>17/17 missed · leave nathi<br><span class="mini">Call</span> <span class="mini o">Leave muko</span></div>
+    <div class="c"><b>krishn.s</b>5 missed · star-2, star-3<br><span class="mini">Checks</span></div>
+    <div class="c"><b>star-3</b>19:30 no check missed<br><span class="mini">Machine</span></div></div></div>
+  <div class="card col"><div class="top" style="background:#FFEFF5"><div class="h2">Approval</div><span class="pill" style="background:#D52A6C;color:#fff">4</span></div><div class="cards">
+    <div class="c"><b>Leave · krishn.s</b>15–16 Dec · prasang<br><span class="mini">Approve</span> <span class="mini o">Reject</span></div>
+    <div class="c"><b>Early Exit · om.d</b>aaje 18:00 · tabiyat<br><span class="mini">Approve</span> <span class="mini o">Reject</span></div>
+    <div class="c"><b>Breakdown · star-3</b>motor garam · video<br><span class="mini">Juo</span></div>
+    <div class="c"><b>Breakdown · Galaxy</b>seal kharab<br><span class="mini">Juo</span></div></div></div>
+  <div class="card col"><div class="top" style="background:#FFF4C2"><div class="h2">Dhyan raakho</div><span class="pill warn">3</span></div><div class="cards">
+    <div class="c"><b>tarang.d</b>2 missed · −9%</div>
+    <div class="c"><b>Exception vadhu</b>450 · "Machine not running" 312<br><span class="mini o">Exceptions</span></div>
+    <div class="c"><b>App juni</b>nileshkumar.v · update nathi</div></div></div>
+  <div class="card col"><div class="top" style="background:#E6F4FB"><div class="h2">Network</div><span class="pill" style="background:#E6F4FB;color:#0E7BAB;border-color:#0E7BAB">2</span></div><div class="cards">
+    <div class="c"><b>Sinha Ankit kumar</b>📶 40 vaar · lambu 16 min<br><span class="mini o">Network Log</span></div>
+    <div class="c"><b>hemil.n</b>📶 15 vaar · nanu</div>
+    <div class="c"><b>Server</b>🟢 chalu · 45 ms</div></div></div>
+  <div class="card col"><div class="top" style="background:#DDF5E6"><div class="h2">Barabar</div><span class="pill ok">9</span></div><div class="cards">
+    <div class="c"><b>Afjalkhan baloch</b>0% · 135 checks</div>
+    <div class="c"><b>jani priyanshu</b>0% · 50 checks</div>
+    <div class="c"><b>yug.r</b>0% · 18 checks</div>
+    <div class="c"><b>om.d</b>0% · 17 checks</div>
+    <div class="c muted" style="text-align:center;font-weight:800">+ 5 vadhu</div></div></div>
+</div></div></body></html>

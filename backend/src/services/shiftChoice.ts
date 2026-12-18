@@ -4,7 +4,7 @@ import { db, type Transaction } from '../db/client'
 import { qualityChecks, schedules, shifts, users } from '../db/schema'
 import { audit } from '../lib/audit'
 import { HttpError } from '../lib/http'
-import { addDays, atTime, formatLocalTime, startOfDay } from '../lib/time'
+import { addDays, atTime, startOfDay } from '../lib/time'
 import { invalidateCheckGeneration } from './checkGenerator'
 import { syncWorkerSchedules } from './workerScheduleSync'
 import { shiftBlocksAt } from './workerShifts'
@@ -29,14 +29,6 @@ import { shiftBlocksAt } from './workerShifts'
 export function choiceLockedUntil(blockEnd: Date, at: Date) {
   const midnight = startOfDay(addDays(at, 1))
   return blockEnd > midnight ? blockEnd : midnight
-}
-
-/** Whether the worker already picked a shift that is still fixed at `at`. */
-export const choiceLocked = (lockedUntil: Date | null | undefined, at = new Date()) => !!lockedUntil && lockedUntil > at
-
-/** "You already chose your shift (Shift B) today. You can choose again after 1:00 AM." */
-export function lockedMessage(shiftName: string | null, lockedUntil: Date) {
-  return `You already chose your shift${shiftName ? ` (${shiftName})` : ''}. You can choose a shift again after ${formatLocalTime(lockedUntil)}.`
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   MyPerformance,
   MyOverall,
   MyWeek,
+  MyAwards,
   Job,
   JobDetail,
   JobPlanPreview,
@@ -408,7 +409,13 @@ export async function restoreSession(): Promise<Profile | null> {
   if (!accessToken && !refreshToken) return null
   try {
     // Works for every role and includes the module permissions.
-    const profile = await request<Profile>('GET', '/api/auth/me')
+    // A server PC that is off can leave the request hanging for a minute or more: give up after
+    // 15 seconds so the app shows the problem (and keeps retrying) instead of a long blank wait.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tooSlow = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new ApiError(0, 'Cannot reach the server. Check the Wi-Fi and try again.')), 15_000)
+    })
+    const profile = await Promise.race([request<Profile>('GET', '/api/auth/me'), tooSlow]).finally(() => clearTimeout(timer))
     setRecentOwner(profile)
     return profile
   } catch (err) {
@@ -580,6 +587,8 @@ export const getMyPerformance = (query: { from: string; to: string }) =>
 /** This worker's own overall score since their first check; the backend only ever answers for the signed-in worker. */
 export const getMyOverall = () => request<MyOverall>('GET', '/api/worker/performance/overall')
 export const getMyWeek = (week?: string) => request<MyWeek>('GET', withQuery('/api/worker/performance/weekly', week ? { week } : {}))
+/** This worker's own streak and awards; the backend only ever answers for the signed-in worker. */
+export const getMyAwards = () => request<MyAwards>('GET', '/api/worker/awards')
 export const getTodayChecks = () => request<CheckSummary[]>('GET', '/api/worker/checks/today')
 
 /** Whether the plant is closed today (Plant Calendar). */

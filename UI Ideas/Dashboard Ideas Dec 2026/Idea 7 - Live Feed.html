@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.cols { display: grid; grid-template-columns: 1fr 360px; gap: 16px; align-items: start; }
+.ev { display: grid; grid-template-columns: 60px 14px 1fr 120px; gap: 12px; align-items: center; padding: 11px 16px; border-bottom: 1px solid #DEDEE3; }
+.ev:last-child { border-bottom: 0; }
+.time { font-family: Mada; font-weight: 900; font-size: 17px; }
+.dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #111; }
+.th { width: 120px; height: 66px; border: 2px solid #111; border-radius: 8px; background: repeating-linear-gradient(45deg, #f4f4f6 0 8px, #e6e6ec 8px 16px); display: grid; place-content: center; font-size: 11px; font-weight: 800; color: #6b6b75; }
+.t { font-weight: 900; font-size: 14.5px; } .d { font-size: 12.5px; }
+.btn { display: inline-block; margin-top: 5px; border: 2px solid #111; border-radius: 999px; padding: 2px 10px; font-weight: 900; font-size: 11px; background: #D52A6C; color: #fff; }
+.side { padding: 16px; display: grid; gap: 12px; }
+.stat { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #DEDEE3; padding-bottom: 8px; }
+.stat .num { font-size: 26px; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.f { border: 2px solid #111; border-radius: 999px; padding: 5px 12px; font-weight: 900; font-size: 12px; }
+.f.on { background: #111; color: #fff; }
+</style></head><body>
+<div class="note"><b>IDEA 7</b> Live Feed: WhatsApp jevi "su thayu" ni yaadi, navu upar. Check photo sathe, missed, exception, leave request, network gayu: badhu ek j line ma, button sathe.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Live Feed</h1><div class="sub">13/12/2026 · aapo-aap update · chhello 10 sec pehla</div></div>
+<div class="wrap"><div class="cols">
+  <div class="card">
+    <div class="ev"><div class="time">19:42</div><div class="dot r"></div><div><div class="t">star-3 no 19:30 check missed</div><div class="d muted">jani priyanshu · PO 45002 Namkeen</div><span class="btn">Worker ne call</span></div><div></div></div>
+    <div class="ev"><div class="time">19:37</div><div class="dot g"></div><div><div class="t">zhoutai check done</div><div class="d muted">Afjalkhan baloch · PO 45120 · 3 photo, 1 video</div></div><div class="th">📷 photo</div></div>
+    <div class="ev"><div class="time">19:35</div><div class="dot b"></div><div><div class="t">Leave request: krishn.s, 15–16 Dec</div><div class="d muted">Kaaran: ghar ma prasang</div><span class="btn">Approve / Reject</span></div><div></div></div>
+    <div class="ev"><div class="time">19:31</div><div class="dot y"></div><div><div class="t">Exception: Galaxy, "Machine not running"</div><div class="d muted">Afjalkhan baloch · photo sathe</div></div><div class="th">📷 photo</div></div>
+    <div class="ev"><div class="time">19:18</div><div class="dot" style="background:#9a9aa3"></div><div><div class="t">📶 Sinha Ankit no phone 1 min server thi chhuto</div><div class="d muted">"Failed to connect" · pachhi judai gayo</div></div><div></div></div>
+    <div class="ev"><div class="time">19:12</div><div class="dot r"></div><div><div class="t">Breakdown: star-3 motor garam</div><div class="d muted">yug.r e nondhavyu · 2 check rokaya</div><span class="btn">Breakdown juo</span></div><div class="th">🎥 video</div></div>
+    <div class="ev"><div class="time">19:00</div><div class="dot g"></div><div><div class="t">7 machines na 19:00 na badha checks time par ✓</div><div class="d muted">6 workers</div></div><div></div></div>
+  </div>
+  <div class="card side">
+    <div class="h2">Aaj atyar sudhi</div>
+    <div class="stat"><span class="muted">Score</span><span class="num" style="color:#B0122E">−6%</span></div>
+    <div class="stat"><span class="muted">Checks done</span><span class="num">539/572</span></div>
+    <div class="stat"><span class="muted">Missed</span><span class="num" style="color:#B0122E">33</span></div>
+    <div class="stat"><span class="muted">Approval baki</span><span class="num" style="color:#D52A6C">4</span></div>
+    <div class="stat" style="border:0"><span class="muted">Network problem</span><span class="num" style="color:#7A5A00">2</span></div>
+    <div class="h2" style="font-size:14px">Fakt aa batavo</div>
+    <div class="filters"><span class="f on">Badhu</span><span class="f">Missed</span><span class="f">Exception</span><span class="f">Approval</span><span class="f">Photo</span><span class="f">Network</span><span class="f">Breakdown</span></div>
+  </div>
+</div></div></body></html>

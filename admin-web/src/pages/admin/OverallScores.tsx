@@ -14,6 +14,8 @@ export interface ScoreFilters {
   shiftId: string
   activityId: string
   jobNo: string
+  /** The departments of the work, comma-separated (optional). */
+  departmentId?: string
 }
 
 /** GET /api/performance/overall (backend services/performance.ts overallScores). */

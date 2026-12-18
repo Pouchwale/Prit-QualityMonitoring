@@ -18,6 +18,7 @@ import { BreakdownScreen } from '../screens/BreakdownScreen'
 import { dismissKeyboard } from '../utils/keyboard'
 import { WorkerFeaturesContext, featuresOf } from './features'
 import { useMissedNotices } from './useMissedNotices'
+import { NewAwardPopup } from '../components/NewAwardPopup'
 
 /** How often the open app tells the server it is on company Wi-Fi (Company Wi-Fi rule). */
 const PRESENCE_EVERY_MS = 2 * 60_000
@@ -207,6 +208,7 @@ export const WorkerApp: React.FC<{ profile: Profile; onLogout: () => Promise<voi
               onOpenMachine={setMachine}
               onStartCheck={(id, startWith) => setOpenCheck({ id, startWith })}
               onReportBreakdown={() => setBreakdownOpen(true)}
+              onOpenScore={() => setTab('score')}
             />
           )}
           {tab === 'history' && features.history && <HistoryScreen refreshKey={refreshKey} onOpenRecord={setOpenRecordId} />}
@@ -231,6 +233,8 @@ export const WorkerApp: React.FC<{ profile: Profile; onLogout: () => Promise<voi
   return (
     <WorkerFeaturesContext.Provider value={features}>
       <View className="flex-1 bg-canvas">{screen}</View>
+      {/* "Navu award malyu": only for workers who may see their scores. */}
+      <NewAwardPopup userId={profile.id} enabled={features.performance} />
     </WorkerFeaturesContext.Provider>
   )
 }

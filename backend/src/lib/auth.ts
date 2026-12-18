@@ -9,6 +9,7 @@ import { users } from '../db/schema'
 import { HttpError } from './http'
 import { loadAccess, type ActionMatrix, type Permissions, type Role } from './permissions'
 import { encryptPassword } from './passwordVault'
+import { API_KEY_HEADER, apiKeyUser } from './apiKeys'
 
 export type { Role } from './permissions'
 
@@ -27,6 +28,8 @@ export interface AuthUser {
   permissions: Permissions
   /** A worker's sign-in tied to their shift: when it ends (ISO). Null when not limited by a shift. */
   sessionEndsAt?: string | null
+  /** Signed in with an API key (lib/apiKeys.ts): read-only, the key's modules only. */
+  apiKey?: boolean
 }
 
 declare global {
@@ -127,6 +130,15 @@ export const MOBILE_ACCESS_OFF = 'Mobile app access is turned off for this accou
  * history and server logs.
  */
 export const authenticate: RequestHandler = async (req, _res, next) => {
+  // Another company app reading with an API key (lib/apiKeys.ts) instead of a person's sign-in.
+  if (req.headers[API_KEY_HEADER]) {
+    try {
+      req.user = (await apiKeyUser(req)) ?? undefined
+      return next()
+    } catch (err) {
+      return next(err)
+    }
+  }
   const header = req.headers.authorization
   const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined
   if (!token) return next(new HttpError(401, 'Please sign in'))

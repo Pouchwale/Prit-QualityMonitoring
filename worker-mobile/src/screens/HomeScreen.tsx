@@ -3,10 +3,10 @@ import { useWorkerFeatures } from '../worker/features'
 import { View, ScrollView, RefreshControl, Pressable } from 'react-native'
 import { Text } from '../components/ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { getMyMachines, getPlantStatus, getTodayChecks, type PlantStatus } from '../services/api'
+import { getMyAwards, getMyMachines, getPlantStatus, getTodayChecks, type PlantStatus } from '../services/api'
 import { Button } from '../components/ui/Button'
 import { friendlyMessage } from '../utils/friendlyError'
-import { AssignedMachine, CheckSummary, Profile } from '../types'
+import { AssignedMachine, CheckSummary, MyAwards, Profile } from '../types'
 import { formatDate, formatTime } from '../utils/format'
 import { useAutoRefresh, useRefreshAt } from '../hooks/useAutoRefresh'
 import { syncLocalAlerts } from '../services/notifications'
@@ -16,6 +16,7 @@ import { ListGroup } from '../components/ui/ListGroup'
 import { Icon } from '../components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '../components/ui/LoadState'
 import { ScoreCard } from '../components/ScoreCard'
+import { StreakStrip } from '../components/MyAwardsCard'
 import { formatClockRange } from '../utils/datetime'
 
 export type { AssignedMachine } from '../types'
@@ -26,11 +27,13 @@ interface Props {
   onOpenMachine: (machine: AssignedMachine) => void
   onStartCheck?: (checkId: string, startWith?: 'exception') => void
   onReportBreakdown: () => void
+  /** Opens the Score tab (the streak strip). */
+  onOpenScore?: () => void
 }
 
 type SectionTab = 'ALL' | 'DUE' | 'UPCOMING' | 'COMPLETED' | 'MISSED'
 
-export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine, onStartCheck, onReportBreakdown }) => {
+export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine, onStartCheck, onReportBreakdown, onOpenScore }) => {
   const features = useWorkerFeatures()
   const insets = useSafeAreaInsets()
   const [checks, setChecks] = useState<CheckSummary[] | null>(null)
@@ -40,6 +43,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
   const [refreshing, setRefreshing] = useState(false)
   const [plant, setPlant] = useState<PlantStatus>({ closed: false })
   const [sectionTab, setSectionTab] = useState<SectionTab>('ALL')
+  const [awards, setAwards] = useState<MyAwards | null>(null)
 
 
   const workerQualityRole = profile.workerQualityRole ?? 'IPQC'
@@ -53,26 +57,29 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
   const load = useCallback(async () => {
     const id = ++requestId.current
     try {
-      const [today, mine, status] = await Promise.all([
+      const [today, mine, status, streak] = await Promise.all([
         getTodayChecks(),
         // A failure keeps the machines already shown (and says so) instead of showing none.
         getMyMachines().then(
           (list) => ({ list, error: null }),
           (err: unknown) => ({ list: null, error: friendlyMessage(err) })
         ),
-        getPlantStatus().catch(() => ({ closed: false }) as PlantStatus)
+        getPlantStatus().catch(() => ({ closed: false }) as PlantStatus),
+        // The streak strip; a failure keeps the strip already shown.
+        features.performance ? getMyAwards().catch(() => null) : Promise.resolve(null)
       ])
       if (id !== requestId.current) return
       setChecks(today)
       if (mine.list) setMachines(mine.list)
       setMachinesError(mine.error)
       setPlant(status)
+      if (streak) setAwards(streak)
       setError(null)
       syncLocalAlerts(today)
     } catch (err) {
       if (id === requestId.current) setError(friendlyMessage(err))
     }
-  }, [])
+  }, [features.performance])
 
   useEffect(() => {
     load()
@@ -162,6 +169,8 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                 </Text>
               </View>
         </LargeHeader>
+
+        {features.performance && awards && <StreakStrip data={awards} onPress={() => onOpenScore?.()} />}
 
         {/* Section Pill Badges for Quick Filtering */}
         <View className="mt-3 flex-row gap-2">

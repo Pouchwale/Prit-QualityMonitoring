@@ -1357,8 +1357,8 @@ export async function workerLeaveOverview(workerId: string) {
     balancesFor([workerId], todayKey(), s),
     listLeaveRequests({ workerId, limit: 200 }),
     listShiftChanges({ workerId, limit: 200 }),
-    db.select({ id: shifts.id, name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime }).from(shifts).where(eq(shifts.isActive, true)).orderBy(asc(shifts.startTime)),
-    db.select({ shiftId: users.shiftId }).from(users).where(eq(users.id, workerId)),
+    db.select({ id: shifts.id, name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime, departmentIds: shifts.departmentIds }).from(shifts).where(eq(shifts.isActive, true)).orderBy(asc(shifts.startTime)),
+    db.select({ shiftId: users.shiftId, departmentId: users.departmentId }).from(users).where(eq(users.id, workerId)),
     leaveApprovers(workerId),
     participantOptions(workerId)
   ])
@@ -1392,7 +1392,10 @@ export async function workerLeaveOverview(workerId: string) {
     balances: balances.get(workerId) ?? [],
     leave,
     shiftChanges: changes,
-    shifts: shiftList,
+    // Only the shifts of the worker's department (a shift without departments is everyone's), and their own.
+    shifts: shiftList
+      .filter((x) => !x.departmentIds.length || x.id === me?.shiftId || (!!me?.departmentId && x.departmentIds.includes(me.departmentId)))
+      .map(({ departmentIds: _d, ...x }) => x),
     currentShiftId: me?.shiftId ?? null,
     rules: { maxPastDays: s.maxPastDays, maxShiftChangeDays: s.maxShiftChangeDays, workerCanCancelApproved: s.workerCanCancelApproved },
     /** The server's date: Late Entry / Early Exit are for this day only. */

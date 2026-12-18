@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.cols { display: grid; grid-template-columns: 380px 1fr; gap: 16px; align-items: start; }
+.li { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #DEDEE3; }
+.li.on { background: #FFEFF5; box-shadow: inset 5px 0 0 #D52A6C; }
+.av { width: 40px; height: 40px; border-radius: 50%; border: 4px solid; display: grid; place-content: center; font-family: Mada; font-weight: 900; background: #fff; }
+.search { padding: 12px 14px; border-bottom: 2px solid #111; } .search div { border: 2px solid #111; border-radius: 12px; padding: 8px 12px; font-weight: 700; color: #6b6b75; font-size: 13px; }
+.det { padding: 0; overflow: hidden; }
+.det .head { display: flex; gap: 16px; align-items: center; padding: 16px 18px; border-bottom: 2px solid #111; background: #F3E33F; border-radius: 12px 12px 0 0; }
+.det .head .av { width: 64px; height: 64px; font-size: 24px; border-width: 6px; }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 2px solid #111; }
+.stats > div { padding: 10px 14px; border-left: 2px solid #111; } .stats > div:first-child { border-left: 0; }
+.stats .num { font-size: 24px; display: block; }
+.sec { padding: 14px 18px; border-bottom: 2px solid #DEDEE3; }
+.tl { display: flex; gap: 4px; margin-top: 8px; } .tl div { flex: 1; text-align: center; } .tl i { display: block; height: 26px; border-radius: 4px; } .tl span { font-size: 10.5px; font-weight: 800; color: #6b6b75; }
+.ph { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 8px; }
+.ph div { height: 74px; border: 2px solid #111; border-radius: 8px; background: repeating-linear-gradient(45deg, #f4f4f6 0 8px, #e6e6ec 8px 16px); display: grid; place-content: center; font-size: 11px; font-weight: 800; color: #6b6b75; }
+.btns { display: flex; gap: 8px; padding: 14px 18px; }
+.b { border: 2px solid #111; border-radius: 999px; padding: 7px 14px; font-weight: 900; font-size: 12px; background: #fff; box-shadow: 2px 2px 0 #111; }
+.b.p { background: #D52A6C; color: #fff; }
+</style></head><body>
+<div class="note"><b>IDEA 12</b> Worker List + Detail: daabe badha workers ni yaadi (lal upar), click karo etle jamne e worker nu aakhu divas: slot, photo, missed, network, leave ane button.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Dashboard</h1><div class="sub">Today · 13/12/2026 · 15 workers · score −6%</div></div>
+<div class="wrap"><div class="cols">
+  <div class="card" style="overflow:hidden">
+    <div class="search"><div>🔍 Worker shodho…</div></div>
+    <div class="li"><div class="av" style="border-color:#E0284A">R</div><div><b>rudrakumar.h</b><div class="muted small">17 missed · app band</div></div><b class="num" style="color:#B0122E">−100%</b></div>
+    <div class="li on"><div class="av" style="border-color:#E0284A">K</div><div><b>krishn.s</b><div class="muted small">5 missed · leave baki</div></div><b class="num" style="color:#B0122E">−30%</b></div>
+    <div class="li"><div class="av" style="border-color:#F2B705">T</div><div><b>tarang.d</b><div class="muted small">2 missed</div></div><b class="num" style="color:#7A5A00">−9%</b></div>
+    <div class="li"><div class="av" style="border-color:#1FA35B">S</div><div><b>Sinha Ankit kumar</b><div class="muted small">📶 network 40 vaar</div></div><b class="num" style="color:#0B6B33">0%</b></div>
+    <div class="li"><div class="av" style="border-color:#1FA35B">A</div><div><b>Afjalkhan baloch</b><div class="muted small">135 checks · 19:37</div></div><b class="num" style="color:#0B6B33">0%</b></div>
+    <div class="li"><div class="av" style="border-color:#1FA35B">J</div><div><b>jani priyanshu</b><div class="muted small">50 checks · 19:31</div></div><b class="num" style="color:#0B6B33">0%</b></div>
+    <div class="li"><div class="av" style="border-color:#1FA35B">H</div><div><b>hemil.n</b><div class="muted small">📶 15 vaar · nanu</div></div><b class="num" style="color:#0B6B33">0%</b></div>
+    <div class="li" style="border:0"><div class="av" style="border-color:#9a9aa3">K</div><div><b>krunal nai</b><div class="muted small">🌙 night · 20:30 thi</div></div><b class="num muted">—</b></div>
+  </div>
+  <div class="card det">
+    <div class="head"><div class="av" style="border-color:#E0284A">K</div><div style="flex:1"><div class="h2" style="font-size:24px">krishn.s</div><div style="font-weight:800">GP3-1441 · QC (Pouch) · Shift D 14:00–22:00 · iPhone</div></div><div style="text-align:right"><div class="num" style="font-size:42px;color:#B0122E;line-height:1">−30%</div><div style="font-weight:800">aaj no score</div></div></div>
+    <div class="stats"><div><span class="muted small">Checks</span><span class="num">17</span></div><div><span class="muted small">Done</span><span class="num" style="color:#0B6B33">12</span></div><div><span class="muted small">Missed</span><span class="num" style="color:#B0122E">5</span></div><div><span class="muted small">Exception</span><span class="num" style="color:#7A5A00">12</span></div><div><span class="muted small">Week</span><span class="num" style="color:#B0122E">−14%</span></div></div>
+    <div class="sec"><div class="h2" style="font-size:15px">Aaj na slot</div>
+      <div class="tl"><div><i class="g"></i><span>14:00</span></div><div><i class="r"></i><span>14:30</span></div><div><i class="y"></i><span>15:00</span></div><div><i class="r"></i><span>15:30</span></div><div><i class="r"></i><span>16:00</span></div><div><i class="y"></i><span>16:30</span></div><div><i class="r"></i><span>17:00</span></div><div><i class="r"></i><span>17:30</span></div><div><i class="y"></i><span>18:00</span></div><div><i class="g"></i><span>18:30</span></div><div><i class="y"></i><span>19:00</span></div><div><i class="y"></i><span>19:30</span></div><div><i class="e"></i><span>20:00</span></div><div><i class="e"></i><span>21:00</span></div></div></div>
+    <div class="sec"><div class="h2" style="font-size:15px">Chhella photo</div><div class="ph"><div>📷 19:30</div><div>📷 19:00</div><div>🎥 18:30</div><div>📷 18:00</div><div>📷 16:30</div></div></div>
+    <div class="sec" style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill warn">Leave request 15–16 Dec · baki</span><span class="pill ok">Network OK · 3 nana blip</span><span class="pill grey">Chhello 17:43</span></div>
+    <div class="btns"><span class="b p">Leave approve</span><span class="b">Missed checks</span><span class="b">Network Log</span><span class="b">PDF report</span></div>
+  </div>
+</div></div></body></html>

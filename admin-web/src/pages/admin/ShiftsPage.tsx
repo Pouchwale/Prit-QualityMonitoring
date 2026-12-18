@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { Clock3, Coffee, Moon, Pencil, Plus, Trash2 } from 'lucide-react'
-import type { Shift } from '../../types'
+import { Building2, Clock3, Coffee, Moon, Pencil, Plus, Trash2 } from 'lucide-react'
+import type { Department, Shift } from '../../types'
 import { api, errorText } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
 import { useAuth, useModuleActions, useCanActivate, ACTIVATION_HINT, isAdminRole } from '../../lib/auth'
@@ -180,7 +180,31 @@ const BreakFields: React.FC<{ form: FormState; setForm: React.Dispatch<React.Set
 export const ShiftsPage: React.FC = () => {
   const canActivate = useCanActivate()
   const { canCreate, canEdit, canDelete, canWrite } = useModuleActions('shifts')
-  const { can, user } = useAuth()
+  const { can, user, isSuperAdmin } = useAuth()
+  // Which departments' workers see each shift at sign-in: shown to all, set by the Super Admin.
+  const departments = useApi<Department[]>('/api/departments')
+  const deptName = useMemo(() => new Map((departments.data ?? []).map((d) => [d.id, d.name])), [departments.data])
+  const [deptShift, setDeptShift] = useState<Shift | null>(null)
+  const [deptPick, setDeptPick] = useState<string[]>([])
+  const [deptSaving, setDeptSaving] = useState(false)
+  const openDepts = (s: Shift) => {
+    setDeptPick(s.departmentIds ?? [])
+    setDeptShift(s)
+  }
+  const saveDepts = async () => {
+    if (!deptShift) return
+    setDeptSaving(true)
+    try {
+      await api.put(`/api/shifts/${deptShift.id}/departments`, { departmentIds: deptPick })
+      notify('success', 'Departments saved', `${deptShift.name}: ${deptPick.length ? deptPick.map((id) => deptName.get(id) ?? '').join(', ') : 'every department'}`)
+      setDeptShift(null)
+      reload()
+    } catch (err) {
+      notify('error', 'Could not save departments', errorText(err))
+    } finally {
+      setDeptSaving(false)
+    }
+  }
   /** Only an Admin or Super Admin may change a shift's grace period (the server checks the same). */
   const canSetGrace = isAdminRole(user?.role)
   const notify = useToast()
@@ -337,8 +361,9 @@ export const ShiftsPage: React.FC = () => {
                     <th className="num">Duration</th>
                     <th>Break</th>
                     <th className="num">Grace</th>
+                    <th>Departments</th>
                     <th>Status</th>
-                    {canWrite && (
+                    {(canWrite || isSuperAdmin) && (
                       <th className="text-right">
                         <span className="sr-only">Actions</span>
                       </th>
@@ -385,12 +410,30 @@ export const ShiftsPage: React.FC = () => {
                         )}
                       </td>
                       <td className="num text-ink-secondary whitespace-nowrap">{s.graceMinutes} min</td>
+                      <td data-label="Departments">
+                        {s.departmentIds?.length ? (
+                          <div className="flex flex-wrap gap-1 min-w-[240px] max-w-[340px]">
+                            {s.departmentIds.map((id) => (
+                              <span key={id} className="inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-subtle px-2 text-[12.5px] font-semibold leading-none text-ink ring-1 ring-inset ring-line">
+                                {deptName.get(id) ?? 'Removed department'}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-ink-muted">All departments</span>
+                        )}
+                      </td>
                       <td className="whitespace-nowrap">
                         <StatusBadge status={s.isActive ? 'ACTIVE' : 'INACTIVE'} size="sm" />
                       </td>
-                      {canWrite && (
+                      {(canWrite || isSuperAdmin) && (
                         <td className="text-right whitespace-nowrap" data-label="">
                           <div className="inline-flex items-center gap-0.5">
+                            {isSuperAdmin && (
+                              <IconButton label={`Departments of ${s.name}`} onClick={() => openDepts(s)}>
+                                <Building2 className="w-3.5 h-3.5" />
+                              </IconButton>
+                            )}
                             {canEdit && (<IconButton label={`Edit ${s.name}`} onClick={() => openEdit(s)}>
                               <Pencil className="w-3.5 h-3.5" />
                             </IconButton>)}
@@ -481,6 +524,39 @@ export const ShiftsPage: React.FC = () => {
           <Toggle checked={form.isActive} disabled={!canActivate} onChange={(v) => set('isActive', v)} label="Active" description={canActivate ? 'Inactive shifts generate no scheduled checks.' : ACTIVATION_HINT} />
           {editing !== 'new' && <p className="text-[12.5px] text-ink-muted">Changing shift times replaces upcoming checks for this shift; completed history is kept.</p>}
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={deptShift !== null}
+        onClose={() => setDeptShift(null)}
+        title={`Departments · ${deptShift?.name ?? ''}`}
+        subtitle="Workers of these departments see this shift when they sign in"
+        footer={
+          <>
+            <Button size="sm" variant="outline" onClick={() => setDeptShift(null)} disabled={deptSaving}>
+              Cancel
+            </Button>
+            <Button size="sm" variant="primary" onClick={saveDepts} loading={deptSaving}>
+              Save
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-[13.5px] text-ink-muted">Tick one or more departments. Tick none to show this shift to every department.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            {(departments.data ?? []).map((d) => {
+              const on = deptPick.includes(d.id)
+              return (
+                <label key={d.id} className={`flex items-center gap-2 rounded-md border px-3 py-2 text-[14px] cursor-pointer ${on ? 'border-accent bg-accent-soft/40 text-ink' : 'border-line text-ink-secondary hover:border-line-strong'}`}>
+                  <input type="checkbox" checked={on} onChange={() => setDeptPick((p) => (on ? p.filter((x) => x !== d.id) : [...p, d.id]))} />
+                  {d.name}
+                </label>
+              )
+            })}
+          </div>
+          <p className="text-[13px] text-ink-muted">Only who can pick the shift changes: its checks and the workers already on it stay as they are.</p>
+        </div>
       </Modal>
 
       <ConfirmModal

@@ -42,6 +42,8 @@ interface WorkerScore {
   pointsPerTask: number
   deduction: number
   score: number
+  /** Approved leave in the period ("Leave", "Half-day leave", "Leave, 2 days"); null when none. */
+  leave?: string | null
   missedTasks?: ScoreTask[]
   completedTasks?: ScoreTask[]
 }
@@ -58,6 +60,9 @@ interface ScoreReport {
 
 const SCORE_HINT =
   'Each assigned task is worth 100 ÷ assigned tasks points. A missed task deducts its points; a completed or exception task keeps them. Score = completion % − 100, so 0 is every task done and −100 is none. Assigned tasks are those whose time is over; open tasks are not counted yet, and tasks excused by an approved machine breakdown, Late Entry or Early Exit are never counted. The same score as the Performance page.'
+
+/** On leave and given no tasks in the period: shown as "Leave", not as a score. */
+const onLeaveOnly = (w: WorkerScore) => !!w.leave && !w.assigned && !w.pending
 
 const pts = (n: number) => (n > 0 ? `+${n.toFixed(2)}` : n < 0 ? `−${Math.abs(n).toFixed(2)}` : '0.00')
 const scoreTone = (s: number) => (s === 0 ? 'text-success' : s >= -20 ? 'text-exception' : 'text-missed')
@@ -85,9 +90,15 @@ const SummaryCard: React.FC<{ label: string; value: React.ReactNode; meta?: stri
  */
 const ScoreBar: React.FC<{ w: WorkerScore; color: string; selected: boolean; photos: React.ReactNode; onPick: () => void }> = ({ w, color, selected, photos, onPick }) => (
   <li className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[11rem_1fr_auto]">
-    <div className="truncate text-[13px] font-bold uppercase text-ink sm:text-right" title={`${w.name} (${w.employeeId})`}>
-      {w.name}
+    <div className="min-w-0 sm:text-right" title={`${w.name} (${w.employeeId})`}>
+      <div className="truncate text-[13px] font-bold uppercase text-ink">{w.name}</div>
+      {w.leave && <div className="text-[11.5px] font-bold uppercase text-exception">{w.leave}</div>}
     </div>
+    {onLeaveOnly(w) ? (
+      <div className="max-sm:order-last max-sm:col-span-2 mx-auto flex min-h-9 w-[45%] items-center justify-center rounded-md border border-exception-line bg-exception-bg px-3 py-1.5 text-center text-[12px] font-bold uppercase text-exception">
+        {w.leave}
+      </div>
+    ) : (
     <button
       type="button"
       onClick={onPick}
@@ -98,6 +109,7 @@ const ScoreBar: React.FC<{ w: WorkerScore; color: string; selected: boolean; pho
     >
       Score: {w.score} · Done: {w.completed + w.exceptions}/{w.assigned} · Missed: {w.missed}
     </button>
+    )}
     {photos}
   </li>
 )
@@ -174,8 +186,10 @@ export const ScoreSummarySection: React.FC<{ from: string; to: string; period: s
     const d = deptOf.get(w.workerId) ?? 'No department'
     groups.set(d, [...(groups.get(d) ?? []), w])
   }
-  const best = ranked[0]
-  const average = ranked.length ? Math.round((ranked.reduce((n, w) => n + w.score, 0) / ranked.length) * 100) / 100 : 0
+  // Workers on leave without tasks have no score: not in the average or the best performer.
+  const scored = ranked.filter((w) => !onLeaveOnly(w))
+  const best = scored[0]
+  const average = scored.length ? Math.round((scored.reduce((n, w) => n + w.score, 0) / scored.length) * 100) / 100 : 0
 
   return (
     <>

@@ -477,6 +477,34 @@
       "when": 1796547666626,
       "tag": "0067_mapping_product_name",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796640218499,
+      "tag": "0068_api_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796711412899,
+      "tag": "0069_user_gp3_username",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796796177870,
+      "tag": "0070_shift_departments",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1797130167086,
+      "tag": "0071_network_spans",
+      "breakpoints": true
     }
   ]
 }

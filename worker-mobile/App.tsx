@@ -11,6 +11,7 @@ import { Mulish_800ExtraBold } from '@expo-google-fonts/mulish/800ExtraBold'
 import { Text } from './src/components/ui/Text'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Profile } from './src/types'
+import { startNetworkLog, stopNetworkLog } from './src/services/networkLog'
 import { ApiError, SHIFT_ENDED, canChangeServer, getMe, logout, onSessionExpired, restoreSession } from './src/services/api'
 import { endShiftLocally, registerServiceWorker, stopAlertsLocally } from './src/services/notifications'
 import { formatTime } from './src/utils/datetime'
@@ -50,17 +51,46 @@ export default function App() {
   const profileRef = useRef<Profile | null>(null)
   profileRef.current = profile
 
-  const boot = useCallback(async () => {
-    setBooting(true)
-    setBootError(null)
+  /** `quiet`: an automatic retry; the error stays on screen until the server answers. */
+  const boot = useCallback(async (quiet = false) => {
+    if (!quiet) {
+      setBooting(true)
+      setBootError(null)
+    }
     try {
       setProfile(await restoreSession())
+      setBootError(null)
     } catch (err) {
       setBootError(err instanceof Error ? err.message : 'Please try again.')
     } finally {
       setBooting(false)
     }
   }, [])
+  const retrying = useRef(false)
+  const retryQuietly = useCallback(async () => {
+    if (retrying.current) return
+    retrying.current = true
+    try {
+      await boot(true)
+    } finally {
+      retrying.current = false
+    }
+  }, [boot])
+
+  // The server could not be reached at start (restarting, or the PC was off): try again by itself
+  // every 10 seconds and whenever the app comes back to the front, so the app opens as soon as the
+  // server is back without the worker having to tap Try again.
+  useEffect(() => {
+    if (!bootError) return
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') retryQuietly()
+    }, 10_000)
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && retryQuietly())
+    return () => {
+      clearInterval(timer)
+      sub.remove()
+    }
+  }, [bootError, retryQuietly])
 
   useEffect(() => {
     boot()
@@ -166,7 +196,19 @@ export default function App() {
     }
   }, [profileId, sessionEndsAt])
 
+  // Network log (src/services/networkLog.ts): while a worker is signed in, the phone records when it
+  // can and cannot reach the server, for the admin panel's Network Log.
+  useEffect(() => {
+    if (!profileId || !isWorker) return
+    startNetworkLog()
+    return () => {
+      void stopNetworkLog()
+    }
+  }, [profileId, isWorker])
+
   const signOut = async () => {
+    // What the phone recorded is sent before the sign-in ends.
+    await stopNetworkLog()
     await logout()
     // Nothing of this user is left for the next person on the device: downloaded reports and
     // unsent check drafts. (A session that only expired keeps the drafts for signing in again.)
@@ -183,7 +225,7 @@ export default function App() {
   } else if (bootError) {
     screen = (
       <View className="flex-1 justify-center px-5">
-        <ErrorState message={bootError} onRetry={boot} />
+        <ErrorState message={bootError} onRetry={() => boot()} />
         {/* The server may have a new address: change it here, then the app starts again. */}
         {canChangeServer ? (
           <>

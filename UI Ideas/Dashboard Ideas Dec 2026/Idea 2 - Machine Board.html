@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.m { padding: 0; overflow: hidden; }
+.m .head { padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111; }
+.m.okc .head { background: #DDF5E6; } .m.badc .head { background: #FFE1E6; } .m.warnc .head { background: #FFF4C2; } .m.offc .head { background: #F1F1F3; }
+.photo { height: 92px; background: repeating-linear-gradient(45deg, #f4f4f6 0 10px, #e9e9ee 10px 20px); display: grid; place-content: center; color: #6b6b75; font-weight: 800; font-size: 12px; border-bottom: 2px solid #111; }
+.m .body { padding: 10px 14px 12px; display: grid; gap: 5px; font-size: 13.5px; }
+.kv { display: flex; justify-content: space-between; }
+.dots { display: flex; gap: 3px; margin-top: 4px; } .dots i { flex: 1; height: 8px; border-radius: 2px; display: block; }
+.legend { display: flex; gap: 18px; font-weight: 800; font-size: 13px; }
+.legend span { display: flex; gap: 6px; align-items: center; } .legend i { width: 14px; height: 14px; border-radius: 4px; border: 2px solid #111; display: block; }
+</style></head><body>
+<div class="note"><b>IDEA 2</b> Machine Board: darek machine nu ek card. Chhello check kyare, kone karyo, chhello photo, ane aaj na badha slot ek line ma.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Machines</h1><div class="sub">Today · 13/12/2026 · 7 machines · Department QC (Pouch)</div></div>
+<div class="wrap">
+  <div class="legend"><span><i class="g"></i>Time par check</span><span><i class="y"></i>Exception</span><span><i class="r"></i>Missed</span><span><i class="e"></i>Machine band / haju nahi</span></div>
+  <div class="grid">
+    <div class="card m okc"><div class="head"><div class="h2">Galaxy</div><span class="pill ok">On time</span></div><div class="photo">📷 chhello photo · 19:24</div>
+      <div class="body"><div class="kv"><span class="muted">Chhello</span><b>19:24 · Afjalkhan</b></div><div class="kv"><span class="muted">PO</span><b>45021 · Masala pouch</b></div><div class="kv"><span class="muted">Aaje</span><b>17 done · 0 missed</b></div>
+      <div class="dots"><i class="g"></i><i class="g"></i><i class="y"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="y"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div></div></div>
+    <div class="card m okc"><div class="head"><div class="h2">star-1</div><span class="pill ok">On time</span></div><div class="photo">📷 chhello photo · 19:30</div>
+      <div class="body"><div class="kv"><span class="muted">Chhello</span><b>19:30 · Afjalkhan</b></div><div class="kv"><span class="muted">PO</span><b>44987 · Rice 5kg</b></div><div class="kv"><span class="muted">Aaje</span><b>22 done · 0 missed</b></div>
+      <div class="dots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="y"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div></div></div>
+    <div class="card m warnc"><div class="head"><div class="h2">star-2</div><span class="pill warn">Due in 4 min</span></div><div class="photo">📷 chhello photo · 19:00</div>
+      <div class="body"><div class="kv"><span class="muted">Chhello</span><b>19:00 · Sinha Ankit</b></div><div class="kv"><span class="muted">PO</span><b>45110 · Coffee 250g</b></div><div class="kv"><span class="muted">Aaje</span><b>21 done · 1 missed</b></div>
+      <div class="dots"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="y"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="e"></i></div></div></div>
+    <div class="card m badc"><div class="head"><div class="h2">star-3</div><span class="pill bad">Missed 19:30</span></div><div class="photo">📷 chhello photo · 19:00</div>
+      <div class="body"><div class="kv"><span class="muted">Chhello</span><b>19:00 · jani priyanshu</b></div><div class="kv"><span class="muted">PO</span><b>45002 · Namkeen</b></div><div class="kv"><span class="muted">Aaje</span><b>20 done · 2 missed</b></div>
+      <div class="dots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="r"></i></div></div></div>
+    <div class="card m okc"><div class="head"><div class="h2">star · center seal</div><span class="pill ok">On time</span></div><div class="photo">📷 chhello photo · 19:30</div>
+      <div class="body"><div class="kv"><span class="muted">Chhello</span><b>19:30 · Afjalkhan</b></div><div class="kv"><span class="muted">PO</span><b>45087 · Detergent</b></div><div class="kv"><span class="muted">Aaje</span><b>22 done · 0 missed</b></div>
+      <div class="dots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div></div></div>
+    <div class="card m okc"><div class="head"><div class="h2">star · 3 side seal</div><span class="pill ok">On time</span></div><div class="photo">📷 chhello photo · 19:30</div>
+      <div class="body"><div class="kv"><span class="muted">Chhello</span><b>19:30 · yug.r</b></div><div class="kv"><span class="muted">PO</span><b>45066 · Sachet</b></div><div class="kv"><span class="muted">Aaje</span><b>22 done · 0 missed</b></div>
+      <div class="dots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="y"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div></div></div>
+    <div class="card m okc"><div class="head"><div class="h2">zhoutai</div><span class="pill ok">On time</span></div><div class="photo">📷 chhello photo · 19:37</div>
+      <div class="body"><div class="kv"><span class="muted">Chhello</span><b>19:37 · Afjalkhan</b></div><div class="kv"><span class="muted">PO</span><b>45120 · Pet food</b></div><div class="kv"><span class="muted">Aaje</span><b>21 done · 0 missed</b></div>
+      <div class="dots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="y"></i><i class="g"></i><i class="g"></i><i class="g"></i></div></div></div>
+    <div class="card m offc"><div class="head"><div class="h2">Laminator-2</div><span class="pill grey">Band aaje</span></div><div class="photo">Plant Calendar ma band</div>
+      <div class="body"><div class="kv"><span class="muted">Chhello</span><b>12/12 · 20:00</b></div><div class="kv"><span class="muted">PO</span><b>—</b></div><div class="kv"><span class="muted">Aaje</span><b>koi check nahi</b></div>
+      <div class="dots"><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i></div></div></div>
+  </div>
+  <div class="muted small">Card par click: e machine na aaj na badha checks, photo ane video. Lal card upar aave, etle pehla e dekhay.</div>
+</div></body></html>

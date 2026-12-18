@@ -243,6 +243,8 @@ export interface Shift {
   /** The shift's daily break (HH:MM, plant time); both null: no break. Every worker on the shift has it. */
   breakStartTime: string | null
   breakEndTime: string | null
+  /** Departments whose workers see this shift at sign-in (Super Admin); empty: every department. */
+  departmentIds?: string[]
   isActive: boolean
 }
 

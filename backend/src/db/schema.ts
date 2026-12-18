@@ -127,6 +127,11 @@ export const shifts = pgTable('shifts', {
    */
   breakStartTime: text('break_start_time'),
   breakEndTime: text('break_end_time'),
+  /**
+   * The departments whose workers may pick this shift when signing in (set by the Super Admin).
+   * Empty: every department, as before this existed.
+   */
+  departmentIds: uuid('department_ids').array().notNull().default(sql`ARRAY[]::uuid[]`),
   isActive: boolean('is_active').notNull().default(true),
   ...timestamps
 })
@@ -142,6 +147,11 @@ export const users = pgTable('users', {
    */
   passwordEncrypted: text('password_encrypted'),
   role: roleEnum('role').notNull().default('WORKER'),
+  /**
+   * The account's GP3 Home username when it was added from the GP3 employee list: it may then also
+   * sign in with its GP3 Home password (services/masterLogin.ts), like MASTER_LOGIN_ACCOUNTS.
+   */
+  gp3Username: text('gp3_username').unique(),
   /** Job title shown on the worker profile, e.g. "Quality Inspector". */
   designation: text('designation'),
   departmentId: uuid('department_id').references(() => departments.id, { onDelete: 'set null' }),
@@ -733,6 +743,31 @@ export const uploadSessions = pgTable('upload_sessions', {
  * kind 'web': the browser/PWA, `token` is the Web Push endpoint URL and `subscription`
  * holds the full PushSubscription (endpoint + keys) needed to encrypt the message.
  */
+/**
+ * Network log (Network Log page): what a worker's phone recorded about reaching this server. While
+ * the app is open it asks the server every few seconds; each unbroken stretch of answers (ONLINE) or
+ * of failures (OFFLINE) is one row, kept on the phone and sent here once the server is reachable.
+ * `id` is made on the phone, so sending a stretch again (it grew) updates the same row. Time the app
+ * was closed is no row at all.
+ */
+export const networkSpans = pgTable(
+  'network_spans',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    state: text('state').$type<'ONLINE' | 'OFFLINE'>().notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+    endedAt: timestamp('ended_at', { withTimezone: true }).notNull(),
+    /** OFFLINE: failed attempts in the stretch, and the last error the phone saw. */
+    failures: integer('failures').notNull().default(0),
+    lastError: text('last_error'),
+    /** e.g. "android", "ios-web", "web". */
+    platform: text('platform'),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => [index('network_spans_user_time_idx').on(t.userId, t.startedAt)]
+)
+
 export const pushTokens = pgTable('push_tokens', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
@@ -1018,6 +1053,27 @@ export const revokedTokens = pgTable('revoked_tokens', {
   userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+})
+
+/**
+ * Keys for the company's other apps to read data from this one (lib/apiKeys.ts). Only the SHA-256 of
+ * a key is kept; the key itself is shown once, when it is made. A key may only read (GET) the
+ * modules ticked on it, plant-wide, and download files when canExport is on. Managed by the Super
+ * Admin on the API Keys page (routes/apiKeys.ts).
+ */
+export const apiKeys = pgTable('api_keys', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  /** The first characters of the key, to tell keys apart (e.g. "qm_Ab12Cd"). */
+  keyPrefix: text('key_prefix').notNull(),
+  keyHash: text('key_hash').notNull().unique(),
+  modules: text('modules').array().notNull().default(sql`ARRAY[]::text[]`),
+  canExport: boolean('can_export').notNull().default(false),
+  isActive: boolean('is_active').notNull().default(true),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  lastUsedIp: text('last_used_ip'),
+  createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+  ...timestamps
 })
 
 export const auditLogs = pgTable('audit_logs', {

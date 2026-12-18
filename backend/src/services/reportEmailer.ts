@@ -5,10 +5,12 @@ import type { Attachment } from 'nodemailer/lib/mailer'
 import { config } from '../config'
 import type { CrystalReportCheck } from './crystalReportPdf'
 import { formatDate, formatDateTime } from './reportData'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, gte, isNotNull, lt } from 'drizzle-orm'
 import { db } from '../db/client'
-import { departments, users } from '../db/schema'
-import { workerPerformance } from './performance'
+import { departments, qualityChecks, shifts, users } from '../db/schema'
+import { inCheckDays, workerPerformance } from './performance'
+import { approvedLeaveIn } from './leaveMarks'
+import { addDays, dateKey } from '../lib/time'
 
 export interface SmtpConfig {
   host?: string | null
@@ -126,16 +128,18 @@ const mb = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`
 /** The email's video section: what is attached, and what was too large for one email. */
 export function videosHtml(attached: EmailVideo[], skipped: EmailVideo[]) {
   if (!attached.length && !skipped.length) return ''
+  // The check code and size only: the file name repeats the code and is too long for a phone screen.
+  const text = 'font-size: 12px; line-height: 1.5; color: #1e3a8a;'
   const list = (items: EmailVideo[]) =>
-    items.map((v) => `<li style="margin: 2px 0;">${esc(v.checkCode)} &middot; ${esc(v.fileName)} (${mb(v.sizeBytes)})</li>`).join('')
+    items.map((v) => `<div style="${text} word-break: break-all;">&bull; ${esc(v.checkCode)} (${mb(v.sizeBytes)})</div>`).join('')
   const attachedPart = attached.length
-    ? `<strong>Inspection videos attached (${attached.length}):</strong><ul style="margin: 6px 0 0 18px; padding: 0;">${list(attached)}</ul>`
+    ? `<div style="${text} font-weight: 700;">Inspection videos attached (${attached.length}):</div>${list(attached)}`
     : ''
   const skippedPart = skipped.length
-    ? `<div style="margin-top: ${attached.length ? '8px' : '0'};"><strong>Not attached (${skipped.length}):</strong> too large to fit in one email. Open the check in the admin panel to watch ${skipped.length === 1 ? 'it' : 'them'}.<ul style="margin: 6px 0 0 18px; padding: 0;">${list(skipped)}</ul></div>`
+    ? `<div style="${text} margin-top: ${attached.length ? '8px' : '0'};"><strong>Not attached (${skipped.length}):</strong> too large for one email. Open the check in the admin panel to watch ${skipped.length === 1 ? 'it' : 'them'}.</div>${list(skipped)}`
     : ''
   return `
-    <div style="margin-top: 12px; padding: 10px 14px; background-color: #eff6ff; border-left: 4px solid #2563eb; border-radius: 4px; color: #1e3a8a; font-size: 13px;">
+    <div style="margin-top: 12px; padding: 8px 12px; background-color: #eff6ff; border-left: 4px solid #2563eb; border-radius: 4px; ${text}">
       ${attachedPart}
       ${skippedPart}
     </div>`
@@ -187,6 +191,10 @@ interface ScoreRow {
   name: string
   employeeId: string
   department: string | null
+  /** The shift(s) the worker's checks of the period were in, or else their own shift; null when none. */
+  shift: string | null
+  /** Approved leave in the period ("Leave", "Half-day leave", "Leave, 2 days"); null when none. */
+  leave: string | null
   assigned: number
   completed: number
   missed: number
@@ -196,6 +204,10 @@ interface ScoreRow {
   score: number
 }
 
+/** The small "Leave" tag after a worker's name in the email tables. */
+export const leaveTagHtml = (label: string | null | undefined) =>
+  label ? ` <span style="display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 10px; background-color: #fef3c7; color: #92400e; font-size: 10px; font-weight: 700;">${esc(label)}</span>` : ''
+
 /**
  * Every worker's figures for the report period, with the same rules and score as the Performance
  * page (services/performance.ts): assigned = completed + missed + exceptions; pending checks are
@@ -203,26 +215,41 @@ interface ScoreRow {
  */
 export async function scoreSummary(from?: Date, to?: Date): Promise<ScoreRow[] | null> {
   if (!from || !to) return null
-  const [{ workers }, people] = await Promise.all([
+  const [{ workers }, people, leave, worked] = await Promise.all([
     workerPerformance({ from, to }),
     db
-      .select({ id: users.id, name: users.name, employeeId: users.employeeId, isActive: users.isActive, department: departments.name })
+      .select({ id: users.id, name: users.name, employeeId: users.employeeId, department: departments.name, shift: shifts.name })
       .from(users)
       .leftJoin(departments, eq(departments.id, users.departmentId))
-      // Test accounts are never in a report email.
-      .where(and(eq(users.role, 'WORKER'), eq(users.isTestAccount, false)))
-      .orderBy(asc(users.name))
+      .leftJoin(shifts, eq(shifts.id, users.shiftId))
+      // Test accounts are never in a report email; deactivated accounts are not listed either.
+      .where(and(eq(users.role, 'WORKER'), eq(users.isTestAccount, false), eq(users.isActive, true)))
+      .orderBy(asc(users.name)),
+    approvedLeaveIn(dateKey(from), dateKey(addDays(to, -1))),
+    // The shifts each worker's checks of the period belong to (day and night alike).
+    db
+      .selectDistinct({ workerId: qualityChecks.workerId, shift: shifts.name, start: shifts.startTime })
+      .from(qualityChecks)
+      .innerJoin(shifts, eq(shifts.id, qualityChecks.shiftId))
+      .where(and(inCheckDays(from, to), isNotNull(qualityChecks.workerId)))
   ])
   const figures = new Map(workers.map((w) => [w.workerId, w]))
+  const shiftsWorked = new Map<string, { shift: string; start: string }[]>()
+  for (const r of worked) shiftsWorked.set(r.workerId!, [...(shiftsWorked.get(r.workerId!) ?? []), r])
+  /** The shifts worked in the period (earliest start first), or else the worker's own shift. */
+  const shiftOf = (id: string, own: string | null) => {
+    const list = (shiftsWorked.get(id) ?? []).sort((a, b) => a.start.localeCompare(b.start)).map((s) => s.shift)
+    return list.length ? list.join(', ') : own
+  }
   return people
-    // Active workers always; a disabled one only when they had checks in the period.
-    .filter((p) => p.isActive || figures.has(p.id))
     .map((p) => {
       const w = figures.get(p.id)
       return {
         name: p.name,
         employeeId: p.employeeId,
         department: p.department,
+        shift: shiftOf(p.id, p.shift),
+        leave: leave.get(p.id)?.label ?? null,
         assigned: w?.assigned ?? 0,
         completed: w?.completed ?? 0,
         missed: w?.missed ?? 0,
@@ -238,52 +265,57 @@ export async function scoreSummary(from?: Date, to?: Date): Promise<ScoreRow[] |
 /** The all-users table at the top of the email; empty when the period is unknown or failed to load. */
 export function scoreSummaryHtml(rows: ScoreRow[] | null, heading = 'ALL USERS: SCORE SUMMARY'): string {
   if (!rows) return ''
-  const th = 'padding: 8px 10px; text-align: right;'
-  const td = 'padding: 7px 10px; border-top: 1px solid #e2e8f0; text-align: right; font-variant-numeric: tabular-nums;'
+  // Kept narrow so it fits a phone: the ID under the name, the shift under the department, short headings.
+  const th = 'padding: 6px 3px; text-align: right; font-size: 10px; line-height: 1.2;'
+  const td = 'padding: 6px 3px; border-top: 1px solid #e2e8f0; text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; line-height: 1.3;'
+  const sub = 'display: block; font-size: 10px; font-weight: 400; color: #64748b;'
+  // Pending only when someone has open checks (never in the previous-day email). Completion is not
+  // shown: the score already says it (score = completion % - 100).
+  const showPending = !!rows?.some((r) => r.pending)
   const body = rows.length
     ? rows
         .map(
           (r) => `
-            <tr style="font-size: 12px; color: #1e293b;">
-              <td style="${td} text-align: left;"><strong>${esc(r.name)}</strong></td>
-              <td style="${td} text-align: left; font-family: monospace;">${esc(r.employeeId)}</td>
-              <td style="${td} text-align: left;">${esc(r.department) || '—'}</td>
+            <tr style="color: #1e293b;">
+              <td style="${td} text-align: left;"><strong>${esc(r.name)}</strong>${leaveTagHtml(r.leave)}<span style="${sub} font-family: monospace;">${esc(r.employeeId)}</span></td>
+              <td style="${td} text-align: left;">${esc(r.department) || '—'}<span style="${sub}">${esc(r.shift) || '—'}</span></td>
               <td style="${td}">${r.assigned}</td>
               <td style="${td}">${r.completed}</td>
               <td style="${td} color: ${r.missed ? '#dc2626' : '#1e293b'};">${r.missed}</td>
               <td style="${td}">${r.exceptions}</td>
-              <td style="${td} color: #64748b;">${r.pending}</td>
-              <td style="${td}">${r.assigned ? `${r.completionRate}%` : '—'}</td>
-              <td style="${td} font-weight: 700; color: ${r.score < 0 ? '#dc2626' : '#16a34a'};">${r.score}</td>
+              ${showPending ? `<td style="${td} color: #64748b;">${r.pending}</td>` : ''}
+              ${
+                r.leave && !r.assigned && !r.pending
+                  ? `<td style="${td} font-weight: 700; color: #92400e;">Leave</td>`
+                  : `<td style="${td} font-weight: 700; color: ${r.score < 0 ? '#dc2626' : '#16a34a'};">${r.score}</td>`
+              }
             </tr>`
         )
         .join('')
-    : `<tr><td colspan="10" style="${td} text-align: center; color: #64748b;">No workers found.</td></tr>`
+    : `<tr><td colspan="${showPending ? 8 : 7}" style="${td} text-align: center; color: #64748b;">No workers found.</td></tr>`
   return `
     <!-- All-users score summary (services/performance.ts rules) -->
     <tr>
-      <td style="padding: 24px 32px 0 32px;">
+      <td style="padding: 20px 10px 0 10px;">
         <h3 style="font-size: 14px; font-weight: 700; color: #1e3a8a; margin: 0 0 8px 0;">${heading}</h3>
         <table width="100%" border="0" cellspacing="0" cellpadding="0" style="border: 1px solid #cbd5e1; border-collapse: collapse;">
           <thead>
-            <tr style="background-color: #1e3a8a; color: #ffffff; font-size: 11px; font-weight: 700;">
+            <tr style="background-color: #1e3a8a; color: #ffffff; font-weight: 700;">
               <th style="${th} text-align: left;">Employee</th>
-              <th style="${th} text-align: left;">Employee ID</th>
-              <th style="${th} text-align: left;">Department</th>
-              <th style="${th}">Assigned</th>
-              <th style="${th}">Completed</th>
-              <th style="${th}">Missing</th>
-              <th style="${th}">Exceptions</th>
-              <th style="${th}">Pending</th>
-              <th style="${th}">Completion</th>
+              <th style="${th} text-align: left;">Dept / Shift</th>
+              <th style="${th}">Asgd</th>
+              <th style="${th}">Done</th>
+              <th style="${th}">Miss</th>
+              <th style="${th}">Exc</th>
+              ${showPending ? `<th style="${th}">Pend</th>` : ''}
               <th style="${th}">Score</th>
             </tr>
           </thead>
           <tbody>${body}</tbody>
         </table>
         <p style="margin: 6px 0 0 0; font-size: 11px; color: #64748b; line-height: 1.5;">
-          Assigned = Completed + Missing + Exceptions (checks whose time is over). Pending checks are still open and not counted yet.
-          Completion and Score follow the Performance page: (completed + exceptions) / assigned; Score = completion % − 100, so only missed checks lower it.
+          Asgd = Assigned = Done (completed) + Miss (missing) + Exc (exceptions), the checks whose time is over. ${showPending ? 'Pend = still open, not counted yet. ' : ''}
+          Score follows the Performance page: completion = (done + exceptions) / assigned, Score = completion % − 100, so only missed checks lower it.
         </p>
       </td>
     </tr>`
@@ -335,10 +367,10 @@ export function buildEmailHtml(opts: SendReportEmailOptions, videoCount: number,
 <!DOCTYPE html>
 <html>
 <head>
-  <meta charset="utf-8">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting">
   <title>Quality Inspection Report</title>
 </head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 24px; background-color: #f1f5f9; color: #1e293b;">
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 6px; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; text-size-adjust: 100%; background-color: #f1f5f9; color: #1e293b;">
   <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 780px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
     
     <!-- Corporate Header Banner -->

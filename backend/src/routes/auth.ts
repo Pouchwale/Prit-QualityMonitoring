@@ -16,11 +16,11 @@ import {
 } from '../lib/auth'
 import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from '../lib/loginLimiter'
 import { chosenShiftWindow, offShiftMessage, recordShiftLogin, recordShiftLogout, shiftChoices, signInWindow, type SignInWindow } from '../services/workerShifts'
-import { applyShiftChoice, choiceLocked, lockedMessage } from '../services/shiftChoice'
+import { applyShiftChoice } from '../services/shiftChoice'
 import { HttpError, notFound } from '../lib/http'
 import { audit } from '../lib/audit'
 import { loadAccess } from '../lib/permissions'
-import { masterLinkFor, verifyMasterLogin } from '../services/masterLogin'
+import { masterLinkForLogin, verifyMasterLogin } from '../services/masterLogin'
 
 export const authRouter = Router()
 
@@ -81,7 +81,7 @@ authRouter.post('/login', async (req, res) => {
 
   // An account linked to GP3 Home signs in with its GP3 Home username or its Employee ID; both count
   // as one account for the failed-attempt limit.
-  const masterLink = masterLinkFor(body.employeeId)
+  const masterLink = await masterLinkForLogin(body.employeeId)
   const loginId = masterLink?.employeeId ?? body.employeeId
   const ip = req.ip ?? ''
   assertLoginAllowed(ip, loginId)
@@ -133,14 +133,9 @@ authRouter.post('/login', async (req, res) => {
 
   // Password is right: the worker now chooses a shift (answered without tokens), then signs in with it.
   let chosenWindow: SignInWindow | null = null
-  // A shift is picked once per day (services/shiftChoice.ts): while that pick holds, no picker and
-  // the saved shift is used; a different shift is refused.
-  const pickLocked = user.role === 'WORKER' && choiceLocked(user.shiftChoiceLockedUntil, now)
-  if (pickLocked && body.shiftId && body.shiftId !== user.shiftId) {
-    const [saved] = user.shiftId ? await db.select({ name: shifts.name }).from(shifts).where(eq(shifts.id, user.shiftId)) : []
-    throw new HttpError(409, lockedMessage(saved?.name ?? null, user.shiftChoiceLockedUntil!), 'SHIFT_ALREADY_CHOSEN')
-  }
-  if (!pickLocked && user.role === 'WORKER' && app === 'mobile' && (body.askShift || body.shiftId)) {
+  // The picker shows on every sign-in, with the worker's current shift already chosen in the app;
+  // choosing another shift moves their checks (services/shiftChoice.ts).
+  if (user.role === 'WORKER' && app === 'mobile' && (body.askShift || body.shiftId)) {
     const choices = await shiftChoices(user.id, now)
     if (choices && !body.shiftId) return res.json({ needsShift: true, ...choices })
     if (choices && body.shiftId) {

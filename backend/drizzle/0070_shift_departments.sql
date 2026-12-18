@@ -1,0 +1,1 @@
+ALTER TABLE "shifts" ADD COLUMN "department_ids" uuid[] DEFAULT ARRAY[]::uuid[] NOT NULL;

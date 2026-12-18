@@ -30,13 +30,13 @@ import { CHECK_RESULTS, RESULT_LABEL, RESULT_STATUSES, resultOf } from '../lib/r
 import { addDays, dateKey, formatLocalDate, parseDateKey, startOfDay } from '../lib/time'
 import { countChecks, listChecks, listPhotos, photoCounts } from '../services/checks'
 import { markMissed, markMissedInput, undoMissed } from '../services/markMissed'
-import { assertCheckInScope, assertWorkInScope, assertWorkerInScope, checkScopeWhere, departmentScope, jobScopeWhere, scopedDepartmentId } from '../services/departmentScope'
+import { assertCheckInScope, assertWorkInScope, assertWorkerInScope, checkScopeWhere, departmentScope, jobScopeWhere, scopedDepartmentId, scopedWorkerIds } from '../services/departmentScope'
 import { notTestAccount } from '../services/testAccounts'
 import { buildQualityReport } from '../services/reportData'
 import { buildTraceReport } from '../services/traceReport'
 import { renderScoreReportPdf, scoreReport } from '../services/scoreSummaryReport'
 import { getChecksForCrystalReport, renderCrystalReportPdf } from '../services/crystalReportPdf'
-import { weeklyScores } from '../services/performance'
+import { inCheckDays, weeklyScores } from '../services/performance'
 
 /** No limit on the checks of a Reports & Analytics PDF (as chosen for that report). */
 const UNLIMITED = 1_000_000
@@ -414,7 +414,8 @@ monitoringRouter.get('/dashboard', requireAnyView('dashboard', 'checks', 'except
 
   // Counted in the database, so the figures are exact for any number of checks.
   // Status: Completed, Missed, Exception. Checks not finished yet have no status and count as open.
-  const period = and(gte(qualityChecks.scheduledAt, from), lt(qualityChecks.scheduledAt, to), departmentId ? inArray(qualityChecks.departmentId, ([] as string[]).concat(departmentId)) : undefined, where)
+  // A night shift counts whole in the day it started, as in the scores.
+  const period = and(inCheckDays(from, to), departmentId ? inArray(qualityChecks.departmentId, ([] as string[]).concat(departmentId)) : undefined, where)
   const counts = await db
     .select({
       machineId: qualityChecks.machineId,
@@ -678,7 +679,13 @@ async function scoreReportFor(req: Request, details: boolean) {
   const { scope, where } = await scopeFor(req)
   for (const id of workerId ?? []) await assertWorkerInScope(scope, id)
   // The screen lists one worker's tasks when exactly one is chosen; the PDF is the summary only.
-  return scoreReport(from, to, { where, workerIds: workerId, departmentIds: departmentId.length ? departmentId : undefined, details: details && workerId?.length === 1 })
+  return scoreReport(from, to, {
+    where,
+    workerIds: workerId,
+    departmentIds: departmentId.length ? departmentId : undefined,
+    details: details && workerId?.length === 1,
+    scopeWorkerIds: scope.restricted ? await scopedWorkerIds(scope) : null
+  })
 }
 
 monitoringRouter.get('/reports/score-summary', requireModule('reports', 'view'), async (req, res) => {

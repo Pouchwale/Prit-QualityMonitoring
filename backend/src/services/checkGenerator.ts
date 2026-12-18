@@ -1,3 +1,4 @@
+import { logEvent } from '../lib/requestLog'
 import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { db, withDbRetry } from '../db/client'
@@ -517,30 +518,48 @@ async function runRefresh() {
 
 /** Refreshes statuses, creates the next check of every schedule, and opens the ones that are due. */
 export async function prepareChecks(_days: Date[] = []) {
+  const started = Date.now()
   await refreshStatuses()
   await generateNextChecks(true)
   // A check just created inside an approved breakdown period is excused at once (never Due).
   await applyApprovedBreakdowns()
   await updateStatuses()
+  lastPrepared = Date.now()
+  const ms = lastPrepared - started
+  if (ms >= 2000) logEvent('warn', 'slow_prepare_checks', { ms })
 }
 
 /** How often a page that only reads checks brings them up to date itself (the scheduler does every minute). */
 const READ_PREPARE_MS = 15_000
-let lastReadPrepare = 0
+/**
+ * Up to this old, a page reads at once and the refresh runs behind it. The scheduler prepares every
+ * minute and the 5-second watch opens due checks, so this only waits right after a start or when
+ * the scheduler is stuck.
+ */
+const READ_STALE_MS = 90_000
+/** When prepareChecks last finished (the scheduler's run or a page's). */
+let lastPrepared = 0
 let readPreparing: Promise<void> | null = null
 
 /**
  * prepareChecks for pages that only read (machine screen, dashboard, lists). Every worker's phone
- * refreshes these, so they share one run at a time and run it at most every READ_PREPARE_MS; a
- * submission still checks its own check's status at once (refreshStatuses).
+ * refreshes these, so they share one run at a time and run it at most every READ_PREPARE_MS. A
+ * page no longer waits for that run while the checks are fresh (READ_STALE_MS): waiting made every
+ * phone's request as slow as the plant-wide update. A submission still checks its own check's
+ * status at once (refreshStatuses).
  */
 export function prepareChecksForRead(): Promise<void> {
-  if (readPreparing) return readPreparing
-  if (Date.now() - lastReadPrepare < READ_PREPARE_MS) return Promise.resolve()
-  readPreparing = prepareChecks().finally(() => {
-    lastReadPrepare = Date.now()
-    readPreparing = null
-  })
+  const age = Date.now() - lastPrepared
+  if (age < READ_PREPARE_MS) return Promise.resolve()
+  if (!readPreparing) {
+    readPreparing = prepareChecks().finally(() => {
+      readPreparing = null
+    })
+  }
+  if (age < READ_STALE_MS) {
+    readPreparing.catch((err) => console.error('Refreshing checks for a page failed', err))
+    return Promise.resolve()
+  }
   return readPreparing
 }
 

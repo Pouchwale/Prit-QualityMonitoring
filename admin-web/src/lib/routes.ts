@@ -9,6 +9,8 @@ export const NAV_PATH: Record<NavTab, string> = {
   exceptions: '/exceptions',
   reports: '/reports',
   performance: '/performance',
+  network: '/network-log',
+  streaks: '/streak-awards',
   parameters: '/parameters',
   activities: '/check-types',
   machines: '/machines',
@@ -26,6 +28,7 @@ export const NAV_PATH: Record<NavTab, string> = {
   'audit-logs': '/audit-logs',
   access: '/roles-permissions',
   backup: '/backup-restore',
+  'api-keys': '/api-keys',
   account: '/account'
 }
 
@@ -49,8 +52,9 @@ export const MODULES: Record<ModuleId, AppModule> = {
     label: 'Quality Monitoring',
     keepName: true,
     // The one Dashboard first (scores and the old Overview together): the sidebar entry and sign-in open it.
-    views: ['score', 'checks', 'jobs', 'exceptions'],
-    viewLabel: { score: 'Dashboard', dashboard: 'Overview', checks: 'Checks', jobs: 'Jobs', exceptions: 'Exceptions' }
+    // Performance: one date's scores and its week, with filters.
+    views: ['score', 'performance', 'streaks', 'network', 'checks', 'jobs', 'exceptions'],
+    viewLabel: { score: 'Dashboard', dashboard: 'Overview', performance: 'Performance', streaks: 'Streak & Awards', network: 'Network Log', checks: 'Checks', jobs: 'Jobs', exceptions: 'Exceptions' }
   },
   machines: {
     label: 'Machines',
@@ -59,7 +63,6 @@ export const MODULES: Record<ModuleId, AppModule> = {
     viewLabel: { breakdowns: 'Breakdowns', machines: 'All Machines' }
   },
   reports: {
-    // Worker Performance is part of the Score Dashboard now; /performance goes there.
     label: 'Reports',
     views: ['reports'],
     viewLabel: { reports: 'Quality Reports' }
@@ -87,14 +90,15 @@ export const MODULES: Record<ModuleId, AppModule> = {
     // Quality setup and administration together: one sidebar entry, each page keeps its own permission.
     label: 'Setup & Access',
     // Schedules are set inside Check Types; /schedules goes there.
-    views: ['parameters', 'activities', 'exception-config', 'access', 'audit-logs', 'backup'],
+    views: ['parameters', 'activities', 'exception-config', 'access', 'audit-logs', 'backup', 'api-keys'],
     viewLabel: {
       parameters: 'Parameters',
       activities: 'Check Types',
       'exception-config': 'Exception Configuration',
       access: 'Roles & Permissions',
       'audit-logs': 'Audit Logs',
-      backup: 'Backup & Restore'
+      backup: 'Backup & Restore',
+      'api-keys': 'API Keys'
     }
   }
 }

@@ -582,6 +582,69 @@ export interface MyWeek {
   week: WeekDayScore | null
 }
 
+// ---------------------------------------------------------------------------- Streak and awards (backend services/awards.ts)
+
+export type AwardShape = 'flame' | 'star' | 'hex' | 'medal' | 'pouch'
+export type AwardGroup = 'streak' | 'perfect' | 'month' | 'special'
+
+export interface Award {
+  key: string
+  group: AwardGroup
+  shape: AwardShape
+  label: string
+  /** Big text on the badge and the small line under it. */
+  text: string
+  small?: string
+  color: string
+  description: string
+  /** Times earned (0: not yet). */
+  count: number
+  lastEarned: string | null
+  progress: { done: number; target: number } | null
+  /** Workers who hold it, of `ofWorkers`. */
+  holders: number
+  /** Khas awards: level and picture (assets/awards/<icon>.png). */
+  tier?: AwardTier
+  icon?: string
+}
+
+export type AwardTier = 'silver' | 'gold' | 'legend'
+
+/** One goal of today's mission: done, still open, or lost for today. */
+export interface MissionItem {
+  key: string
+  label: string
+  reward: string
+  state: 'done' | 'open' | 'lost'
+  done: number
+  target: number
+}
+
+/** This week's race: the top 3 by score and where this worker stands. */
+export interface WeekRace {
+  rank: number
+  of: number
+  top: { name: string; percent: number; me: boolean }[]
+  me: { rank: number; percent: number } | null
+}
+
+export type StreakDayState = 'kept' | 'broken' | 'pause' | 'today' | 'future'
+
+export interface MyAwards {
+  rule: { maxMissed: number }
+  streak: {
+    current: number
+    best: number
+    today: { date: string; assigned: number; missed: number; open: number; broken: boolean }
+    week: { date: string; state: StreakDayState }[]
+  }
+  ofWorkers: number
+  awards: Award[]
+  /** Newer servers only. */
+  mission?: MissionItem[]
+  race?: WeekRace | null
+}
+
 // ---------------------------------------------------------------------------- Leave (backend services/leave.ts)
 
 export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'

@@ -1,0 +1,85 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Mada:wght@900&family=Mulish:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}body{font-family:Mulish,sans-serif;background:#fff;color:#111;width:1100px;padding:26px}
+h1{font-family:Mada;font-size:32px;text-transform:uppercase}.sub{font-weight:700;color:#4a4a4a;margin:4px 0 20px}
+.row{display:flex;gap:34px;align-items:flex-start}
+.phone{width:430px;border:3px solid #111;border-radius:28px;overflow:hidden;box-shadow:6px 6px 0 #111;background:#fff}
+.nav{background:#F3E33F;border-bottom:2px solid #111;padding:13px 16px;display:flex;font-weight:800}.nav b{flex:1;text-align:center;font-family:Mada;font-size:19px;margin-right:50px}
+.pg{padding:10px 16px 18px}.hint{font-weight:700;color:#555;font-size:13px}
+.sec{display:flex;justify-content:space-between;margin:16px 0 8px}.sec b{font-family:Mada;font-size:18px}.sec span{font-weight:800;color:#555;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);row-gap:14px}.t{text-align:center;font-size:11.5px;font-weight:800}.t small{display:block;color:#666;font-weight:700}
+.bd{width:64px;height:64px;margin:0 auto 4px;position:relative;display:grid;place-content:center}
+.lk{filter:grayscale(1);opacity:.45}
+.drop{border:3px solid #111;border-radius:50% 0 50% 50%;transform:rotate(-45deg);width:50px;height:50px;margin:6px auto 6px}.drop i{transform:rotate(45deg);display:grid;place-content:center;width:100%;height:100%;font-family:Mada;font-size:20px;font-style:normal;color:#fff}
+.star{width:58px;height:58px;clip-path:polygon(50% 0,63% 20%,85% 15%,80% 37%,100% 50%,80% 63%,85% 85%,63% 80%,50% 100%,37% 80%,15% 85%,20% 63%,0 50%,20% 37%,15% 15%,37% 20%);background:#111;display:grid;place-content:center}.star i{width:50px;height:50px;clip-path:inherit;display:grid;place-content:center;font-family:Mada;font-size:20px;font-style:normal}
+.cut{text-decoration:line-through;color:#bbb}
+/* KHAS */
+.medal{width:64px;height:64px}.medal .rb{position:absolute;top:0;width:14px;height:28px;border:2px solid #111}.medal .rb.l{left:16px;background:#FE4587;transform:skewX(15deg)}.medal .rb.r{right:16px;background:#149EDA;transform:skewX(-15deg)}
+.coin{position:absolute;bottom:0;left:9px;width:46px;height:46px;border-radius:50%;border:3px solid #111;display:grid;place-content:center;font-family:Mada;font-size:17px;overflow:hidden}
+.pouch{width:48px;height:58px;border:3px solid #111;border-radius:6px 6px 12px 12px;display:grid;place-content:center;font-family:Mada;font-size:17px;line-height:1;text-align:center;overflow:hidden;position:relative}.pouch small{font-size:8px;font-family:Mulish;font-weight:800;display:block}
+.dia{width:46px;height:46px;transform:rotate(45deg);border:3px solid #111;background:#149EDA;display:grid;place-content:center;overflow:hidden;position:relative}.dia i{transform:rotate(-45deg);font-family:Mada;font-style:normal;color:#fff;font-size:15px}
+.clock{width:54px;height:54px;border-radius:50%;border:3px solid #111;background:#F3E33F;position:relative}.clock:before{content:'';position:absolute;left:50%;top:8px;width:3px;height:19px;background:#111;margin-left:-1.5px;transform-origin:50% 100%}.clock .hand{position:absolute;left:50%;top:26px;width:15px;height:3px;background:#FE4587;margin-left:-1px;transform-origin:0 50%}
+.shield{width:52px;height:60px;background:#111;clip-path:polygon(50% 0,100% 15%,95% 60%,50% 100%,5% 60%,0 15%);display:grid;place-content:center}.shield i{width:44px;height:52px;background:#FF561D;clip-path:inherit;display:grid;place-content:center;font-size:22px;font-style:normal}
+.cup{width:56px;height:60px;position:relative}.cup .bowl{position:absolute;top:0;left:6px;width:44px;height:36px;background:#F3E33F;border:3px solid #111;border-radius:4px 4px 22px 22px;display:grid;place-content:center;font-family:Mada;font-size:15px}.cup .st{position:absolute;bottom:8px;left:24px;width:8px;height:12px;background:#111}.cup .bs{position:absolute;bottom:0;left:12px;width:32px;height:9px;background:#111;border-radius:3px}
+/* animations */
+.shine:after{content:'';position:absolute;top:-20%;left:-60%;width:40%;height:140%;background:rgba(255,255,255,.85);transform:skewX(-20deg);animation:sh 2.2s infinite}
+@keyframes sh{0%{left:-60%}55%,100%{left:130%}}
+.pulse{animation:pu 1.6s ease-in-out infinite}@keyframes pu{0%,100%{box-shadow:0 0 0 0 rgba(254,69,135,.0)}50%{box-shadow:0 0 0 7px rgba(254,69,135,.35)}}
+.bounce{animation:bo 1.4s cubic-bezier(.34,1.56,.64,1) infinite}@keyframes bo{0%,100%{transform:translateY(0)}40%{transform:translateY(-7px)}}
+.spin .hand{animation:sp 3s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.swing{animation:sw 2s ease-in-out infinite;transform-origin:50% 0}@keyframes sw{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+.flick{animation:fl 1s ease-in-out infinite}@keyframes fl{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+.spark{position:absolute;width:9px;height:9px;background:#F3E33F;border:1.5px solid #111;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:tw 1.5s infinite}
+@keyframes tw{0%,100%{transform:scale(.3);opacity:.2}50%{transform:scale(1.2);opacity:1}}
+.new{position:absolute;top:-4px;right:-6px;background:#FE4587;color:#fff;font-size:8.5px;font-weight:800;padding:1px 5px;border:1.5px solid #111;border-radius:9px;z-index:3}
+.side{flex:1}.side h3{font-family:Mada;font-size:20px;text-transform:uppercase;margin:4px 0 8px}
+.li{display:flex;gap:10px;align-items:flex-start;border:2px solid #111;border-radius:12px;padding:9px 11px;margin-bottom:8px;font-size:13.5px;font-weight:600;line-height:1.35}
+.li b{font-weight:800}.chip{flex:none;font-size:10.5px;font-weight:800;text-transform:uppercase;padding:3px 8px;border:2px solid #111;border-radius:99px;background:#FAF1A6}
+.rm{background:#FFE3EC;border-color:#D52A6C}
+</style></head><body>
+<h1>My Awards: Mahina challenge kadhyu, Khas ma animated awards</h1>
+<div class="sub">Phone par Khas na award halta-chalta dekhashe (shine, bounce, sparkle). Grey = haju nathi malyu.</div>
+<div class="row">
+<div class="phone"><div class="nav"><span>‹ Score</span><b>MY AWARDS</b></div><div class="pg">
+ <div class="hint">10 malya · 10 baki · badge par click karo</div>
+ <div class="sec"><b>🔥 STREAK</b><span>3 / 6</span></div>
+ <div class="grid">
+  <div class="t"><div class="drop" style="background:#FFB59A"><i style="color:#111">3</i></div>3 divas</div>
+  <div class="t"><div class="drop" style="background:#FF561D"><i>7</i></div>7 divas</div>
+  <div class="t"><div class="drop" style="background:#DB3E0B"><i>15</i></div>15 divas</div>
+  <div class="t"><div class="drop lk" style="background:#eee"><i style="color:#999">30</i></div>30 divas</div>
+ </div>
+ <div class="sec"><b>⭐ PERFECT</b><span>2 / 4</span></div>
+ <div class="grid">
+  <div class="t"><div class="star" style="margin:0 auto 4px"><i style="background:#FE4587;color:#fff">1</i></div>Perfect divas<small>×12</small></div>
+  <div class="t"><div class="star" style="margin:0 auto 4px"><i style="background:#F3E33F">0</i></div>Perfect week</div>
+  <div class="t lk"><div class="star" style="margin:0 auto 4px"><i style="background:#eee">4</i></div>4 week sathe</div>
+  <div class="t lk"><div class="star" style="margin:0 auto 4px"><i style="background:#eee">M</i></div>Perfect mahino</div>
+ </div>
+ <div class="sec"><b class="cut">⬡ MAHINA CHALLENGE</b><span style="color:#D52A6C">kadhi nakhyu</span></div>
+ <div class="sec"><b>🏅 KHAS</b><span>5 / 8</span></div>
+ <div class="grid">
+  <div class="t"><div class="bd medal swing"><div class="rb l"></div><div class="rb r"></div><div class="coin shine" style="background:#F3E33F">#1</div></div>Week no #1<small>×2</small></div>
+  <div class="t lk"><div class="bd medal"><div class="rb l"></div><div class="rb r"></div><div class="coin" style="background:#ddd">M</div></div>Mahina no #1</div>
+  <div class="t"><div class="bd bounce"><div class="pouch shine" style="background:#FFB5D1">500<small>CHECKS</small></div></div>Quality king</div>
+  <div class="t lk"><div class="bd"><div class="pouch" style="background:#eee">1000<small>CHECKS</small></div></div>Checks hero</div>
+  <div class="t"><div class="bd spin"><span class="new">NAVU</span><div class="clock"><div class="hand"></div></div></div>Time na raja<small>×9</small></div>
+  <div class="t"><div class="bd"><span class="new">NAVU</span><div class="shield flick"><i>🔥</i></div><span class="spark" style="top:2px;left:4px"></span><span class="spark" style="bottom:6px;right:2px;animation-delay:.7s"></span></div>Comeback</div>
+  <div class="t"><div class="bd"><span class="new">NAVU</span><div class="cup bounce"><div class="bowl">TOP3</div><div class="st"></div><div class="bs"></div></div><span class="spark" style="top:0;right:4px;animation-delay:.4s"></span></div>Team top 3</div>
+  <div class="t lk"><div class="bd"><span class="new">NAVU</span><div class="dia"><i>2000</i></div></div>Diamond</div>
+ </div>
+</div></div>
+<div class="side">
+ <h3>Shu badlase</h3>
+ <div class="li rm"><span class="chip" style="background:#FFB5D1">Kadhyu</span><div><b>Mahina challenge</b> (November 2026, December 2026…) aakho bhag kadhi nakhvo.</div></div>
+ <h3 style="margin-top:14px">Khas: animation</h3>
+ <div class="li"><span class="chip">Shine</span><div><b>Week no #1</b> medal dhime jhule ane upar thi chamak pasar thay.</div></div>
+ <div class="li"><span class="chip">Bounce</span><div><b>Quality king</b> pouch kudke ane chamke.</div></div>
+ <h3 style="margin-top:14px">Khas: 4 nava award</h3>
+ <div class="li"><span class="chip">Ghadiyal</span><div><b>Time na raja</b>: aakha divas na badha check samay par (slot khule pachhi 10 minute ma). Kanto fare.</div></div>
+ <div class="li"><span class="chip">Sparkle</span><div><b>Comeback</b>: streak tute pachhi fari 7 divas ni streak banavo. Aag dhabke.</div></div>
+ <div class="li"><span class="chip">Bounce</span><div><b>Team top 3</b>: mahina na ant ma badha workers ma top 3 score. Cup kudke.</div></div>
+ <div class="li"><span class="chip">Shine</span><div><b>Diamond</b>: kul 2000 checks puri karo. Hiro chamke.</div></div>
+ <div class="li" style="background:#FAF1A6"><span class="chip" style="background:#fff">Note</span><div>Animation fakt <b>malela</b> award par. Grey (haju nathi malyu) award sthir rahe. Admin na Streak &amp; Awards page par pan aa nava award dekhashe.</div></div>
+</div></div></body></html>

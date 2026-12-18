@@ -214,11 +214,13 @@ export async function shiftChoices(workerId: string, at = new Date()) {
     workerShiftList(workerId),
     plansAround([workerId], at),
     db
-      .select({ id: shifts.id, name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime })
+      .select({ id: shifts.id, name: shifts.name, startTime: shifts.startTime, endTime: shifts.endTime, departmentIds: shifts.departmentIds })
       .from(shifts)
       .where(eq(shifts.isActive, true)),
-    db.select({ shiftId: users.shiftId }).from(users).where(eq(users.id, workerId))
+    db.select({ shiftId: users.shiftId, departmentId: users.departmentId }).from(users).where(eq(users.id, workerId))
   ])
+  // Only the shifts of the worker's department (set by the Super Admin); a shift without departments is everyone's.
+  const ofMine = (s: { departmentIds: string[] }) => !s.departmentIds.length || (!!user?.departmentId && s.departmentIds.includes(user.departmentId))
   const today = startOfDay(at)
   const plan = plans.get(workerId)
   if (plan?.get(dateKey(today))) return null
@@ -228,7 +230,7 @@ export async function shiftChoices(workerId: string, at = new Date()) {
   if (yesterday && [...own, ...(yesterday.shift ? [yesterday.shift] : [])].some(runsFromYesterday)) return null
 
   const earlyMs = config.earlyLoginMinutes * 60_000
-  const all = rows.flatMap((shift) => {
+  const all = rows.filter(ofMine).flatMap(({ departmentIds: _d, ...shift }) => {
     const { current, next } = shiftBlocksAt([shift], at)
     const block = current ?? next
     if (!block) return []

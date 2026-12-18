@@ -1,0 +1,59 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.kpis { display: grid; grid-template-columns: repeat(6, 1fr); }
+.kpis > div { padding: 12px 16px; border-left: 2px solid #111; } .kpis > div:first-child { border-left: 0; }
+.k { font-size: 30px; line-height: 1; margin-top: 4px; }
+.cols { display: grid; grid-template-columns: 300px 1fr 300px; gap: 16px; align-items: start; }
+.box { padding: 0; overflow: hidden; } .box .top { padding: 10px 14px; border-bottom: 2px solid #111; display: flex; justify-content: space-between; align-items: center; }
+.li { padding: 9px 14px; border-bottom: 1px solid #DEDEE3; font-size: 13px; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.li:last-child { border-bottom: 0; }
+.mini { border: 2px solid #111; border-radius: 999px; padding: 3px 10px; font-weight: 900; font-size: 11px; background: #fff; white-space: nowrap; }
+.mini.p { background: #D52A6C; color: #fff; }
+.wg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px; }
+.w { border: 2px solid #111; border-radius: 12px; padding: 10px; display: flex; gap: 10px; align-items: center; }
+.av { width: 36px; height: 36px; border-radius: 50%; border: 4px solid; display: grid; place-content: center; font-family: Mada; font-weight: 900; flex-shrink: 0; }
+.mc { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; }
+.m { border: 2px solid #111; border-radius: 10px; padding: 8px 10px; font-size: 12.5px; font-weight: 800; }
+</style></head><body>
+<div class="note"><b>IDEA 5</b> Control Room: 3 bhaag ek screen par. Daabe "karvanu" (approval, missed), vachche workers, jamne machines + network. Kyay jaavu na pade.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Control Room</h1><div class="sub">Live · 13/12/2026 · 19:42 · Shift A ane B chalu</div></div>
+<div class="wrap">
+  <div class="card kpis">
+    <div><div class="eyebrow">Score</div><div class="num k" style="color:#B0122E">−6%</div><div class="muted small">94% done</div></div>
+    <div><div class="eyebrow">Missed</div><div class="num k" style="color:#B0122E">33</div><div class="muted small">2 workers</div></div>
+    <div><div class="eyebrow">Exception</div><div class="num k" style="color:#7A5A00">450</div><div class="muted small">machine band 312</div></div>
+    <div><div class="eyebrow">Approval baki</div><div class="num k" style="color:#D52A6C">4</div><div class="muted small">leave 2 · breakdown 2</div></div>
+    <div><div class="eyebrow">Network</div><div class="num k" style="color:#7A5A00">2</div><div class="muted small">phone ma problem</div></div>
+    <div><div class="eyebrow">Machines</div><div class="num k">7/8</div><div class="muted small">chalu · 1 band</div></div>
+  </div>
+  <div class="cols">
+    <div class="card box"><div class="top"><div class="h2">Karvanu</div><span class="pill bad">6</span></div>
+      <div class="li"><span><b>Leave:</b> krishn.s, 15–16 Dec</span><span class="mini p">Approve</span></div>
+      <div class="li"><span><b>Early Exit:</b> om.d, aaje 18:00</span><span class="mini p">Approve</span></div>
+      <div class="li"><span><b>Breakdown:</b> star-3, motor</span><span class="mini p">Juo</span></div>
+      <div class="li"><span><b>Breakdown:</b> Galaxy, seal</span><span class="mini p">Juo</span></div>
+      <div class="li"><span><b>rudrakumar.h</b> 17/17 missed</span><span class="mini">Call</span></div>
+      <div class="li"><span><b>krishn.s</b> 5 missed</span><span class="mini">Checks</span></div>
+    </div>
+    <div class="card box"><div class="top"><div class="h2">Workers · 15</div><span class="muted small">lal pehla</span></div>
+      <div class="wg">
+        <div class="w"><div class="av" style="border-color:#E0284A">R</div><div><b>rudrakumar.h</b><div class="small" style="color:#B0122E;font-weight:800">−100% · app band</div></div></div>
+        <div class="w"><div class="av" style="border-color:#E0284A">K</div><div><b>krishn.s</b><div class="small" style="color:#B0122E;font-weight:800">−30% · 5 missed</div></div></div>
+        <div class="w"><div class="av" style="border-color:#F2B705">T</div><div><b>tarang.d</b><div class="small" style="color:#7A5A00;font-weight:800">−9% · 2 missed</div></div></div>
+        <div class="w"><div class="av" style="border-color:#1FA35B">S</div><div><b>Sinha Ankit</b><div class="small muted">0% · 📶 40 vaar</div></div></div>
+        <div class="w"><div class="av" style="border-color:#1FA35B">A</div><div><b>Afjalkhan</b><div class="small muted">0% · 19:37</div></div></div>
+        <div class="w"><div class="av" style="border-color:#1FA35B">J</div><div><b>jani priyanshu</b><div class="small muted">0% · 19:31</div></div></div>
+        <div class="w"><div class="av" style="border-color:#1FA35B">H</div><div><b>hemil.n</b><div class="small muted">0% · 📶 15 vaar</div></div></div>
+        <div class="w"><div class="av" style="border-color:#1FA35B">Y</div><div><b>yug.r</b><div class="small muted">0% · 19:30</div></div></div>
+        <div class="w"><div class="av" style="border-color:#9a9aa3">K</div><div><b>krunal nai</b><div class="small muted">Night · 20:30 thi</div></div></div>
+      </div></div>
+    <div style="display:grid;gap:16px">
+      <div class="card box"><div class="top"><div class="h2">Machines</div><span class="pill bad">1 missed</span></div>
+        <div class="mc"><div class="m" style="background:#DDF5E6">Galaxy ✓</div><div class="m" style="background:#DDF5E6">star-1 ✓</div><div class="m" style="background:#FFF4C2">star-2 4 min</div><div class="m" style="background:#FFE1E6">star-3 missed</div><div class="m" style="background:#DDF5E6">center ✓</div><div class="m" style="background:#DDF5E6">3-side ✓</div><div class="m" style="background:#DDF5E6">zhoutai ✓</div><div class="m" style="background:#F1F1F3">Lam-2 band</div></div></div>
+      <div class="card box"><div class="top"><div class="h2">Network</div><span class="pill warn">2</span></div>
+        <div class="li"><span><b>Sinha Ankit</b> 40 vaar · 38 min</span><span class="mini">Log</span></div>
+        <div class="li"><span><b>hemil.n</b> 15 vaar · 1 min</span><span class="mini">Log</span></div>
+        <div class="li"><span>Server</span><span class="pill ok">Chalu · 45 ms</span></div></div>
+    </div>
+  </div>
+</div></body></html>

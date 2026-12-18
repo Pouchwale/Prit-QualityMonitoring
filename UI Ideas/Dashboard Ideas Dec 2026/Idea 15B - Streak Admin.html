@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.cols { display: grid; grid-template-columns: 1fr 360px; gap: 16px; align-items: start; }
+.kpis { display: grid; grid-template-columns: repeat(4,1fr); }
+.kpis > div { padding: 12px 16px; border-left: 2px solid #111; } .kpis > div:first-child { border-left: 0; }
+.k { font-size: 28px; line-height: 1; margin-top: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { text-align: left; font-size: 11px; font-weight: 900; text-transform: uppercase; letter-spacing: .04em; color: #4A4A4A; padding: 8px 10px; border-bottom: 2px solid #111; }
+td { padding: 8px 10px; border-bottom: 1px solid #DEDEE3; }
+.st { font-family: Mada; font-weight: 900; font-size: 20px; }
+.d5 { display: inline-flex; gap: 3px; } .d5 i { width: 12px; height: 12px; border-radius: 3px; background: #E4E4E8; display: block; } .d5 i.x { background: #E0284A; } .d5 i.w { background: #F2B705; }
+tr.warn td { background: #FFFBE6; } tr.brk td { background: #FFF6F8; }
+.aw { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #DEDEE3; }
+.md { width: 42px; height: 42px; border-radius: 50%; border: 3px solid #9aa0aa; display: grid; place-items: center; font-family: Mada; font-weight: 900; color: #fff; flex: none; }
+.set { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 12px 16px; font-size: 13px; }
+</style></head><body>
+<div class="note"><b>IDEA 15B</b> Admin ma Streak: kono streak chalu, kono aaje jokham ma (4–5 missed), kono tuti gayo. Jamne aa week na awards ane niyam (5 missed, leave pause) badli shakay.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Streak &amp; Awards</h1><div class="sub">Aaj · 15 Dec 2026 · 16:20 · 15 workers</div></div>
+<div class="wrap">
+  <div class="card kpis"><div><div class="eyebrow">🔥 Streak chalu</div><div class="num k" style="color:#0B6B33">11</div><div class="muted small">15 ma thi</div></div><div><div class="eyebrow">⚠️ Aaje jokham</div><div class="num k" style="color:#7A5A00">2</div><div class="muted small">4–5 missed</div></div><div><div class="eyebrow">💔 Aa week tuti</div><div class="num k" style="color:#B0122E">3</div><div class="muted small">5 thi vadhu missed</div></div><div><div class="eyebrow">🏅 Awards aa week</div><div class="num k">7</div><div class="muted small">5 workers ne</div></div></div>
+  <div class="cols">
+    <div class="card" style="overflow:hidden"><table>
+      <tr><th>Worker</th><th>Streak</th><th>Best</th><th>Aaje missed (5 max)</th><th>Awards</th><th>Status</th></tr>
+      <tr><td><b>Afjalkhan baloch</b> <span class="muted small">A</span></td><td class="st">🔥 12</td><td>18</td><td><span class="d5"><i class="x"></i><i></i><i></i><i></i><i></i></span> 1</td><td>9</td><td><span class="pill ok">Chalu</span></td></tr>
+      <tr><td><b>krunal nai</b> <span class="muted small">B 🌙</span></td><td class="st">🔥 21</td><td>21</td><td><span class="muted small">raat ni shift</span></td><td>11</td><td><span class="pill ok">Best 🏆</span></td></tr>
+      <tr><td><b>jani priyanshu</b> <span class="muted small">A</span></td><td class="st">🔥 9</td><td>9</td><td><span class="d5"><i></i><i></i><i></i><i></i><i></i></span> 0</td><td>6</td><td><span class="pill ok">Chalu</span></td></tr>
+      <tr><td><b>Sinha Ankit kumar</b> <span class="muted small">A</span></td><td class="st">🔥 7</td><td>14</td><td><span class="d5"><i class="x"></i><i class="x"></i><i></i><i></i><i></i></span> 2</td><td>5</td><td><span class="pill ok">Chalu</span></td></tr>
+      <tr><td><b>om.d</b> <span class="muted small">D</span></td><td class="st">⏸ 6</td><td>10</td><td><span class="muted small">leave aaje</span></td><td>4</td><td><span class="pill grey">Pause</span></td></tr>
+      <tr class="warn"><td><b>tarang.d</b> <span class="muted small">C</span></td><td class="st">🔥 4</td><td>8</td><td><span class="d5"><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="w"></i></span> 4</td><td>2</td><td><span class="pill warn">1 j baki</span></td></tr>
+      <tr class="warn"><td><b>hemil.n</b> <span class="muted small">D</span></td><td class="st">🔥 3</td><td>7</td><td><span class="d5"><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i></span> 5</td><td>2</td><td><span class="pill warn">Chhello</span></td></tr>
+      <tr class="brk"><td><b>krishn.s</b> <span class="muted small">D</span></td><td class="st" style="color:#B0122E">💔 0</td><td>5</td><td><span class="d5"><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i></span> <b style="color:#B0122E">7</b></td><td>1</td><td><span class="pill bad">Tuti aaje</span></td></tr>
+      <tr class="brk"><td><b>rudrakumar.h</b> <span class="muted small">C</span></td><td class="st" style="color:#B0122E">💔 0</td><td>3</td><td><span class="muted small">gerhajar</span></td><td>0</td><td><span class="pill bad">Tuti 13 Dec</span></td></tr>
+    </table></div>
+    <div style="display:grid;gap:16px">
+      <div class="card" style="overflow:hidden"><div class="h2" style="padding:12px 16px;border-bottom:2px solid #111">🏅 Aa week na awards</div>
+        <div class="aw"><div class="md" style="background:#FF561D">21</div><div><b>krunal nai</b><div class="muted small">21 divas streak · navo record</div></div></div>
+        <div class="aw"><div class="md" style="background:#F3E33F;color:#111">0</div><div><b>jani priyanshu</b><div class="muted small">Perfect week (0 missed)</div></div></div>
+        <div class="aw"><div class="md" style="background:#FF561D">7</div><div><b>Sinha Ankit kumar</b><div class="muted small">7 divas streak</div></div></div>
+        <div class="aw" style="border:0"><div class="md" style="background:#149EDA">⏱</div><div><b>Afjalkhan baloch</b><div class="muted small">Badha checks time par</div></div></div>
+      </div>
+      <div class="card"><div class="h2" style="padding:12px 16px 0">⚙️ Niyam</div>
+        <div class="set"><span>Streak tute jo ek divas ma missed</span><b>5 thi vadhu</b><span>Leave / Off divas</span><b>Pause ⏸</b><span>Streak awards</span><b>7 · 15 · 30 · 100</b><span>Perfect week</span><b>0 missed</b><span>Mahina challenge</span><b>Aakho mahino streak</b></div></div>
+    </div>
+  </div>
+</div></body></html>

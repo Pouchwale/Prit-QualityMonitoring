@@ -14,6 +14,7 @@ import { leaveRouter, workerLeaveRouter } from './routes/leave'
 import { breakdownsRouter, workerBreakdownRouter } from './routes/breakdowns'
 import { departmentsRouter } from './routes/departments'
 import { departmentMappingsRouter } from './routes/departmentMappings'
+import { apiKeysRouter } from './routes/apiKeys'
 import { shiftAccessRouter, shiftsRouter } from './routes/shifts'
 import { machinesRouter } from './routes/machines'
 import { parametersRouter } from './routes/parameters'
@@ -26,6 +27,7 @@ import { usersRouter } from './routes/users'
 import { monitoringRouter } from './routes/monitoring'
 import { exceptionConfigRouter } from './routes/exceptionConfig'
 import { performanceRouter } from './routes/performance'
+import { networkLogRouter, workerNetworkRouter } from './routes/networkLog'
 import { jobsRouter } from './routes/jobs'
 import { workerRouter } from './routes/worker'
 import { accessRouter } from './routes/access'
@@ -120,6 +122,7 @@ export function createApp() {
   app.use('/api/worker/leave', authenticate, requireRole('WORKER'), workerLeaveRouter)
   // Machine breakdowns the worker reports during their shift (routes/breakdowns.ts).
   app.use('/api/worker/breakdowns', authenticate, requireRole('WORKER'), workerBreakdownRouter)
+  app.use('/api/worker/network-log', authenticate, requireRole('WORKER'), workerNetworkRouter)
   app.use('/api/worker', authenticate, requireRole('WORKER'), workerRouter)
   // The app's native voice service (no sign-in session when the app is closed): its remote voice log.
   app.use('/api/device', deviceRouter)
@@ -152,6 +155,7 @@ export function createApp() {
   admin.use('/deletions', deletionsRouter)
   admin.use('/jobs', jobsRouter)
   admin.use('/performance', performanceRouter)
+  admin.use('/network-log', networkLogRouter)
   admin.use('/leave', leaveRouter)
   admin.use('/breakdowns', breakdownsRouter)
   admin.use('/reports/sharing', reportSharingRouter)
@@ -161,6 +165,8 @@ export function createApp() {
   admin.use('/system', systemRouter)
   // Exception Configuration: Super Admin only (checked inside).
   admin.use('/exception-config', exceptionConfigRouter)
+  // API keys for the company's other apps: Super Admin only (checked inside).
+  admin.use('/api-keys', apiKeysRouter)
   admin.use('/', monitoringRouter)
   app.use('/api', admin)
 

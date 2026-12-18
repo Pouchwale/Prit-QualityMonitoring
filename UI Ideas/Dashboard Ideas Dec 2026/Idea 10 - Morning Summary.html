@@ -1,0 +1,56 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.row3 { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 16px; align-items: start; }
+.pad { padding: 16px; }
+.chart { display: flex; align-items: flex-end; gap: 14px; height: 170px; margin-top: 14px; padding: 0 6px; border-bottom: 2px solid #111; }
+.bar { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-weight: 900; font-size: 12px; }
+.bar i { width: 100%; border: 2px solid #111; border-bottom: 0; border-radius: 8px 8px 0 0; display: block; }
+.days { display: flex; gap: 14px; padding: 6px 6px 0; } .days span { flex: 1; text-align: center; font-size: 12px; font-weight: 800; color: #4A4A4A; }
+.top3 { display: grid; gap: 10px; margin-top: 10px; }
+.p { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; border: 2px solid #111; border-radius: 12px; padding: 9px 12px; }
+.n { width: 34px; height: 34px; border-radius: 50%; background: #111; color: #F3E33F; display: grid; place-content: center; font-family: Mada; font-weight: 900; }
+.li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #DEDEE3; font-size: 13.5px; }
+.li:last-child { border-bottom: 0; }
+.mini { border: 2px solid #111; border-radius: 999px; padding: 2px 10px; font-weight: 900; font-size: 11px; background: #D52A6C; color: #fff; }
+.vs { font-weight: 900; font-size: 13px; }
+</style></head><body>
+<div class="note"><b>IDEA 10</b> Morning Summary: savare khole etle "kale shu thayu, aa week kevu jaay chhe, aaje shu karvanu". Manager mate, 1 minute ma aakhi factory.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Good Morning</h1><div class="sub">Monday 14/12/2026 · kale (13 Dec) ni aakhi report, raat ni shift sathe</div></div>
+<div class="wrap">
+  <div class="row3">
+    <div class="card pad"><div class="h2">Aa week no score</div><div class="muted small">Ravivar thi aaj sudhi · 0% = badhu done</div>
+      <div class="chart">
+        <div class="bar"><span>−4%</span><i class="g" style="height:120px"></i></div>
+        <div class="bar"><span>−6%</span><i class="y" style="height:110px;background:#F2B705"></i></div>
+        <div class="bar"><span>−2%</span><i class="g" style="height:132px"></i></div>
+        <div class="bar"><span>−11%</span><i class="r" style="height:86px"></i></div>
+        <div class="bar"><span>−6%</span><i class="y" style="height:110px;background:#F2B705"></i></div>
+        <div class="bar"><span>−6%</span><i class="y" style="height:110px;background:#F2B705"></i></div>
+        <div class="bar"><span>…</span><i class="e" style="height:20px"></i></div>
+      </div>
+      <div class="days"><span>Sun 7</span><span>Mon 8</span><span>Tue 9</span><span>Wed 10</span><span>Thu 11</span><span>Fri 12</span><span>Aaj</span></div>
+    </div>
+    <div class="card pad"><div class="h2">Kale (13 Dec)</div>
+      <div class="li"><span class="muted">Score</span><span><b class="num" style="font-size:22px;color:#B0122E">−6%</b> <span class="vs" style="color:#0B6B33">▲ same</span></span></div>
+      <div class="li"><span class="muted">Checks</span><b>752 · 711 done</b></div>
+      <div class="li"><span class="muted">Missed</span><span><b style="color:#B0122E">41</b> <span class="vs" style="color:#B0122E">▲ +8</span></span></div>
+      <div class="li"><span class="muted">Exception</span><b>577</b></div>
+      <div class="li"><span class="muted">Network problem</span><b>2 workers</b></div>
+      <div class="li"><span class="muted">Email report</span><span class="pill ok">08:30 e gayu ✓</span></div>
+    </div>
+    <div class="card pad"><div class="h2">Aaje karvanu</div>
+      <div class="li"><span>Leave: krishn.s 15–16 Dec</span><span class="mini">Approve</span></div>
+      <div class="li"><span>Early Exit: om.d</span><span class="mini">Approve</span></div>
+      <div class="li"><span>Breakdown: star-3 motor</span><span class="mini">Juo</span></div>
+      <div class="li"><span>rudrakumar.h: kale gerhajar</span><span class="mini">Leave muko</span></div>
+      <div class="li"><span>2 phone ma app juni</span><span class="mini" style="background:#fff;color:#111">Yaadi</span></div>
+    </div>
+  </div>
+  <div class="card pad"><div class="h2">Kale na 3 mota problem</div>
+    <div class="top3">
+      <div class="p"><div class="n">1</div><div><b>rudrakumar.h e aakho divas ek pan check nathi karyo (17 missed)</b><div class="muted small">Leave nondhay to score sudhri jaay · 3 divas ma bijī vaar</div></div><span class="pill bad">−100%</span></div>
+      <div class="p"><div class="n">2</div><div><b>Exception 77% checks ma: "Machine not running" sauthi vadhu</b><div class="muted small">Machine band hoy to Plant Calendar ma band muko, etle check j na aave</div></div><span class="pill warn">577</span></div>
+      <div class="p"><div class="n">3</div><div><b>Sinha Ankit nu network 40 vaar gayu, Hall A star-2 paase</b><div class="muted small">Tya Wi-Fi nabdu · router-2 tapaso</div></div><span class="pill" style="background:#E6F4FB;color:#0E7BAB;border-color:#0E7BAB">📶 38 min</span></div>
+    </div>
+  </div>
+</div></body></html>

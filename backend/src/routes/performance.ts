@@ -5,6 +5,7 @@ import { requireModule } from '../lib/permissions'
 import { badRequest } from '../lib/http'
 import { addDays, dateKey, formatDateKey, parseDateKey, startOfDay } from '../lib/time'
 import { hourlyChecks, overallScores,performanceScope, performanceFilterValues, performanceOf, scopeFilters, weeklyScores, workerPerformance, type DayScore, type WorkFilters } from '../services/performance'
+import { allStreaks } from '../services/awards'
 import { assertWorkerInScope, scopedDepartmentId } from '../services/departmentScope'
 
 export const performanceRouter = Router()
@@ -139,6 +140,12 @@ performanceRouter.get('/weekly', view, async (req, res) => {
 performanceRouter.get('/today-hours', view, async (req, res) => {
   const { scope, filters } = await workFilters(req)
   res.json(await hourlyChecks(new Date(), scope, filters))
+})
+
+/** Every worker's streak and awards (services/awards.ts), for the Score Dashboard. A Manager sees their workers. */
+performanceRouter.get('/streaks', view, async (req, res) => {
+  const scope = await performanceScope(req.user!)
+  res.json(await allStreaks((await scopeFilters(scope)).workerIds ?? null))
 })
 
 /** Every worker's overall score, from their first check up to now: Worker Performance view. */

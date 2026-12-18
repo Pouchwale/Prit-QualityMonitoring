@@ -3,6 +3,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db/client'
 import { activities, departments, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
 import { formatLocalTime } from '../lib/time'
+import { inCheckDays } from './performance'
 
 /**
  * The Missed Tasks Report in the daily task report email (services/dailyTaskReport.ts): for every
@@ -72,11 +73,13 @@ export async function missedTasksReport(from: Date, to: Date): Promise<MissedTas
     .leftJoin(jobs, eq(jobs.id, qualityChecks.jobId))
     .where(
       and(
-        gte(qualityChecks.scheduledAt, from),
-        lt(qualityChecks.scheduledAt, to),
+        // A night shift counts whole in the day it started.
+        inCheckDays(from, to),
         isNotNull(qualityChecks.workerId),
         // Test accounts are never in a report.
         eq(users.isTestAccount, false),
+        // Nor are deactivated accounts.
+        eq(users.isActive, true),
         or(
           missed,
           sql`${qualityChecks.status} in ('COMPLETED', 'EXCEPTION') and ${qualityChecks.submittedAt} >= ${qualityChecks.scheduledAt} + make_interval(secs => ${LATE_AFTER_MS / 1000})`
@@ -123,8 +126,10 @@ const lateBy = (e: MissedTaskEntry) => {
 /** The Missed Tasks Report section of the daily email (rows of the email's outer table). */
 export function missedTasksHtml(members: MissedTasksByMember[] | null, dayLabel: string): string {
   if (!members) return ''
-  const th = 'padding: 8px 10px; text-align: left;'
-  const td = 'padding: 7px 10px; border-top: 1px solid #e2e8f0; vertical-align: top;'
+  // Narrow enough for a phone: details stacked inside cells instead of many columns.
+  const th = 'padding: 6px 4px; text-align: left; font-size: 10px; line-height: 1.2;'
+  const td = 'padding: 6px 4px; border-top: 1px solid #e2e8f0; vertical-align: top; font-size: 12px; line-height: 1.35;'
+  const sub = 'display: block; font-size: 10px; color: #64748b;'
   const num = 'text-align: right; font-variant-numeric: tabular-nums;'
   const totalMissed = members.reduce((n, m) => n + m.missed, 0)
   const totalLate = members.reduce((n, m) => n + m.late, 0)
@@ -133,7 +138,7 @@ export function missedTasksHtml(members: MissedTasksByMember[] | null, dayLabel:
 
   const heading = `
     <tr>
-      <td style="padding: 28px 32px 0 32px;">
+      <td style="padding: 20px 10px 0 10px;">
         <h3 style="font-size: 14px; font-weight: 700; color: #991b1b; margin: 0 0 4px 0;">MISSED TASKS REPORT: ${esc(dayLabel)}</h3>
         <p style="margin: 0 0 10px 0; font-size: 12px; color: #475569;">
           ${
@@ -152,18 +157,16 @@ export function missedTasksHtml(members: MissedTasksByMember[] | null, dayLabel:
           <thead>
             <tr style="background-color: #991b1b; color: #ffffff; font-size: 11px; font-weight: 700;">
               <th style="${th}">Team member</th>
-              <th style="${th}">Employee ID</th>
               <th style="${th}">Department</th>
-              <th style="${th} ${num}">Missed tasks</th>
-              <th style="${th} ${num}">Completed late</th>
+              <th style="${th} ${num}">Missed</th>
+              <th style="${th} ${num}">Late</th>
             </tr>
           </thead>
           <tbody>${members
             .map(
               (m) => `
             <tr style="font-size: 12px; color: #1e293b;">
-              <td style="${td}"><strong>${esc(m.name)}</strong></td>
-              <td style="${td} font-family: monospace;">${esc(m.employeeId)}</td>
+              <td style="${td}"><strong>${esc(m.name)}</strong><span style="${sub} font-family: monospace;">${esc(m.employeeId)}</span></td>
               <td style="${td}">${esc(m.department) || '—'}</td>
               <td style="${td} ${num} font-weight: 700; color: ${m.missed ? '#dc2626' : '#64748b'};">${m.missed}</td>
               <td style="${td} ${num} color: ${m.late ? '#b45309' : '#64748b'};">${m.late}</td>
@@ -171,7 +174,7 @@ export function missedTasksHtml(members: MissedTasksByMember[] | null, dayLabel:
             )
             .join('')}
             <tr style="font-size: 12px; color: #1e293b; background-color: #f8fafc;">
-              <td colspan="3" style="${td} font-weight: 700;">Total</td>
+              <td colspan="2" style="${td} font-weight: 700;">Total</td>
               <td style="${td} ${num} font-weight: 700; color: #dc2626;">${totalMissed}</td>
               <td style="${td} ${num} font-weight: 700; color: #b45309;">${totalLate}</td>
             </tr>
@@ -184,21 +187,21 @@ export function missedTasksHtml(members: MissedTasksByMember[] | null, dayLabel:
       const rows = m.entries
         .map((e, i) => {
           const isMissed = e.kind === 'MISSED'
-          const po = [e.jobNo, e.itemCode].filter(Boolean).map(esc).join('<br><span style="color: #64748b;">') + (e.jobNo && e.itemCode ? '</span>' : '')
+          const po = [e.jobNo, e.itemCode].filter(Boolean).map(esc).join(' &middot; ')
           return `
-            <tr style="font-size: 12px; color: #1e293b; background-color: ${i % 2 ? '#f8fafc' : '#ffffff'};">
+            <tr style="color: #1e293b; background-color: ${i % 2 ? '#f8fafc' : '#ffffff'};">
               <td style="${td} color: #64748b;">${i + 1}</td>
-              <td style="${td}"><strong>${esc(e.task)}</strong><br><span style="font-family: monospace; font-size: 11px; color: #64748b;">${esc(e.code)}</span></td>
-              <td style="${td}">${esc(e.machine) || '—'}${e.shift ? `<br><span style="font-size: 11px; color: #64748b;">${esc(e.shift)}</span>` : ''}</td>
-              <td style="${td}">${po || '—'}</td>
-              <td style="${td} white-space: nowrap; font-weight: 600;">${formatLocalTime(e.scheduledAt)}</td>
-              <td style="${td} white-space: nowrap;">${
+              <td style="${td} word-break: break-word;"><strong>${esc(e.task)}</strong>
+                <span style="${sub} font-family: monospace;">${esc(e.code)}</span>
+                <span style="${sub}">${[e.machine, e.shift].filter(Boolean).map(esc).join(' &middot; ') || '—'}</span>
+                ${po ? `<span style="${sub}">PO ${po}</span>` : ''}</td>
+              <td style="${td}"><strong>${formatLocalTime(e.scheduledAt)}</strong>${
                 isMissed
-                  ? '<span style="color: #dc2626; font-weight: 600;">Not completed</span>'
-                  : `${formatLocalTime(e.submittedAt!)}<br><span style="font-size: 11px; color: #b45309;">${lateBy(e)}</span>`
+                  ? '<span style="display: block; font-size: 10px; color: #dc2626; font-weight: 700;">Not completed</span>'
+                  : `<span style="${sub}">Done ${formatLocalTime(e.submittedAt!)}</span><span style="display: block; font-size: 10px; color: #b45309;">${lateBy(e)}</span>`
               }</td>
               <td style="${td}">
-                <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; color: ${isMissed ? '#dc2626' : '#b45309'}; background: ${isMissed ? '#fef2f2' : '#fffbeb'};">${isMissed ? 'MISSED' : 'LATE'}</span>
+                <span style="display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; color: ${isMissed ? '#dc2626' : '#b45309'}; background: ${isMissed ? '#fef2f2' : '#fffbeb'};">${isMissed ? 'MISSED' : 'LATE'}</span>
               </td>
             </tr>`
         })
@@ -206,23 +209,20 @@ export function missedTasksHtml(members: MissedTasksByMember[] | null, dayLabel:
       return `
         <table width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top: 16px; border: 1px solid #cbd5e1; border-collapse: collapse;">
           <tr>
-            <td colspan="7" style="padding: 9px 10px; background-color: #f1f5f9; font-size: 13px; color: #1e293b;">
-              <strong>${esc(m.name)}</strong> <span style="font-family: monospace; color: #64748b;">${esc(m.employeeId)}</span>${m.department ? ` &middot; ${esc(m.department)}` : ''}
-              <span style="float: right; font-size: 12px;"><strong style="color: #dc2626;">${m.missed} missed</strong>${m.late ? ` &middot; <span style="color: #b45309;">${m.late} late</span>` : ''}</span>
+            <td colspan="4" style="padding: 8px 6px; background-color: #f1f5f9; font-size: 13px; line-height: 1.4; color: #1e293b;">
+              <strong>${esc(m.name)}</strong> <span style="font-family: monospace; font-size: 11px; color: #64748b;">${esc(m.employeeId)}</span>${m.department ? ` &middot; ${esc(m.department)}` : ''}
+              <span style="display: block; font-size: 12px;"><strong style="color: #dc2626;">${m.missed} missed</strong>${m.late ? ` &middot; <span style="color: #b45309;">${m.late} late</span>` : ''}</span>
             </td>
           </tr>
-          <tr style="background-color: #e2e8f0; color: #334155; font-size: 11px; font-weight: 700;">
+          <tr style="background-color: #e2e8f0; color: #334155; font-weight: 700;">
             <td style="${th}">#</td>
-            <td style="${th}">Task</td>
-            <td style="${th}">Machine / Shift</td>
-            <td style="${th}">PO No. / Item</td>
-            <td style="${th}">Scheduled</td>
-            <td style="${th}">Completed</td>
+            <td style="${th}">Task / Machine / PO</td>
+            <td style="${th}">Time</td>
             <td style="${th}">Status</td>
           </tr>
           ${rows}
           <tr style="font-size: 12px; background-color: #fef2f2;">
-            <td colspan="7" style="${td} color: #991b1b;"><strong>Total missed tasks: ${m.missed}</strong>${m.late ? ` &middot; completed late: ${m.late}` : ''}</td>
+            <td colspan="4" style="${td} color: #991b1b;"><strong>Total missed tasks: ${m.missed}</strong>${m.late ? ` &middot; completed late: ${m.late}` : ''}</td>
           </tr>
         </table>`
     })

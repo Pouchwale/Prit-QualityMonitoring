@@ -109,7 +109,8 @@ const LEGEND = [
  * `pdf`: a Score PDF of the week shown, next
  * to the Excel file (Reports export; the check type and PO No. filters do not apply to it).
  */
-export const WeeklyScores: React.FC<{ filters: ScoreFilters; day: string; pdf?: boolean; title?: string }> = ({ filters, day, pdf = false, title = 'Worker scores by day' }) => {
+/** `highlight`: a chosen day marked in the header instead of today (the Performance page's date). */
+export const WeeklyScores: React.FC<{ filters: ScoreFilters; day: string; pdf?: boolean; title?: string; highlight?: string }> = ({ filters, day, pdf = false, title = 'Worker scores by day', highlight }) => {
   const [week, setWeek] = useState(day)
   const [shownDay, setShownDay] = useState(day)
   if (day !== shownDay) {
@@ -216,11 +217,12 @@ export const WeeklyScores: React.FC<{ filters: ScoreFilters; day: string; pdf?: 
                     </th>
                     {data.days.map((d) => {
                       const isToday = d === today
+                      const marked = d === (highlight ?? today)
                       return (
                         <th
                           key={d}
                           scope="col"
-                          className={`rounded-full px-1 py-1.5 text-center ${isToday ? `bg-pw-pink text-pw-ink ${STAMP}` : d > today ? 'text-ink-muted' : 'bg-subtle text-ink'}`}
+                          className={`rounded-full px-1 py-1.5 text-center ${marked ? `bg-pw-pink text-pw-ink ${STAMP}` : d > today ? 'text-ink-muted' : 'bg-subtle text-ink'}`}
                         >
                           <div className="text-[12.5px] font-extrabold uppercase tracking-[0.04em]">{isToday ? 'Today' : dayName(d).slice(0, 3)}</div>
                           <div className="text-[12px] font-semibold tabular-nums opacity-80">{shortDate(d)}</div>

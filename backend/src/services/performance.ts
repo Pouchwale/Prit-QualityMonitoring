@@ -2,7 +2,7 @@ import { and, desc, eq, exists, gte, inArray, lt, or, sql, type SQL } from 'driz
 import { db } from '../db/client'
 import { activities, departments, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
 import { checkScopeWhere, departmentScope, scopedWorkerIds, workerScopeWhere, type DepartmentScope } from './departmentScope'
-import { addDays, dateKey, localParts, startOfDay, weekdayOf } from '../lib/time'
+import { PLANT_TIMEZONE, addDays, dateKey, localParts, startOfDay, weekdayOf } from '../lib/time'
 import { notTestAccount } from './testAccounts'
 
 /**
@@ -99,10 +99,29 @@ function workConditions(f: WorkFilters): SQL[] {
   return where
 }
 
+/**
+ * The time a check counts at for its day: its own time, except a night shift's checks after
+ * midnight (before the shift's end time), which count one day earlier. So a whole night shift
+ * (20:30 to 08:30) belongs to the day it started, never split over two days.
+ */
+export const checkDayAt = sql`(${qualityChecks.scheduledAt} - coalesce((select interval '1 day' from ${shifts} where ${shifts.id} = ${qualityChecks.shiftId} and ${shifts.endTime} <= ${shifts.startTime} and to_char(${qualityChecks.scheduledAt} at time zone ${PLANT_TIMEZONE}, 'HH24:MI') < ${shifts.endTime}), interval '0 day'))`
+
+/**
+ * The checks of the days from `from` to `to` (exclusive), each night shift whole in the day it
+ * started (checkDayAt). The plain time range first, so the scheduled_at index is still used.
+ */
+export function inCheckDays(from: Date, to: Date): SQL {
+  return and(
+    gte(qualityChecks.scheduledAt, from),
+    lt(qualityChecks.scheduledAt, addDays(to, 1)),
+    sql`${checkDayAt} >= ${from.toISOString()}::timestamptz`,
+    sql`${checkDayAt} < ${to.toISOString()}::timestamptz`
+  )!
+}
+
 function conditions(f: PerformanceFilters): SQL {
   const where: SQL[] = [
-    gte(qualityChecks.scheduledAt, f.from),
-    lt(qualityChecks.scheduledAt, f.to),
+    inCheckDays(f.from, f.to),
     sql`${qualityChecks.workerId} is not null`,
     // Checks excused by an approved machine breakdown are not tasks: never assigned, missed or scored.
     sql`${qualityChecks.status} <> 'EXCUSED'`

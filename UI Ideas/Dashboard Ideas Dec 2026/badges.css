@@ -1,0 +1,35 @@
+/* Award shapes for Idea 16. Outer element = ink outline, inner span = colour. */
+.aw { text-align: center; }
+.aw .nm { font-size: 10.5px; font-weight: 900; margin-top: 6px; line-height: 1.15; }
+.aw .sub { font-size: 10px; font-weight: 700; color: #4A4A4A; }
+.sh { position: relative; margin: 0 auto; background: #111; }
+.sh > span { position: absolute; inset: 3px; display: grid; place-items: center; font-family: Mada; font-weight: 900; line-height: .85; text-align: center; color: #fff; }
+.sh small { display: block; font-size: 8px; letter-spacing: .06em; }
+/* medal with ribbon */
+.medal { width: 64px; height: 84px; margin: 0 auto; position: relative; }
+.medal .rb { position: absolute; top: 0; width: 18px; height: 36px; border: 2px solid #111; }
+.medal .rb.l { left: 14px; transform: skewX(14deg); } .medal .rb.r { right: 14px; transform: skewX(-14deg); }
+.medal .co { position: absolute; bottom: 0; left: 4px; width: 56px; height: 56px; border-radius: 50%; border: 2px solid #111; border-right-width: 4px; border-bottom-width: 4px; display: grid; place-items: center; font-family: Mada; font-weight: 900; font-size: 22px; line-height: .85; }
+.medal .co i { font-style: normal; width: 42px; height: 42px; border-radius: 50%; border: 2px dashed rgba(17,17,17,.45); display: grid; place-items: center; }
+/* star */
+.star, .star > span { clip-path: polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%); }
+.star { width: 74px; height: 72px; } .star > span { inset: 5px; font-size: 18px; padding-top: 6px; }
+/* hexagon */
+.hx, .hx > span { clip-path: polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%); }
+.hx { width: 62px; height: 70px; } .hx > span { font-size: 22px; }
+/* shield */
+.sd, .sd > span { clip-path: polygon(0 0,100% 0,100% 62%,50% 100%,0 62%); }
+.sd { width: 60px; height: 72px; } .sd > span { font-size: 22px; place-items: start center; padding-top: 12px; }
+/* pouch (stand-up pouch with zipper and tear notch) */
+.pouch { width: 56px; height: 72px; margin: 0 auto; border: 2px solid #111; border-right-width: 4px; border-bottom-width: 4px; border-radius: 6px 6px 14px 14px; position: relative; display: grid; place-items: center; font-family: Mada; font-weight: 900; font-size: 20px; line-height: .85; }
+.pouch::before { content: ''; position: absolute; top: 10px; left: 4px; right: 4px; border-top: 2px dashed #111; }
+.pouch::after { content: ''; position: absolute; top: 3px; right: -5px; width: 8px; height: 8px; border-radius: 50%; background: #fff; border-left: 2px solid #111; }
+/* round with ring */
+.rg { width: 66px; height: 66px; margin: 0 auto; border-radius: 50%; border: 2px solid #111; border-right-width: 4px; border-bottom-width: 4px; display: grid; place-items: center; }
+.rg > span { width: 50px; height: 50px; border-radius: 50%; border: 2px solid #111; display: grid; place-items: center; font-family: Mada; font-weight: 900; font-size: 20px; line-height: .85; text-align: center; }
+/* flame drop */
+.fl { width: 58px; height: 70px; margin: 0 auto; border: 2px solid #111; border-right-width: 4px; border-bottom-width: 4px; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; border-top-left-radius: 8px; transform: rotate(0deg); display: grid; place-items: center; font-family: Mada; font-weight: 900; font-size: 22px; line-height: .85; padding-top: 8px; }
+/* locked */
+.lock { filter: grayscale(1); opacity: .38; }
+.prog { height: 6px; width: 54px; margin: 4px auto 0; border: 1.5px solid #111; border-radius: 4px; overflow: hidden; background: #fff; } .prog i { display: block; height: 100%; background: #149EDA; }
+.newtag { position: absolute; top: -4px; right: -6px; background: #FE4587; color: #fff; border: 2px solid #111; border-radius: 999px; font-size: 8.5px; font-weight: 900; padding: 0 5px; z-index: 2; }

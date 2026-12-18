@@ -88,12 +88,8 @@ const HIDDEN_EMPLOYEE_IDS = new Set(['GP3-205', 'GP3-206'])
 const weekSunday = () => addDaysKey(dateKey(), -new Date(`${dateKey()}T00:00:00Z`).getUTCDay())
 const PRESETS = [
   { label: 'Today', from: () => dateKey(), to: () => dateKey() },
+  // "This week" only: a separate "7 days" was nearly the same and confusing.
   { label: 'This week', from: weekSunday, to: () => dateKey() },
-  {
-    label: '7 days',
-    from: () => addDaysKey(dateKey(), -6),
-    to: () => dateKey()
-  },
   {
     label: '30 days',
     from: () => addDaysKey(dateKey(), -29),
@@ -103,6 +99,17 @@ const PRESETS = [
 
 // Rounded down like the server's: any missed check shows as at least -1.
 const scoreOf = (done: number, assigned: number) => (assigned ? Math.floor((done * 100) / assigned) - 100 : null)
+/** The exact score with two decimals ("-0.32%"), shown next to the rounded one when they differ. */
+const exactOf = (done: number, assigned: number) => {
+  if (!assigned) return null
+  const exact = (done * 100) / assigned - 100
+  return Math.abs(exact - Math.floor((done * 100) / assigned) + 100) < 0.005 ? null : `${exact.toFixed(2)}%`
+}
+/** "-1%" with the exact figure after it, small: "-1% (-0.32%)". */
+const Exact: React.FC<{ done: number; assigned: number }> = ({ done, assigned }) => {
+  const e = exactOf(done, assigned)
+  return e ? <span className="ml-1 font-sans text-[0.5em] font-bold align-middle opacity-80">({e})</span> : null
+}
 const periodText = (from: string, to: string) => (from === to ? formatDateKey(from) : `${formatDateKey(from)} – ${formatDateKey(to)}`)
 const fmt = (n: number) => n.toLocaleString('en-IN')
 const subOf = (r: Pick<Row, 'name' | 'employeeId' | 'department'>) => [r.employeeId.toLowerCase() === r.name.toLowerCase() ? null : r.employeeId, r.department].filter(Boolean).join(' · ')
@@ -168,7 +175,7 @@ const Trend: React.FC<{ days: Score[]; dates: string[] }> = ({ days, dates }) =>
               <span className={`block w-full rounded-t-[4px] border-2 border-b-0 border-ink transition-transform group-hover:-translate-y-0.5 ${d.assigned ? tone : 'border-dashed bg-surface'}`} style={{ height: `${share}%` }} />
               <span role="tooltip" className={`pointer-events-none absolute bottom-full mb-2 z-20 hidden group-hover:block whitespace-nowrap rounded-md border-2 border-ink bg-surface px-2.5 py-1.5 shadow-[3px_3px_0_0_var(--color-pw-ink)] ${align}`}>
                 <span className="block text-[11.5px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">{formatDateKey(dates[i])}</span>
-                <span className={`block font-display text-[20px] leading-tight tabular-nums ${scoreCls}`}>{d.assigned ? `${d.score}%` : 'No checks'}</span>
+                <span className={`block font-display text-[20px] leading-tight tabular-nums ${scoreCls}`}>{d.assigned ? `${d.score}%` : 'No checks'}{d.assigned > 0 && <Exact done={d.done} assigned={d.assigned} />}</span>
                 {d.assigned > 0 && (
                   <span className="block text-[12px] font-semibold text-ink-muted tabular-nums">
                     {fmt(d.done)} of {fmt(d.assigned)} done{d.missed ? ` · ${fmt(d.missed)} missed` : ''}
@@ -218,7 +225,8 @@ export const ScoreDashboard: React.FC<{
   onViewCheck?: (id: string) => void
   onOpenExceptions?: () => void
 }> = ({ onViewCheck, onOpenExceptions }) => {
-  const [from, setFrom] = useState(weekSunday)
+  // Opens on today.
+  const [from, setFrom] = useState(() => dateKey())
   const [to, setTo] = useState(() => dateKey())
   const [activityId, setActivityId] = useState('')
   const [workerId, setWorkerId] = useState('')
@@ -368,7 +376,7 @@ export const ScoreDashboard: React.FC<{
   const datesOpen = pickDates || !activePreset
   const filtered = !!(activityId || workerId || jobNo)
   const clear = () => {
-    setFrom(weekSunday())
+    setFrom(dateKey())
     setTo(dateKey())
     setPickDates(false)
     setActivityId('')
@@ -470,7 +478,7 @@ export const ScoreDashboard: React.FC<{
               More filters{filtered ? ` (${[activityId, workerId, jobNo].filter(Boolean).length})` : ''}
             </Button>
           )}
-          {(filtered || activePreset !== 'This week') && (
+          {(filtered || activePreset !== 'Today') && (
             <Button size="field" variant="ghost" onClick={clear} icon={<X className="w-3.5 h-3.5" />}>
               Clear
             </Button>
@@ -597,6 +605,7 @@ export const ScoreDashboard: React.FC<{
                           <span className="text-right">
                             <span className={`block font-display text-[24px] tabular-nums leading-none ${s === null ? 'text-ink-faint' : s === 0 ? 'text-success' : s >= -20 ? 'text-exception' : 'text-missed'}`}>
                               {s === null ? '—' : `${s}%`}
+                              <Exact done={r.completed + r.exceptions} assigned={r.assigned} />
                             </span>
                             <span className="block mt-1 text-[11.5px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">{STATUS[st].label}</span>
                           </span>
@@ -755,7 +764,7 @@ const WorkerPanel: React.FC<{
         {tiles.map((t) => (
           <div key={t.label} className="px-3 py-2.5 border-r border-line last:border-r-0 flex flex-col">
             <dt className="text-[12.5px] text-ink-muted">{t.label}</dt>
-            <dd className={`text-[22px] font-bold tabular-nums leading-tight ${scoreCls(t.score)}`}>{t.score === null ? '—' : `${t.score}%`}</dd>
+            <dd className={`text-[22px] font-bold tabular-nums leading-tight ${scoreCls(t.score)}`}>{t.score === null ? '—' : `${t.score}%`}{t.score !== null && <Exact done={t.done} assigned={t.assigned} />}</dd>
             <dd className="text-[12px] text-ink-muted tabular-nums">{t.assigned ? `${fmt(t.done)} of ${fmt(t.assigned)} done` : 'No checks'}</dd>
           </div>
         ))}
@@ -766,7 +775,7 @@ const WorkerPanel: React.FC<{
           {byDay.data.map(({ day, score }) => (
             <li key={day} className="rounded-md border border-line px-2 py-1.5">
               <span className="block text-[11.5px] text-ink-muted tabular-nums">{formatDateKey(day).slice(0, 5)}</span>
-              <span className={`block text-[16px] font-bold tabular-nums leading-tight ${scoreCls(score?.score ?? null)}`}>{score?.score == null ? '—' : `${score.score}%`}</span>
+              <span className={`block text-[16px] font-bold tabular-nums leading-tight ${scoreCls(score?.score ?? null)}`}>{score?.score == null ? '—' : `${score.score}%`}{score?.assigned ? <Exact done={score.done} assigned={score.assigned} /> : null}</span>
               <span className="block text-[11px] text-ink-muted tabular-nums">{score?.assigned ? `${fmt(score.done)} of ${fmt(score.assigned)}` : 'No checks'}</span>
             </li>
           ))}

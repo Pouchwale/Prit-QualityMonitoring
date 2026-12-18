@@ -14,6 +14,8 @@ export type NavTab =
   | 'exceptions'
   | 'reports'
   | 'performance'
+  | 'network'
+  | 'streaks'
   | 'machines'
   | 'department-config'
   | 'exception-config'
@@ -31,6 +33,7 @@ export type NavTab =
   | 'audit-logs'
   | 'access'
   | 'backup'
+  | 'api-keys'
   | 'account'
 
 /** Page names, also shown as the title in the compact mobile header. */
@@ -41,7 +44,9 @@ export const NAV_LABEL: Record<NavTab, string> = {
   jobs: 'Jobs',
   exceptions: 'Exceptions',
   reports: 'Reports',
-  performance: 'Worker Performance',
+  performance: 'Performance',
+  network: 'Network Log',
+  streaks: 'Streak & Awards',
   parameters: 'Parameters',
   activities: 'Check Types',
   machines: 'Machines',
@@ -59,6 +64,7 @@ export const NAV_LABEL: Record<NavTab, string> = {
   'audit-logs': 'Audit Logs',
   access: 'Roles & Permissions',
   backup: 'Backup & Restore',
+  'api-keys': 'API Keys',
   account: 'My Account'
 }
 
@@ -73,6 +79,10 @@ export const NAV_MODULE: Partial<Record<NavTab, ModuleKey>> = {
   exceptions: 'exceptions',
   reports: 'reports',
   performance: 'performance',
+  // When each worker's phone could reach the server: with the workers' scores.
+  network: 'performance',
+  // Every worker's streak and awards (the worker app's Score tab): with the workers' scores.
+  streaks: 'performance',
   parameters: 'parameters',
   activities: 'activities',
   machines: 'machines',
@@ -94,8 +104,8 @@ export const NAV_MODULE: Partial<Record<NavTab, ModuleKey>> = {
 
 /** Pages in menu order, used to find where to land when the current page is not allowed. */
 export const NAV_ORDER: NavTab[] = [
-  'score', 'checks', 'jobs', 'exceptions', 'breakdowns', 'reports', 'leave-approval', 'leave-requests', 'leave-reports', 'leave-settings', 'parameters', 'activities', 'machines', 'schedules', 'calendar',
-  'workers', 'department-config', 'exception-config', 'shifts', 'audit-logs', 'access', 'backup', 'account'
+  'score', 'performance', 'streaks', 'network', 'checks', 'jobs', 'exceptions', 'breakdowns', 'reports', 'leave-approval', 'leave-requests', 'leave-reports', 'leave-settings', 'parameters', 'activities', 'machines', 'schedules', 'calendar',
+  'workers', 'department-config', 'exception-config', 'shifts', 'audit-logs', 'access', 'backup', 'api-keys', 'account'
 ]
 
 /** Whether the signed-in user may open a page. */
@@ -107,6 +117,8 @@ export function useCanOpen() {
     if (tab === 'access') return isSuperAdmin
     // Backup & Restore is the Super Admin's alone (the backend refuses everyone else too).
     if (tab === 'backup') return isSuperAdmin
+    // API keys for other company apps: the Super Admin's alone too.
+    if (tab === 'api-keys') return isSuperAdmin
     // Exception Configuration holds the exception reasons (Check Types permission); its department
     // rules are the Super Admin's alone (the backend refuses everyone else too).
     if (tab === 'exception-config') return isSuperAdmin || can('activities')

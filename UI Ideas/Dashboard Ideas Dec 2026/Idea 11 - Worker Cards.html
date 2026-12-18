@@ -1,0 +1,60 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); }
+.kpis > div { padding: 12px 16px; border-left: 2px solid #111; } .kpis > div:first-child { border-left: 0; }
+.k { font-size: 30px; line-height: 1; margin-top: 4px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { border: 2px solid #111; border-radius: 999px; padding: 6px 13px; font-weight: 900; font-size: 12.5px; background: #fff; }
+.chip.on { background: #111; color: #fff; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.w { padding: 14px; display: grid; gap: 10px; }
+.w.hot { background: #FFF6F8; }
+.top { display: flex; gap: 12px; align-items: center; }
+.av { width: 52px; height: 52px; border-radius: 50%; border: 5px solid; display: grid; place-content: center; font-family: Mada; font-weight: 900; font-size: 20px; background: #fff; flex-shrink: 0; }
+.nm { flex: 1; min-width: 0; } .nm b { font-family: Mada; font-weight: 900; text-transform: uppercase; font-size: 16px; display: block; }
+.sc { text-align: right; } .sc .num { font-size: 26px; line-height: 1; display: block; }
+.slots { display: flex; gap: 3px; } .slots i { flex: 1; height: 12px; border-radius: 3px; display: block; }
+.tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.btns { display: flex; gap: 6px; }
+.b { border: 2px solid #111; border-radius: 999px; padding: 4px 11px; font-weight: 900; font-size: 11px; background: #fff; }
+.b.p { background: #D52A6C; color: #fff; }
+</style></head><body>
+<div class="note"><b>IDEA 11</b> Worker Cards: fakt workers. Darek worker nu ek card: score, aaj na badha slot, network, leave, chhello check ane button. Lal card pehla.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Dashboard</h1><div class="sub">Today · 13/12/2026 · 15 workers</div></div>
+<div class="wrap">
+  <div class="card kpis">
+    <div><div class="eyebrow">Aaj no score</div><div class="num k" style="color:#B0122E">−6%</div><div class="muted small">539 / 572 done</div></div>
+    <div><div class="eyebrow">Dhyan aapo</div><div class="num k" style="color:#B0122E">3</div><div class="muted small">missed vala workers</div></div>
+    <div><div class="eyebrow">Barabar</div><div class="num k" style="color:#0B6B33">9</div><div class="muted small">0% score</div></div>
+    <div><div class="eyebrow">Approval baki</div><div class="num k" style="color:#D52A6C">2</div><div class="muted small">leave · Early Exit</div></div>
+    <div><div class="eyebrow">Network</div><div class="num k" style="color:#7A5A00">2</div><div class="muted small">phone ma problem</div></div>
+  </div>
+  <div class="chips"><span class="chip on">Badha 15</span><span class="chip">🔴 Missed 3</span><span class="chip">☀️ Day 11</span><span class="chip">🌙 Night 1</span><span class="chip">📶 Network 2</span><span class="chip">🌴 Leave 1</span><span class="chip">⏳ Approval 2</span></div>
+  <div class="grid">
+    <div class="card w hot"><div class="top"><div class="av" style="border-color:#E0284A">R</div><div class="nm"><b>rudrakumar.h</b><span class="muted small">GP3-1422 · Shift C · 06–14</span></div><div class="sc"><span class="num" style="color:#B0122E">−100%</span><span class="muted small">0 / 17</span></div></div>
+      <div class="slots"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i></div>
+      <div class="tags"><span class="pill bad">17 missed</span><span class="pill grey">App kholi nathi</span><span class="pill grey">Leave nathi</span></div>
+      <div class="btns"><span class="b p">Leave muko</span><span class="b">Checks</span><span class="b">Report</span></div></div>
+    <div class="card w hot"><div class="top"><div class="av" style="border-color:#E0284A">K</div><div class="nm"><b>krishn.s</b><span class="muted small">GP3-1441 · Shift D · iPhone</span></div><div class="sc"><span class="num" style="color:#B0122E">−30%</span><span class="muted small">12 / 17</span></div></div>
+      <div class="slots"><i class="g"></i><i class="r"></i><i class="y"></i><i class="r"></i><i class="r"></i><i class="y"></i><i class="r"></i><i class="r"></i><i class="y"></i><i class="g"></i><i class="y"></i><i class="y"></i></div>
+      <div class="tags"><span class="pill bad">5 missed</span><span class="pill warn">Leave 15–16 · baki</span><span class="pill ok">Network OK</span></div>
+      <div class="btns"><span class="b p">Leave approve</span><span class="b">Checks</span><span class="b">Report</span></div></div>
+    <div class="card w"><div class="top"><div class="av" style="border-color:#F2B705">T</div><div class="nm"><b>tarang.d</b><span class="muted small">GP3-1477 · Shift C</span></div><div class="sc"><span class="num" style="color:#7A5A00">−9%</span><span class="muted small">21 / 23</span></div></div>
+      <div class="slots"><i class="g"></i><i class="y"></i><i class="r"></i><i class="y"></i><i class="g"></i><i class="y"></i><i class="r"></i><i class="g"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i></div>
+      <div class="tags"><span class="pill bad">2 missed</span><span class="pill ok">Early Exit ✓ 13:30</span></div>
+      <div class="btns"><span class="b">Checks</span><span class="b">Report</span></div></div>
+    <div class="card w"><div class="top"><div class="av" style="border-color:#1FA35B">S</div><div class="nm"><b>Sinha Ankit kumar</b><span class="muted small">GP3-1602 · Shift A</span></div><div class="sc"><span class="num" style="color:#0B6B33">0%</span><span class="muted small">65 / 65</span></div></div>
+      <div class="slots"><i class="y"></i><i class="y"></i><i class="g"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="g"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="y"></i></div>
+      <div class="tags"><span class="pill bad">📶 40 vaar · 38 min</span><span class="pill warn">59 exception</span></div>
+      <div class="btns"><span class="b">Network Log</span><span class="b">Checks</span></div></div>
+    <div class="card w"><div class="top"><div class="av" style="border-color:#1FA35B">A</div><div class="nm"><b>Afjalkhan baloch</b><span class="muted small">GP3-1555 · Shift A</span></div><div class="sc"><span class="num" style="color:#0B6B33">0%</span><span class="muted small">135 / 135</span></div></div>
+      <div class="slots"><i class="y"></i><i class="g"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="g"></i><i class="y"></i><i class="y"></i><i class="y"></i><i class="g"></i><i class="y"></i><i class="y"></i></div>
+      <div class="tags"><span class="pill ok">Network OK</span><span class="pill grey">chhello 19:37</span></div>
+      <div class="btns"><span class="b">Checks</span><span class="b">Report</span></div></div>
+    <div class="card w"><div class="top"><div class="av" style="border-color:#9a9aa3">K</div><div class="nm"><b>krunal nai</b><span class="muted small">GP3-1556 · Shift B · Night 🌙</span></div><div class="sc"><span class="num muted">—</span><span class="muted small">7 chalu</span></div></div>
+      <div class="slots"><i class="g"></i><i class="y"></i><i class="y"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i></div>
+      <div class="tags"><span class="pill ok">Network OK</span><span class="pill grey">shift 20:30 thi</span></div>
+      <div class="btns"><span class="b">Checks</span><span class="b">Report</span></div></div>
+  </div>
+  <div class="muted small">Nani dabbiyo = aaj na slot (🟩 done · 🟨 exception · 🟥 missed · ⬜ haju nahi). Card par click: e worker no aakho divas, photo ane video.</div>
+</div></body></html>

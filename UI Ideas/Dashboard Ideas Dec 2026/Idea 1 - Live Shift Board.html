@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="idea.css">
+<style>
+.now { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; }
+.now > div { padding: 16px 20px; border-left: 2px solid #111; }
+.now > div:first-child { border-left: 0; background: #F3E33F; border-radius: 12px 0 0 12px; }
+.big { font-size: 46px; line-height: 1; }
+.bar { height: 14px; border: 2px solid #111; border-radius: 999px; overflow: hidden; display: flex; margin-top: 10px; }
+.shifts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.shift { padding: 0; overflow: hidden; }
+.shift .top { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 2px solid #111; }
+.row { display: grid; grid-template-columns: 34px 1fr 150px 70px; gap: 10px; align-items: center; padding: 9px 16px; border-bottom: 1px solid #DEDEE3; }
+.row:last-child { border-bottom: 0; }
+.av { width: 34px; height: 34px; border-radius: 50%; border: 3px solid; display: grid; place-content: center; font-family: Mada; font-weight: 900; }
+.slots { display: flex; gap: 3px; }
+.slots i { width: 11px; height: 18px; border-radius: 3px; display: block; }
+</style></head><body>
+<div class="note"><b>IDEA 1</b> Live Shift Board: "hamna shu chale chhe" ek nazar ma. Chalu slot, ane darek shift na worker na chhella checks rang ma.</div>
+<div class="hero"><div class="eyebrow">Quality Monitoring</div><h1>Dashboard</h1><div class="sub">Live · Sunday 13/12/2026 · 19:42</div></div>
+<div class="wrap">
+  <div class="card now">
+    <div><div class="eyebrow">Chalu slot</div><div class="num big">19:30</div><div class="muted small" style="color:#3D3A12">Window band thashe 20:00 · 18 min baki</div>
+      <div class="bar"><span class="g" style="width:64%"></span><span class="y" style="width:22%"></span><span class="e" style="width:14%"></span></div>
+      <div class="small" style="margin-top:6px;font-weight:800">9 done · 3 kaam chalu · 2 baki</div></div>
+    <div><div class="eyebrow">Aaj no score</div><div class="num big" style="color:#B0122E">−6%</div><div class="muted small">572 ma thi 539 done</div></div>
+    <div><div class="eyebrow">Missed aaje</div><div class="num big" style="color:#B0122E">33</div><div class="muted small">rudrakumar 17 · krishn 5</div></div>
+    <div><div class="eyebrow">Network</div><div class="num big" style="color:#7A5A00">1</div><div class="muted small">Sinha Ankit: 40 vaar gayu</div></div>
+  </div>
+  <div class="shifts">
+    <div class="card shift"><div class="top"><div><div class="h2">Shift A · Day</div><div class="muted small">08:30 – 20:30 · 8 workers</div></div><span class="pill ok">0% · barabar</span></div>
+      <div class="row"><div class="av" style="border-color:#1FA35B">A</div><div><b>Afjalkhan baloch</b><div class="muted small">7 machines · chhello 19:37</div></div><div class="slots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="y"></i></div><b class="num" style="color:#0B6B33">0%</b></div>
+      <div class="row"><div class="av" style="border-color:#E0284A">S</div><div><b>Sinha Ankit kumar</b><div class="muted small">📶 network 40 vaar gayu</div></div><div class="slots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="y"></i><i class="e"></i></div><b class="num" style="color:#0B6B33">0%</b></div>
+      <div class="row"><div class="av" style="border-color:#1FA35B">J</div><div><b>jani priyanshu</b><div class="muted small">chhello 19:31</div></div><div class="slots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div><b class="num" style="color:#0B6B33">0%</b></div>
+      <div class="row"><div class="av" style="border-color:#1FA35B">Y</div><div><b>yug.r</b><div class="muted small">chhello 19:30</div></div><div class="slots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="y"></i></div><b class="num" style="color:#0B6B33">0%</b></div>
+      <div class="row"><div class="av" style="border-color:#1FA35B">H</div><div><b>hemil.n</b><div class="muted small">chhello 19:09</div></div><div class="slots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="e"></i></div><b class="num" style="color:#0B6B33">0%</b></div>
+    </div>
+    <div class="card shift"><div class="top"><div><div class="h2">Shift C/D · Morning–Afternoon</div><div class="muted small">06:00 – 22:00 · 7 workers</div></div><span class="pill bad">2 ne dhyan</span></div>
+      <div class="row"><div class="av" style="border-color:#E0284A">R</div><div><b>rudrakumar.h</b><div class="muted small">aaje app kholi j nathi · leave nathi</div></div><div class="slots"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i></div><b class="num" style="color:#B0122E">−100%</b></div>
+      <div class="row"><div class="av" style="border-color:#E0284A">K</div><div><b>krishn.s</b><div class="muted small">5 missed · chhello 16:00</div></div><div class="slots"><i class="g"></i><i class="r"></i><i class="g"></i><i class="r"></i><i class="r"></i><i class="g"></i><i class="r"></i><i class="r"></i></div><b class="num" style="color:#B0122E">−30%</b></div>
+      <div class="row"><div class="av" style="border-color:#F2B705">T</div><div><b>tarang.d</b><div class="muted small">2 missed</div></div><div class="slots"><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="r"></i><i class="g"></i></div><b class="num" style="color:#7A5A00">−9%</b></div>
+      <div class="row"><div class="av" style="border-color:#1FA35B">O</div><div><b>om.d</b><div class="muted small">chhello 19:30</div></div><div class="slots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div><b class="num" style="color:#0B6B33">0%</b></div>
+      <div class="row"><div class="av" style="border-color:#1FA35B">R</div><div><b>rahulkumar.m</b><div class="muted small">chhello 16:00 · shift puri</div></div><div class="slots"><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i><i class="g"></i></div><b class="num" style="color:#0B6B33">0%</b></div>
+    </div>
+  </div>
+  <div class="muted small">Nani dabbiyo = chhella 8 slot (🟩 done · 🟨 chalu · 🟥 missed · ⬜ haju nahi). Worker par click: enu aakhu divas ane photos.</div>
+</div></body></html>
