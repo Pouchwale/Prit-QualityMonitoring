@@ -25,7 +25,7 @@ const CHECK_STEPS = [
   { key: 'checks-1000', target: 1000, label: 'Checks hero', icon: 'pouch-hero', tier: 'gold', color: '#F3E33F' },
   { key: 'checks-2000', target: 2000, label: 'Diamond Quality', icon: 'pouch-diamond', tier: 'legend', color: '#149EDA' }
 ] as const
-/** A check done this soon after its slot opens is on time (Time na raja). */
+/** A check done this soon after its slot opens is on time (On-time king). */
 const ON_TIME_MINUTES = 10
 /** Comeback: a streak this long, built again after a broken day. */
 const COMEBACK_DAYS = 7
@@ -303,11 +303,11 @@ export async function workerAwards(workerId: string, now = new Date(), loaded?: 
       key: `streak-${n}`,
       group: 'streak',
       shape: 'flame',
-      label: `${n} divas`,
+      label: `${n} days`,
       text: String(n),
-      small: 'DIVAS',
+      small: 'DAYS',
       color: STREAK_COLORS[i],
-      description: `${n} divas sudhi streak rakho: roj ${STREAK_MAX_MISSED} ke ochha missed.`,
+      description: `Keep your streak for ${n} days: ${STREAK_MAX_MISSED} or fewer missed each day.`,
       count: e.count,
       lastEarned: e.last,
       progress: { done: Math.min(mine.w.current, n), target: n },
@@ -318,23 +318,23 @@ export async function workerAwards(workerId: string, now = new Date(), loaded?: 
   // ⭐ Perfect
   awards.push(
     {
-      key: 'perfect-day', group: 'perfect', shape: 'star', label: 'Perfect divas', text: '1', color: '#FE4587',
-      description: 'Aakha divas ma ek pan check missed nahi.', count: mine.w.perfectDay.count, lastEarned: mine.w.perfectDay.last, progress: null,
+      key: 'perfect-day', group: 'perfect', shape: 'star', label: 'Perfect day', text: '1', color: '#FE4587',
+      description: 'Not a single check missed all day.', count: mine.w.perfectDay.count, lastEarned: mine.w.perfectDay.last, progress: null,
       holders: holders((x) => x.w.perfectDay.count > 0)
     },
     {
       key: 'perfect-week', group: 'perfect', shape: 'star', label: 'Perfect week', text: '0', small: 'MISSED', color: '#F3E33F',
-      description: 'Aakha week (Sunday thi Saturday) ma ek pan check missed nahi.', count: mine.perfectWeek.count, lastEarned: mine.perfectWeek.last, progress: null,
+      description: 'Not a single check missed all week (Sunday to Saturday).', count: mine.perfectWeek.count, lastEarned: mine.perfectWeek.last, progress: null,
       holders: holders((x) => x.perfectWeek.count > 0)
     },
     {
-      key: 'perfect-4-weeks', group: 'perfect', shape: 'star', label: '4 week sathe', text: '4', small: 'WEEK', color: '#149EDA',
-      description: 'Sathe 4 perfect week (0 missed).', count: mine.fourWeeks.count, lastEarned: mine.fourWeeks.last,
+      key: 'perfect-4-weeks', group: 'perfect', shape: 'star', label: '4 weeks in a row', text: '4', small: 'WEEK', color: '#149EDA',
+      description: '4 perfect weeks in a row (0 missed).', count: mine.fourWeeks.count, lastEarned: mine.fourWeeks.last,
       progress: { done: mine.run % 4, target: 4 }, holders: holders((x) => x.fourWeeks.count > 0)
     },
     {
-      key: 'perfect-month', group: 'perfect', shape: 'star', label: 'Perfect mahino', text: 'M', color: '#111111',
-      description: 'Aakha mahina ma ek pan check missed nahi.', count: mine.perfectMonth.count, lastEarned: mine.perfectMonth.last, progress: null,
+      key: 'perfect-month', group: 'perfect', shape: 'star', label: 'Perfect month', text: 'M', color: '#111111',
+      description: 'Not a single check missed all month.', count: mine.perfectMonth.count, lastEarned: mine.perfectMonth.last, progress: null,
       holders: holders((x) => x.perfectMonth.count > 0)
     }
   )
@@ -343,28 +343,28 @@ export async function workerAwards(workerId: string, now = new Date(), loaded?: 
   const khas = (a: Omit<Award, 'group'>): Award => ({ group: 'special', ...a })
   awards.push(
     khas({
-      key: 'week-1', shape: 'medal', icon: 'trophy-week', tier: 'legend', label: 'Week no #1', text: '#1', color: '#F3E33F',
-      description: 'Aakha week ma badha workers ma sauthi saro score (saman score hoy to vadhu checks vala).',
+      key: 'week-1', shape: 'medal', icon: 'trophy-week', tier: 'legend', label: 'Week #1', text: '#1', color: '#F3E33F',
+      description: 'Best score of all workers for the week (on a tie, the one with more checks).',
       count: mine.weekOne.count, lastEarned: mine.weekOne.last, progress: null, holders: holders((x) => x.weekOne.count > 0)
     }),
     khas({
-      key: 'month-1', shape: 'medal', icon: 'trophy-month', tier: 'legend', label: 'Mahina no #1', text: 'M', color: '#cfd8e3',
-      description: 'Aakha mahina ma badha workers ma sauthi saro score.',
+      key: 'month-1', shape: 'medal', icon: 'trophy-month', tier: 'legend', label: 'Month #1', text: 'M', color: '#cfd8e3',
+      description: 'Best score of all workers for the month.',
       count: mine.monthOne.count, lastEarned: mine.monthOne.last, progress: null, holders: holders((x) => x.monthOne.count > 0)
     }),
     khas({
       key: 'team-top-3', shape: 'medal', icon: 'podium', tier: 'gold', label: 'Team top 3', text: '3', small: 'TOP', color: '#F3E33F',
-      description: 'Mahino puro thay tyare badha workers ma top 3 score.',
+      description: 'Top 3 score of all workers when the month ends.',
       count: mine.topThree.count, lastEarned: mine.topThree.last, progress: null, holders: holders((x) => x.topThree.count > 0)
     }),
     khas({
-      key: 'time-king', shape: 'pouch', icon: 'pouch-time', tier: 'gold', label: 'Time na raja', text: '⏰', small: 'TIME', color: '#FF561D',
-      description: `Aakha divas na badha check, darek slot khule pachhi ${ON_TIME_MINUTES} minute ma, ane 0 missed.`,
+      key: 'time-king', shape: 'pouch', icon: 'pouch-time', tier: 'gold', label: 'On-time king', text: '⏰', small: 'TIME', color: '#FF561D',
+      description: `Every check of the day done within ${ON_TIME_MINUTES} minutes of its slot opening, and 0 missed.`,
       count: mine.w.timeKing.count, lastEarned: mine.w.timeKing.last, progress: null, holders: holders((x) => x.w.timeKing.count > 0)
     }),
     khas({
-      key: 'comeback', shape: 'pouch', icon: 'pouch-comeback', tier: 'silver', label: 'Comeback', text: '7', small: 'DIVAS', color: '#cfd8e3',
-      description: `Streak tute pachhi fari ${COMEBACK_DAYS} divas ni streak banavo.`,
+      key: 'comeback', shape: 'pouch', icon: 'pouch-comeback', tier: 'silver', label: 'Comeback', text: '7', small: 'DAYS', color: '#cfd8e3',
+      description: `Build a ${COMEBACK_DAYS}-day streak again after it breaks.`,
       count: mine.w.comeback.count, lastEarned: mine.w.comeback.last,
       progress: mine.w.comeback.count === 0 && mine.w.hadBreak ? { done: Math.min(mine.w.current, COMEBACK_DAYS), target: COMEBACK_DAYS } : null,
       holders: holders((x) => x.w.comeback.count > 0)
@@ -372,7 +372,7 @@ export async function workerAwards(workerId: string, now = new Date(), loaded?: 
     ...CHECK_STEPS.map((s) =>
       khas({
         key: s.key, shape: 'pouch', icon: s.icon, tier: s.tier, label: s.label, text: String(s.target), small: 'CHECKS', color: s.color,
-        description: `Kul ${s.target} checks puri karo.`,
+        description: `Complete ${s.target} checks in total.`,
         count: mine.completed >= s.target ? 1 : 0,
         lastEarned: mine.completed >= s.target ? today : null,
         progress: { done: Math.min(mine.completed, s.target), target: s.target },
@@ -405,9 +405,9 @@ export async function workerAwards(workerId: string, now = new Date(), loaded?: 
   const state = (lost: boolean, won: boolean) => (lost ? 'lost' : won ? 'done' : 'open') as 'lost' | 'done' | 'open'
   const mission = total
     ? [
-        { key: 'zero-missed', label: 'Aaje 0 missed', reward: 'Perfect divas', state: state(missedToday > 0, doneToday === total), done: missedToday, target: 0 },
-        { key: 'on-time', label: 'Badha check samay par', reward: 'Time na raja', state: state(late > 0 || missedToday > 0, doneToday === total), done: t?.onTime ?? 0, target: total },
-        { key: 'all-done', label: `Badha ${total} check puri karo`, reward: 'Streak +1', state: state(missedToday > STREAK_MAX_MISSED, doneToday === total), done: doneToday, target: total }
+        { key: 'zero-missed', label: '0 missed today', reward: 'Perfect day', state: state(missedToday > 0, doneToday === total), done: missedToday, target: 0 },
+        { key: 'on-time', label: 'All checks on time', reward: 'On-time king', state: state(late > 0 || missedToday > 0, doneToday === total), done: t?.onTime ?? 0, target: total },
+        { key: 'all-done', label: `Complete all ${total} checks`, reward: 'Streak +1', state: state(missedToday > STREAK_MAX_MISSED, doneToday === total), done: doneToday, target: total }
       ]
     : []
 

@@ -11,7 +11,7 @@ import type { Award, AwardGroup, MyAwards } from '../types'
 const GROUPS: { key: AwardGroup; title: string }[] = [
   { key: 'streak', title: '🔥 Streak' },
   { key: 'perfect', title: '⭐ Perfect' },
-  { key: 'special', title: '👑 Khas trophies' }
+  { key: 'special', title: '👑 Special trophies' }
 ]
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -25,12 +25,12 @@ export const AwardSheet: React.FC<{ award: Award | null; ofWorkers: number; onCl
   const locked = award.count === 0
   const rows: [string, string][] = []
   if (!locked) {
-    if (award.lastEarned) rows.push(['Kyare malyu', longDate(award.lastEarned)])
-    rows.push(['Ketli vaar', `×${award.count}`])
+    if (award.lastEarned) rows.push(['Won on', longDate(award.lastEarned)])
+    rows.push(['Times won', `×${award.count}`])
   } else if (award.progress) {
-    rows.push(['Atyare', `${award.progress.done} / ${award.progress.target}`])
+    rows.push(['Now', `${award.progress.done} / ${award.progress.target}`])
   }
-  rows.push(['Ketla pase chhe', `${ofWorkers} ma thi ${award.holders} jan`])
+  rows.push(['Who has it', `${award.holders} of ${ofWorkers} workers`])
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable className="flex-1 bg-black/40" onPress={onClose} accessibilityLabel="Close" />
@@ -45,7 +45,7 @@ export const AwardSheet: React.FC<{ award: Award | null; ofWorkers: number; onCl
           ) : null}
           <Text className="mt-3 text-center font-display text-[28px] uppercase leading-[30px] text-ink">{award.label}</Text>
           <Text className="mt-1.5 text-center text-[14px] font-semibold leading-[19px] text-ink-secondary">{award.description}</Text>
-          {locked ? <Text className="mt-1 text-[13px] font-extrabold text-accent">Haji nathi malyu</Text> : null}
+          {locked ? <Text className="mt-1 text-[13px] font-extrabold text-accent">Not won yet</Text> : null}
         </View>
         <View className="mt-4">
           {rows.map(([k, v], i) => (
@@ -56,7 +56,7 @@ export const AwardSheet: React.FC<{ award: Award | null; ofWorkers: number; onCl
           ))}
         </View>
         <View className="mt-4">
-          <Button label="Barobar" variant="warning" onPress={onClose} />
+          <Button label="OK" variant="warning" onPress={onClose} />
         </View>
       </View>
     </Modal>
@@ -86,7 +86,7 @@ const TrophyTile: React.FC<{ award: Award; onPress: () => void }> = ({ award, on
           {award.label}
         </Text>
         <Text style={{ color: locked ? '#7d7494' : tier ? tier.text : '#cfc8e0', fontSize: 9.5, letterSpacing: 1, fontFamily: 'Mulish_800ExtraBold' }} className="mt-0.5">
-          {[tier?.name, award.count > 1 ? `×${award.count}` : null].filter(Boolean).join(' · ') || (locked ? 'HAJI NATHI' : 'JEETYU')}
+          {[tier?.name, award.count > 1 ? `×${award.count}` : null].filter(Boolean).join(' · ') || (locked ? 'NOT YET' : 'WON')}
         </Text>
         {locked && award.progress ? (
           <View className="mt-1.5 w-[70%]">
@@ -122,7 +122,7 @@ export const AwardsScreen: React.FC<{ data: MyAwards; onBack: () => void }> = ({
           <Pressable onPress={() => setOpen(next)} className="mb-2 flex-row items-center rounded-3xl p-4" style={{ backgroundColor: CARD, borderWidth: 2, borderColor: LINE }}>
             <AwardIcon award={{ ...next, count: 1 }} size={104} float onDark />
             <View className="ml-3 flex-1">
-              <Text style={{ color: '#F3E33F', fontSize: 11, letterSpacing: 1.2, fontFamily: 'Mulish_800ExtraBold' }}>⚡ HAATH MA J CHHE</Text>
+              <Text style={{ color: '#F3E33F', fontSize: 11, letterSpacing: 1.2, fontFamily: 'Mulish_800ExtraBold' }}>⚡ ALMOST THERE</Text>
               <Text className="font-display text-[26px] uppercase leading-[27px] text-white">{next.label}</Text>
               <Text style={{ color: '#cfc8e0' }} className="mt-1 text-[13px] font-bold">
                 <Text style={{ color: '#F3E33F' }} className="font-extrabold">{next.progress.done}</Text> / {next.progress.target}
@@ -132,14 +132,14 @@ export const AwardsScreen: React.FC<{ data: MyAwards; onBack: () => void }> = ({
               </View>
               {next.tier ? (
                 <View className="mt-2 self-start rounded-full px-2.5 py-0.5" style={{ backgroundColor: TIER[next.tier].border }}>
-                  <Text className="text-[11px] font-extrabold text-ink">{TIER[next.tier].name}{next.holders === 0 ? ' · koi pase nathi' : ` · ${next.holders} pase`}</Text>
+                  <Text className="text-[11px] font-extrabold text-ink">{TIER[next.tier].name}{next.holders === 0 ? ' · nobody has it' : ` · ${next.holders} have it`}</Text>
                 </View>
               ) : null}
             </View>
           </Pressable>
         ) : null}
         <Text style={{ color: '#9d94b5' }} className="mb-1 mt-2 text-[13px] font-bold">
-          {earned} jeetya · {data.awards.length - earned} baki · trophy par click karo
+          {earned} won · {data.awards.length - earned} to go · tap a trophy
         </Text>
         {GROUPS.map((g) => {
           const list = data.awards.filter((a) => a.group === g.key)

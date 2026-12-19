@@ -155,7 +155,8 @@ export function createApp() {
   admin.use('/deletions', deletionsRouter)
   admin.use('/jobs', jobsRouter)
   admin.use('/performance', performanceRouter)
-  admin.use('/network-log', networkLogRouter)
+  // Network Log: Admins and the Super Admin only (not Managers or HODs).
+  admin.use('/network-log', requireRole('ADMIN', 'SUPER_ADMIN'), networkLogRouter)
   admin.use('/leave', leaveRouter)
   admin.use('/breakdowns', breakdownsRouter)
   admin.use('/reports/sharing', reportSharingRouter)

@@ -17,6 +17,8 @@ import { Icon } from '../components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '../components/ui/LoadState'
 import { ScoreCard } from '../components/ScoreCard'
 import { StreakStrip } from '../components/MyAwardsCard'
+import { StreakCelebration } from '../components/StreakCelebration'
+import { tokenStorage } from '../services/storage'
 import { formatClockRange } from '../utils/datetime'
 
 export type { AssignedMachine } from '../types'
@@ -44,7 +46,29 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
   const [plant, setPlant] = useState<PlantStatus>({ closed: false })
   const [sectionTab, setSectionTab] = useState<SectionTab>('ALL')
   const [awards, setAwards] = useState<MyAwards | null>(null)
+  const [celebrate, setCelebrate] = useState(false)
 
+  // The streak screen: once each time the streak goes up. The last streak shown is kept on the phone;
+  // after a break the lower number is kept quietly, so Day 1 shows again.
+  const seenKey = `streakSeen_${profile.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+  const current = awards?.streak.current ?? 0
+  useEffect(() => {
+    if (!awards) return
+    let gone = false
+    tokenStorage.get(seenKey).then((v) => {
+      if (gone) return
+      const seen = Number(v ?? '0') || 0
+      if (current > seen) setCelebrate(true)
+      else if (current < seen) tokenStorage.set(seenKey, String(current))
+    }, () => undefined)
+    return () => {
+      gone = true
+    }
+  }, [awards, current, seenKey])
+  const closeCelebrate = () => {
+    setCelebrate(false)
+    tokenStorage.set(seenKey, String(current)).catch(() => undefined)
+  }
 
   const workerQualityRole = profile.workerQualityRole ?? 'IPQC'
 
@@ -171,6 +195,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
         </LargeHeader>
 
         {features.performance && awards && <StreakStrip data={awards} onPress={() => onOpenScore?.()} />}
+        {features.performance && awards && celebrate && <StreakCelebration data={awards} onClose={closeCelebrate} />}
 
         {/* Section Pill Badges for Quick Filtering */}
         <View className="mt-3 flex-row gap-2">

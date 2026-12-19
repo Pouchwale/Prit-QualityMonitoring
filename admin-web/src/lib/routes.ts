@@ -3,6 +3,7 @@ import type { NavTab } from '../components/layout/Sidebar'
 /** The URL of every admin panel page. Bookmarks and shared links use these, so keep them stable. */
 export const NAV_PATH: Record<NavTab, string> = {
   score: '/score-dashboard',
+  todo: '/to-do',
   dashboard: '/dashboard',
   checks: '/quality-checks',
   jobs: '/jobs',
@@ -32,7 +33,7 @@ export const NAV_PATH: Record<NavTab, string> = {
   account: '/account'
 }
 
-export type ModuleId = 'monitoring' | 'machines' | 'reports' | 'people' | 'leave' | 'setup'
+export type ModuleId = 'today' | 'todo' | 'performance' | 'workers' | 'leave' | 'reports' | 'settings'
 
 export interface AppModule {
   label: string
@@ -48,56 +49,63 @@ export interface AppModule {
  * bookmarks still open the right tab and an account only gets the views it may open.
  */
 export const MODULES: Record<ModuleId, AppModule> = {
-  monitoring: {
-    label: 'Quality Monitoring',
+  // Four menu entries only. Today: what is happening on the floor now.
+  today: {
+    label: 'Today',
     keepName: true,
-    // The one Dashboard first (scores and the old Overview together): the sidebar entry and sign-in open it.
-    // Performance: one date's scores and its week, with filters.
-    views: ['score', 'performance', 'streaks', 'network', 'checks', 'jobs', 'exceptions'],
-    viewLabel: { score: 'Dashboard', dashboard: 'Overview', performance: 'Performance', streaks: 'Streak & Awards', network: 'Network Log', checks: 'Checks', jobs: 'Jobs', exceptions: 'Exceptions' }
+    views: ['score', 'checks', 'jobs', 'exceptions'],
+    viewLabel: { score: 'Dashboard', checks: 'Checks', jobs: 'Jobs', exceptions: 'Exceptions' }
   },
-  machines: {
-    label: 'Machines',
-    // Breakdowns first: the sidebar badge counts them, so the entry opens where the work is.
-    views: ['breakdowns', 'machines'],
-    viewLabel: { breakdowns: 'Breakdowns', machines: 'All Machines' }
+  // To do: everything waiting on a decision, with one list of all of it first.
+  todo: {
+    label: 'To do',
+    keepName: true,
+    views: ['todo', 'breakdowns'],
+    viewLabel: { todo: 'All', breakdowns: 'Breakdowns' }
   },
+  // Performance: its own menu entry.
+  performance: {
+    label: 'Performance',
+    keepName: true,
+    views: ['performance'],
+    viewLabel: { performance: 'Performance' }
+  },
+  // Workers: the worker list, streaks and phones (the last two for Admins only).
+  workers: {
+    label: 'Workers',
+    keepName: true,
+    views: ['workers', 'streaks', 'network'],
+    viewLabel: { workers: 'All Workers', streaks: 'Streak & Awards', network: 'Network Log' }
+  },
+  // Leave: its own menu entry, approvals first.
+  leave: {
+    label: 'Leave',
+    keepName: true,
+    views: ['leave-approval', 'leave-requests', 'calendar', 'leave-reports', 'leave-settings'],
+    viewLabel: { 'leave-approval': 'Approvals', 'leave-requests': 'All Requests', calendar: 'Plant Calendar', 'leave-reports': 'Reports', 'leave-settings': 'Settings' }
+  },
+  // Reports: its own menu entry.
   reports: {
     label: 'Reports',
+    keepName: true,
     views: ['reports'],
     viewLabel: { reports: 'Quality Reports' }
   },
-  people: {
-    label: 'Workers & Departments',
-    views: ['workers', 'department-config', 'shifts'],
-    viewLabel: { workers: 'Workers & Users', 'department-config': 'Department Configuration', shifts: 'Shifts' }
-  },
-  leave: {
-    label: 'Leave Management',
+  // Settings: what is set once and rarely changed. Schedules are set inside Check Types.
+  settings: {
+    label: 'Settings',
     keepName: true,
-    views: ['leave-approval', 'leave-requests', 'calendar', 'leave-reports', 'leave-settings'],
+    views: ['machines', 'activities', 'parameters', 'exception-config', 'department-config', 'shifts', 'access', 'audit-logs', 'backup', 'api-keys'],
     viewLabel: {
-      // Leave and shift change requests together.
-      'leave-approval': 'Approvals',
-      'leave-requests': 'All Requests',
-      // Also shows who is on leave (the separate Leave Calendar was merged into it).
-      calendar: 'Plant Calendar',
-      'leave-reports': 'Reports',
-      'leave-settings': 'Settings'
-    }
-  },
-  setup: {
-    // Quality setup and administration together: one sidebar entry, each page keeps its own permission.
-    label: 'Setup & Access',
-    // Schedules are set inside Check Types; /schedules goes there.
-    views: ['parameters', 'activities', 'exception-config', 'access', 'audit-logs', 'backup', 'api-keys'],
-    viewLabel: {
-      parameters: 'Parameters',
+      machines: 'Machines',
       activities: 'Check Types',
-      'exception-config': 'Exception Configuration',
-      access: 'Roles & Permissions',
+      parameters: 'Parameters',
+      'exception-config': 'Exception Reasons',
+      'department-config': 'Departments',
+      shifts: 'Shifts',
+      access: 'Roles',
       'audit-logs': 'Audit Logs',
-      backup: 'Backup & Restore',
+      backup: 'Backup',
       'api-keys': 'API Keys'
     }
   }

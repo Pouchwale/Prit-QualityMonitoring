@@ -2,6 +2,7 @@ import { Router, type Request } from 'express'
 import { z } from 'zod'
 import ExcelJS from 'exceljs'
 import { requireModule } from '../lib/permissions'
+import { requireRole } from '../lib/auth'
 import { badRequest } from '../lib/http'
 import { addDays, dateKey, formatDateKey, parseDateKey, startOfDay } from '../lib/time'
 import { hourlyChecks, overallScores,performanceScope, performanceFilterValues, performanceOf, scopeFilters, weeklyScores, workerPerformance, type DayScore, type WorkFilters } from '../services/performance'
@@ -143,7 +144,8 @@ performanceRouter.get('/today-hours', view, async (req, res) => {
 })
 
 /** Every worker's streak and awards (services/awards.ts), for the Score Dashboard. A Manager sees their workers. */
-performanceRouter.get('/streaks', view, async (req, res) => {
+// Streak & Awards: Admins and the Super Admin only (not Managers or HODs).
+performanceRouter.get('/streaks', view, requireRole('ADMIN', 'SUPER_ADMIN'), async (req, res) => {
   const scope = await performanceScope(req.user!)
   res.json(await allStreaks((await scopeFilters(scope)).workerIds ?? null))
 })

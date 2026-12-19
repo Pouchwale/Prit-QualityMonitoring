@@ -79,7 +79,7 @@ const Celebration: React.FC<{ newest: Award; others: number; next: Award | null;
     return () => loop.stop()
   }, [pop, spin])
   const tier = newest.tier ? TIER[newest.tier] : null
-  const pills = [tier?.name, newest.count > 1 ? `${newest.count}mi vaar` : null, newest.holders <= 3 ? `Fakt ${newest.holders} pase` : `${ofWorkers} ma thi ${newest.holders} pase`].filter(Boolean) as string[]
+  const pills = [tier?.name, newest.count > 1 ? `${newest.count} times` : null, newest.holders <= 3 ? `Only ${newest.holders} have it` : `${newest.holders} of ${ofWorkers} have it`].filter(Boolean) as string[]
   return (
     <Modal visible transparent animationType={Platform.OS === 'web' ? 'none' : 'fade'} onRequestClose={onClose} statusBarTranslucent>
       <View className="flex-1 items-center justify-center overflow-hidden px-6" style={{ backgroundColor: '#16121f' }}>
@@ -98,7 +98,7 @@ const Celebration: React.FC<{ newest: Award; others: number; next: Award | null;
           />
         ))}
         <Text style={{ color: '#F3E33F', letterSpacing: 2.5, fontFamily: 'Mulish_800ExtraBold' }} className="text-[13px]">
-          {tier ? `🏆 ${tier.name} TROPHY UNLOCK` : '🎉 NAVU AWARD MALYU'}
+          {tier ? `🏆 ${tier.name} TROPHY UNLOCK` : '🎉 NEW AWARD WON'}
         </Text>
         <Animated.View style={{ marginTop: 24, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }] }}>
           <AwardIcon award={newest} size={200} float onDark />
@@ -112,13 +112,13 @@ const Celebration: React.FC<{ newest: Award; others: number; next: Award | null;
             </View>
           ))}
         </View>
-        {others > 0 ? <Text style={{ color: '#cfc8e0' }} className="mt-3 text-[13px] font-bold">+ {others} biju award pan malyu: Trophy Room ma juo</Text> : null}
+        {others > 0 ? <Text style={{ color: '#cfc8e0' }} className="mt-3 text-[13px] font-bold">+ {others} more awards won: see the Trophy Room</Text> : null}
         <View className="mt-6 w-full max-w-[380px]">
-          <Button label="Wah! Trophy Room ma muko" variant="warning" onPress={onClose} />
+          <Button label="Add to Trophy Room" variant="warning" onPress={onClose} />
         </View>
         {next?.progress ? (
           <Text style={{ color: '#9d94b5' }} className="mt-3 text-center text-[13px] font-bold">
-            Aglu: {next.label} · {next.progress.target - next.progress.done} baki
+            Next: {next.label} · {next.progress.target - next.progress.done} to go
           </Text>
         ) : null}
       </View>

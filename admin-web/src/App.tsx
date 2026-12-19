@@ -41,6 +41,7 @@ import { ScoreDashboard } from './pages/admin/ScoreDashboard'
 import { WeekPerformancePage } from './pages/admin/WeekPerformancePage'
 import { StreakAwardsPage } from './pages/admin/StreakSection'
 import { NetworkLogPage } from './pages/admin/NetworkLogPage'
+import { TodoPage } from './pages/admin/TodoPage'
 
 /** Redirects to the first page this user may open (e.g. "/" or a page whose access was removed). */
 const FirstAllowed: React.FC = () => {
@@ -256,6 +257,7 @@ const Shell: React.FC = () => {
             <Route path="/photos" element={<FirstAllowed />} />
             {/* Quality Monitoring: its views show the tabs inside their page header. */}
             <Route path={NAV_PATH.score} element={moduleView('score', <ScoreDashboard onViewCheck={viewCheck} />)} />
+            <Route path={NAV_PATH.todo} element={moduleView('todo', <TodoPage />)} />
             {/* The Overview is part of the Dashboard now; old links and bookmarks open it. */}
             <Route path={NAV_PATH.dashboard} element={<Navigate to={NAV_PATH.score} replace />} />
             <Route path={NAV_PATH.checks} element={<Guard tab="checks"><QualityChecksPage onViewCheck={viewCheck} tabs={tabsFor('checks')} /></Guard>} />

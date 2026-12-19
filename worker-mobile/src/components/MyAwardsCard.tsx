@@ -29,7 +29,7 @@ export const StreakCard: React.FC<{ data: MyAwards }> = ({ data }) => {
         <Text style={{ fontSize: 44, lineHeight: 52 }}>{streak.today.broken ? '💔' : '🔥'}</Text>
         <View className="ml-3 flex-1">
           <Text className="font-display text-[52px] leading-[52px] text-white">{streak.current}</Text>
-          <Text className="text-[14px] font-extrabold uppercase text-white">divas ni streak</Text>
+          <Text className="text-[14px] font-extrabold uppercase text-white">day streak</Text>
         </View>
         <View className="items-end">
           <Text className="text-[12px] font-bold text-white">Best</Text>
@@ -39,7 +39,7 @@ export const StreakCard: React.FC<{ data: MyAwards }> = ({ data }) => {
 
       <View className="mt-3 rounded-xl border-2 border-ink bg-surface px-3 py-2.5">
         <View className="flex-row justify-between">
-          <Text className="text-[13px] font-extrabold text-ink">Aaje missed</Text>
+          <Text className="text-[13px] font-extrabold text-ink">Missed today</Text>
           <Text className="text-[13px] font-extrabold text-ink">
             {streak.today.missed} / {rule.maxMissed}
           </Text>
@@ -55,10 +55,10 @@ export const StreakCard: React.FC<{ data: MyAwards }> = ({ data }) => {
         </View>
         <Text className="mt-1.5 text-[12px] font-semibold text-ink-muted">
           {streak.today.broken
-            ? `Aaje ${rule.maxMissed} thi vadhu missed thaya: streak tuti gai. Kale thi fari sharu.`
+            ? `More than ${rule.maxMissed} missed today: the streak is broken. Start again tomorrow.`
             : left <= 1
-            ? `Dhyan: have ${left} j missed baki. ${rule.maxMissed + 1}mo missed thay to streak tute.`
-            : `Haji ${left} missed sudhi streak bachi jase. ${rule.maxMissed + 1}mo missed thay to streak tute.`}
+            ? `Careful: only ${left} missed left. Missed check no. ${rule.maxMissed + 1} breaks the streak.`
+            : `Your streak survives ${left} more missed. Missed check no. ${rule.maxMissed + 1} breaks it.`}
         </Text>
       </View>
 
@@ -79,7 +79,7 @@ export const StreakCard: React.FC<{ data: MyAwards }> = ({ data }) => {
           )
         })}
       </View>
-      <Text className="mt-2 text-[11.5px] font-bold text-white">🔥 bachi · ✕ tuti · ⏸ raja / off (streak chalu rahe)</Text>
+      <Text className="mt-2 text-[11.5px] font-bold text-white">🔥 kept · ✕ broken · ⏸ leave / off (streak stays)</Text>
     </View>
   )
 }
@@ -113,16 +113,16 @@ export const GoalCard: React.FC<{ data: MyAwards; onOpen: () => void }> = ({ dat
   return (
     <View className="overflow-hidden rounded-2xl stamp-card">
       {next?.progress ? (
-        <Pressable onPress={onOpen} style={{ backgroundColor: DARK }} className="flex-row items-center p-4 active:opacity-90" accessibilityRole="button" accessibilityLabel={`Aglu award: ${next.label}`}>
+        <Pressable onPress={onOpen} style={{ backgroundColor: DARK }} className="flex-row items-center p-4 active:opacity-90" accessibilityRole="button" accessibilityLabel={`Next award: ${next.label}`}>
           <AwardIcon award={{ ...next, count: 1 }} size={92} float onDark />
           <View className="ml-3 flex-1">
             <Text style={{ color: '#F3E33F', fontSize: 11, letterSpacing: 1.2, fontFamily: 'Mulish_800ExtraBold' }}>
-              AGLU AWARD{next.tier ? ` · ${TIER[next.tier].name}` : ''}
+              NEXT AWARD{next.tier ? ` · ${TIER[next.tier].name}` : ''}
             </Text>
             <Text className="font-display text-[24px] uppercase leading-[25px] text-white">{next.label}</Text>
             <Text style={{ color: SOFT }} className="mt-1 text-[13px] font-bold leading-[17px]">
-              Fakt <Text style={{ color: '#F3E33F' }} className="font-extrabold">{left}</Text> baki
-              {next.holders === 0 ? '. Plant ma haju koi pase nathi!' : ` · ${next.holders} pase chhe`}
+              Only <Text style={{ color: '#F3E33F' }} className="font-extrabold">{left}</Text> to go
+              {next.holders === 0 ? '. Nobody in the plant has it yet!' : ` · ${next.holders} have it`}
             </Text>
             <View className="mt-2">
               <DarkBar share={next.progress.done / next.progress.target} />
@@ -137,7 +137,7 @@ export const GoalCard: React.FC<{ data: MyAwards; onOpen: () => void }> = ({ dat
       {mission.length ? (
         <View className="bg-surface px-4 py-3">
           <Text className="text-[12px] font-extrabold uppercase tracking-[0.6px] text-ink-muted">
-            Aaj nu mission · {won} / {mission.length}
+            Today's mission · {won} / {mission.length}
           </Text>
           {mission.map((m, i) => {
             const look = MISSION_MARK[m.state]
@@ -156,12 +156,12 @@ export const GoalCard: React.FC<{ data: MyAwards; onOpen: () => void }> = ({ dat
 
       {race && race.top.length ? (
         <View className="border-t-2 border-ink bg-pw-yellow-tint px-4 py-3">
-          <Text className="text-[12px] font-extrabold uppercase tracking-[0.6px] text-ink-muted">Aa week · Week no #1 race</Text>
+          <Text className="text-[12px] font-extrabold uppercase tracking-[0.6px] text-ink-muted">This week · Week #1 race</Text>
           {race.top.map((r, i) => (
             <View key={i} className={`mt-1.5 flex-row items-center rounded-xl px-2 py-1 ${r.me ? 'bg-pw-pink' : ''}`}>
               <Text className={`w-6 font-display text-[17px] ${r.me ? 'text-white' : 'text-ink'}`}>{i + 1}</Text>
               <Text className={`flex-1 text-[14px] font-extrabold ${r.me ? 'text-white' : 'text-ink'}`} numberOfLines={1}>
-                {r.me ? 'Tame' : r.name}
+                {r.me ? 'You' : r.name}
               </Text>
               <Text className={`font-display text-[17px] ${r.me ? 'text-white' : 'text-ink'}`}>{r.percent}%</Text>
             </View>
@@ -169,16 +169,16 @@ export const GoalCard: React.FC<{ data: MyAwards; onOpen: () => void }> = ({ dat
           {race.me && race.me.rank > 3 ? (
             <View className="mt-1.5 flex-row items-center rounded-xl bg-pw-pink px-2 py-1">
               <Text className="w-6 font-display text-[17px] text-white">{race.me.rank}</Text>
-              <Text className="flex-1 text-[14px] font-extrabold text-white">Tame</Text>
+              <Text className="flex-1 text-[14px] font-extrabold text-white">You</Text>
               <Text className="font-display text-[17px] text-white">{race.me.percent}%</Text>
             </View>
           ) : null}
           <Text className="mt-2 text-[12.5px] font-extrabold text-ink">
             {race.me?.rank === 1
-              ? '👑 Tame aagal cho! Week puro thay tyare #1 trophy tamari.'
+              ? '👑 You are in the lead! Stay there and the #1 trophy is yours when the week ends.'
               : race.me && leader
-              ? `⚡ #1 thi fakt ${Math.max(1, leader.percent - race.me.percent)}% pachhal. Missed ocha karo, trophy tamari!`
-              : '⚡ Aa week na check karo ane race ma aavo.'}
+              ? `⚡ Only ${Math.max(1, leader.percent - race.me.percent)}% behind #1. Miss fewer checks and the trophy is yours!`
+              : '⚡ Do this week\'s checks to join the race.'}
           </Text>
         </View>
       ) : null}
@@ -202,18 +202,18 @@ export const StreakStrip: React.FC<{ data: MyAwards; onPress: () => void }> = ({
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={`${streak.current} divas ni streak, aaje ${streak.today.missed} missed, best ${streak.best}`}
+        accessibilityLabel={`${streak.current} day streak, ${streak.today.missed} missed today, best ${streak.best}`}
         className="flex-row items-center gap-2.5 rounded-2xl border-[2.5px] border-ink px-3 py-2.5 active:opacity-90"
         style={{ backgroundColor: risk ? '#111111' : '#FF561D', shadowColor: '#111111', shadowOffset: { width: 4, height: 4 }, shadowOpacity: 1, shadowRadius: 0, elevation: 4 }}
       >
         <Text style={{ fontSize: 30, lineHeight: 36 }}>{broken ? '💔' : '🔥'}</Text>
         <View className="items-center">
           <Text className="font-display text-[32px] leading-[32px] text-white">{streak.current}</Text>
-          <Text className="text-[10px] font-black uppercase text-white">divas</Text>
+          <Text className="text-[10px] font-black uppercase text-white">days</Text>
         </View>
         <View className="flex-1 rounded-xl border-2 border-ink px-2 py-1.5" style={{ backgroundColor: risk ? '#FFE3EC' : '#FFFFFF' }}>
           <View className="flex-row justify-between">
-            <Text className="text-[11.5px] font-black text-ink">Aaje missed</Text>
+            <Text className="text-[11.5px] font-black text-ink">Missed today</Text>
             <Text className="text-[11.5px] font-black" style={{ color: risk ? '#D52A6C' : '#111111' }}>
               {streak.today.missed} / {rule.maxMissed}
             </Text>
@@ -236,10 +236,10 @@ export const StreakStrip: React.FC<{ data: MyAwards; onPress: () => void }> = ({
       {risk && (
         <Text className="ml-1 mt-1.5 text-[12px] font-black" style={{ color: '#D52A6C' }}>
           {broken
-            ? '💔 Aaje streak tuti gai. Kale thi fari sharu karo.'
+            ? '💔 Your streak broke today. Start again tomorrow.'
             : left <= 0
-              ? '⚠️ Have ek pan missed thay to streak tuti jashe!'
-              : '⚠️ Dhyan: have fakt 1 missed baki, pachhi streak tute.'}
+              ? '⚠️ One more missed check will break your streak!'
+              : '⚠️ Careful: only 1 missed left before your streak breaks.'}
         </Text>
       )}
     </View>
@@ -278,7 +278,7 @@ export const MyAwardsCard: React.FC<{ data: MyAwards | null; loading: boolean; e
       <View className="gap-4">
         <StreakCard data={data} />
         <GoalCard data={data} onOpen={onOpenAll} />
-        <Button label={`🏆 Trophy Room · ${earned} / ${data.awards.length} jeetya`} variant="warning" onPress={onOpenAll} />
+        <Button label={`🏆 Trophy Room · ${earned} / ${data.awards.length} won`} variant="warning" onPress={onOpenAll} />
       </View>
     </Rise>
   )

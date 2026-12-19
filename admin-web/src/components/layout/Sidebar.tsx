@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { CalendarCheck, Cpu, Factory, FileSpreadsheet, LayoutDashboard, SlidersHorizontal, Users, X } from 'lucide-react'
+import { CalendarCheck, Factory, FileSpreadsheet, LayoutDashboard, ListTodo, SlidersHorizontal, TrendingUp, Users, X } from 'lucide-react'
 import type { ModuleKey } from '../../types'
 import { portalLabel, useAuth } from '../../lib/auth'
 import { Link } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { useDialogFocus } from '../../lib/useDialogFocus'
 
 export type NavTab =
   | 'score'
+  | 'todo'
   | 'dashboard'
   | 'checks'
   | 'jobs'
@@ -39,6 +40,7 @@ export type NavTab =
 /** Page names, also shown as the title in the compact mobile header. */
 export const NAV_LABEL: Record<NavTab, string> = {
   score: 'Dashboard',
+  todo: 'To do',
   dashboard: 'Dashboard',
   checks: 'Quality Checks',
   jobs: 'Jobs',
@@ -104,15 +106,19 @@ export const NAV_MODULE: Partial<Record<NavTab, ModuleKey>> = {
 
 /** Pages in menu order, used to find where to land when the current page is not allowed. */
 export const NAV_ORDER: NavTab[] = [
-  'score', 'performance', 'streaks', 'network', 'checks', 'jobs', 'exceptions', 'breakdowns', 'reports', 'leave-approval', 'leave-requests', 'leave-reports', 'leave-settings', 'parameters', 'activities', 'machines', 'schedules', 'calendar',
+  'score', 'todo', 'performance', 'streaks', 'network', 'checks', 'jobs', 'exceptions', 'breakdowns', 'reports', 'leave-approval', 'leave-requests', 'leave-reports', 'leave-settings', 'parameters', 'activities', 'machines', 'schedules', 'calendar',
   'workers', 'department-config', 'exception-config', 'shifts', 'audit-logs', 'access', 'backup', 'api-keys', 'account'
 ]
 
 /** Whether the signed-in user may open a page. */
 export function useCanOpen() {
-  const { can, isSuperAdmin } = useAuth()
+  const { can, isSuperAdmin, isAdmin, user } = useAuth()
   return (tab: NavTab) => {
     if (tab === 'account') return true
+    // Managers get no Settings pages at all.
+    if (user?.role === 'MANAGER' && MODULES.settings.views.includes(tab)) return false
+    // Network Log and Streak & Awards: Admins and the Super Admin only, never Managers or HODs.
+    if (tab === 'network' || tab === 'streaks') return isAdmin && can('performance')
     // Only the Super Admin sets roles' and users' permissions (the backend refuses everyone else).
     if (tab === 'access') return isSuperAdmin
     // Backup & Restore is the Super Admin's alone (the backend refuses everyone else too).
@@ -125,6 +131,8 @@ export function useCanOpen() {
     // The Dashboard has the scores (Worker Performance) and the plant's figures (the old Overview,
     // Quality Monitoring view): either one opens it, and it shows the parts that account may see.
     if (tab === 'score') return can('performance') || can('dashboard')
+    // To do lists what the other To do pages decide: any one of them opens it.
+    if (tab === 'todo') return can('breakdowns') || can('leave')
     const module = NAV_MODULE[tab]
     return module ? can(module) : false
   }
@@ -203,31 +211,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: badge?.count ? badge : undefined
     }]
   }
-  // Missed and exceptions as one number, like the header's bell; the module's tabs show each count.
   const seesMissed = (['dashboard', 'checks', 'jobs'] as NavTab[]).some(canOpen)
-  const alerts = (seesMissed ? missedCount : 0) + (canOpen('exceptions') ? exceptionCount : 0)
   const pendingLeave = (leavePending?.leave ?? 0) + (leavePending?.shiftChanges ?? 0)
 
+  // Four entries: Today, To do, Workers, Settings.
+  const todoCount = (canOpen('breakdowns') ? (breakdownPending ?? 0) : 0) + (canOpen('leave-approval') ? pendingLeave : 0)
   const allGroups: { title: string; items: NavItem[] }[] = [
     {
-      title: 'Monitoring',
+      title: 'Menu',
       items: [
-        ...moduleItem('monitoring', <LayoutDashboard className="w-4 h-4" />, { count: alerts, label: 'missed checks and exceptions today', color: 'bg-missed-bg text-missed ring-missed-line' }),
-        ...moduleItem('machines', <Cpu className="w-4 h-4" />, { count: breakdownPending, label: 'breakdown reports waiting for a decision', color: 'bg-due-bg text-due ring-due-line' }),
-        ...moduleItem('reports', <FileSpreadsheet className="w-4 h-4" />)
-      ]
-    },
-    {
-      title: 'People',
-      items: [
-        ...moduleItem('people', <Users className="w-4 h-4" />),
-        ...moduleItem('leave', <CalendarCheck className="w-4 h-4" />, { count: pendingLeave, label: 'leave and shift change requests pending', color: 'bg-due-bg text-due ring-due-line' })
-      ]
-    },
-    {
-      title: 'Settings',
-      items: [
-        ...moduleItem('setup', <SlidersHorizontal className="w-4 h-4" />)
+        ...moduleItem('today', <LayoutDashboard className="w-4 h-4" />, { count: (seesMissed ? missedCount : 0) + (canOpen('exceptions') ? exceptionCount : 0), label: 'missed checks and exceptions today', color: 'bg-missed-bg text-missed ring-missed-line' }),
+        ...moduleItem('todo', <ListTodo className="w-4 h-4" />, { count: todoCount, label: 'waiting on you', color: 'bg-due-bg text-due ring-due-line' }),
+        ...moduleItem('performance', <TrendingUp className="w-4 h-4" />),
+        ...moduleItem('workers', <Users className="w-4 h-4" />),
+        ...moduleItem('leave', <CalendarCheck className="w-4 h-4" />, { count: pendingLeave, label: 'leave and shift change requests pending', color: 'bg-due-bg text-due ring-due-line' }),
+        ...moduleItem('reports', <FileSpreadsheet className="w-4 h-4" />),
+        ...moduleItem('settings', <SlidersHorizontal className="w-4 h-4" />)
       ]
     }
   ]

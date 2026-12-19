@@ -19,12 +19,13 @@ interface PageHeaderProps {
 
 /** Each module's band colour: the brand colours in turn, so moving between modules is felt. */
 const BAND: Record<ModuleId, 'pink' | 'blue' | 'orange'> = {
-  monitoring: 'pink',
-  machines: 'orange',
-  reports: 'blue',
-  people: 'blue',
+  today: 'pink',
+  todo: 'orange',
+  performance: 'pink',
+  workers: 'blue',
   leave: 'pink',
-  setup: 'orange'
+  reports: 'blue',
+  settings: 'orange'
 }
 
 /**
