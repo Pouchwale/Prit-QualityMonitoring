@@ -235,7 +235,11 @@ export const LeaveSettingsPage: React.FC = () => {
                       </td>
                       <td className="num whitespace-nowrap">{t.annualQuota === null ? 'No limit' : `${t.annualQuota} days`}</td>
                       <td className="text-ink-secondary">
-                        {(t.kind === 'LATE_ENTRY' || t.kind === 'EARLY_EXIT'
+                        {(t.kind === 'TIME_OFF'
+                          ? ['Today only, from leaving to coming back during the shift', 'approval excuses the unfinished tasks in that time']
+                          : t.kind === 'MACHINE_CHANGE'
+                          ? ['IPQC only: a worker stays on the first machine of the shift; approval moves them to another. Disable it to let them choose freely']
+                          : t.kind === 'LATE_ENTRY' || t.kind === 'EARLY_EXIT'
                           ? [`Today only, with the ${t.kind === 'LATE_ENTRY' ? 'arrival' : 'leaving'} time`, `approval excuses the unfinished tasks ${t.kind === 'LATE_ENTRY' ? 'before arrival' : 'after leaving'}`]
                           : [
                           t.kind === 'ON_DUTY' ? 'On duty: working on a day off (e.g. the weekly off); once approved the worker gets that day’s tasks, no balance used' : null,

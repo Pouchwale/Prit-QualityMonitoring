@@ -2,6 +2,7 @@ import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CheckCircle2, ListTodo, RefreshCw } from 'lucide-react'
 import type { LeaveRequest, MachineBreakdown, ShiftChangeRequest } from '../../types'
+import { dateRange, isTimeRequest } from './leave/shared'
 import { useApi } from '../../lib/useApi'
 import { formatDateTime } from '../../lib/format'
 import { NAV_PATH } from '../../lib/routes'
@@ -51,8 +52,8 @@ export const TodoPage: React.FC = () => {
       key: `l${r.id}`,
       tag: 'Leave',
       tagClass: 'bg-pw-blue text-white',
-      text: `${r.workerName} · ${r.leaveTypeName}`,
-      sub: r.startDate === r.endDate ? r.startDate : `${r.startDate} to ${r.endDate}`,
+      text: `${r.workerName} · ${r.leaveTypeName}${isTimeRequest(r) ? ` · ${r.dayPartLabel}` : ''}`,
+      sub: dateRange(r.startDate, r.endDate),
       action: 'Decide',
       to: NAV_PATH['leave-approval'],
       at: r.createdAt
@@ -62,7 +63,7 @@ export const TodoPage: React.FC = () => {
       tag: 'Shift change',
       tagClass: 'bg-pw-blue text-white',
       text: `${r.workerName} · to ${r.requestedShiftName}`,
-      sub: r.startDate === r.endDate ? r.startDate : `${r.startDate} to ${r.endDate}`,
+      sub: dateRange(r.startDate, r.endDate),
       action: 'Decide',
       to: NAV_PATH['leave-approval'],
       at: r.createdAt

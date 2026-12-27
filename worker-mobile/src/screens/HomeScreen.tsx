@@ -16,6 +16,8 @@ import { ListGroup } from '../components/ui/ListGroup'
 import { Icon } from '../components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '../components/ui/LoadState'
 import { ScoreCard } from '../components/ScoreCard'
+import { RoundCard } from '../components/RoundCard'
+import { roundsOf, type Round } from '../utils/rounds'
 import { StreakStrip } from '../components/MyAwardsCard'
 import { StreakCelebration } from '../components/StreakCelebration'
 import { tokenStorage } from '../services/storage'
@@ -29,13 +31,15 @@ interface Props {
   onOpenMachine: (machine: AssignedMachine) => void
   onStartCheck?: (checkId: string, startWith?: 'exception') => void
   onReportBreakdown: () => void
+  /** Opens a round's machines (Pouch, Lamination). */
+  onOpenRound: (roundKey: string) => void
   /** Opens the Score tab (the streak strip). */
   onOpenScore?: () => void
 }
 
 type SectionTab = 'ALL' | 'DUE' | 'UPCOMING' | 'COMPLETED' | 'MISSED'
 
-export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine, onStartCheck, onReportBreakdown, onOpenScore }) => {
+export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine, onStartCheck, onReportBreakdown, onOpenRound, onOpenScore }) => {
   const features = useWorkerFeatures()
   const insets = useSafeAreaInsets()
   const [checks, setChecks] = useState<CheckSummary[] | null>(null)
@@ -118,7 +122,24 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
   }
 
   // The server sends only this worker's own checks, so the list needs no IPQC / QC filter.
-  const filteredChecks = useMemo(() => checks ?? [], [checks])
+  // A Pouch or Lamination round is one task over all its machines: shown and counted as one card.
+  const allChecks = useMemo(() => checks ?? [], [checks])
+  const filteredChecks = useMemo(() => allChecks.filter((c) => !c.round), [allChecks])
+  const rounds = roundsOf(allChecks)
+  const roundsIn = (state: Round['state']) => rounds.filter((r) => r.state === state)
+  const dueRounds = roundsIn('DUE')
+  const upcomingRounds = roundsIn('UPCOMING')
+  // Latest first: the round just finished is on top.
+  const doneRounds = roundsIn('DONE').reverse()
+  const missedRounds = roundsIn('MISSED').reverse()
+  const roundCards = (list: Round[]) =>
+    list.length > 0 ? (
+      <View className="mb-3 gap-3">
+        {list.map((r) => (
+          <RoundCard key={r.key} round={r} onPress={() => onOpenRound(r.key)} />
+        ))}
+      </View>
+    ) : null
 
   // Categorize checks
   const dueChecks = useMemo(
@@ -130,7 +151,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
     [filteredChecks]
   )
   // A locked check moves to Due Checks at its time.
-  useRefreshAt(upcomingChecks.map((c) => c.scheduledAt), load)
+  useRefreshAt([...upcomingChecks, ...allChecks.filter((c) => c.round && c.status === 'PENDING')].map((c) => c.scheduledAt), load)
   // An exception is a reasoned "could not do it": counted as done, never as missed (the same rule as
   // the score, backend services/performance.ts). It is listed with the done checks, marked Exception.
   const isException = (c: CheckSummary) => c.status === 'EXCEPTION' || c.result === 'EXCEPTION'
@@ -206,7 +227,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
             }`}
           >
             <Text className={`text-[11px] font-semibold ${sectionTab === 'ALL' ? 'text-white' : 'text-ink'}`}>All</Text>
-            <Text className={`text-[13px] font-bold ${sectionTab === 'ALL' ? 'text-white' : 'text-ink'}`}>{filteredChecks.length}</Text>
+            <Text className={`text-[13px] font-bold ${sectionTab === 'ALL' ? 'text-white' : 'text-ink'}`}>{filteredChecks.length + rounds.length}</Text>
           </Pressable>
 
           <Pressable
@@ -216,7 +237,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
             }`}
           >
             <Text className={`text-[11px] font-semibold ${sectionTab === 'DUE' ? 'text-white' : 'text-due'}`}>Due</Text>
-            <Text className={`text-[13px] font-bold ${sectionTab === 'DUE' ? 'text-white' : 'text-due'}`}>{dueChecks.length}</Text>
+            <Text className={`text-[13px] font-bold ${sectionTab === 'DUE' ? 'text-white' : 'text-due'}`}>{dueChecks.length + dueRounds.length}</Text>
           </Pressable>
 
           <Pressable
@@ -226,7 +247,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
             }`}
           >
             <Text className={`text-[11px] font-semibold ${sectionTab === 'UPCOMING' ? 'text-white' : 'text-ink-muted'}`}>Upcoming</Text>
-            <Text className={`text-[13px] font-bold ${sectionTab === 'UPCOMING' ? 'text-white' : 'text-ink-muted'}`}>{upcomingChecks.length}</Text>
+            <Text className={`text-[13px] font-bold ${sectionTab === 'UPCOMING' ? 'text-white' : 'text-ink-muted'}`}>{upcomingChecks.length + upcomingRounds.length}</Text>
           </Pressable>
 
           <Pressable
@@ -236,7 +257,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
             }`}
           >
             <Text className={`text-[11px] font-semibold ${sectionTab === 'COMPLETED' ? 'text-white' : 'text-success'}`}>Done</Text>
-            <Text className={`text-[13px] font-bold ${sectionTab === 'COMPLETED' ? 'text-white' : 'text-success'}`}>{completedChecks.length}</Text>
+            <Text className={`text-[13px] font-bold ${sectionTab === 'COMPLETED' ? 'text-white' : 'text-success'}`}>{completedChecks.length + doneRounds.length}</Text>
           </Pressable>
 
           <Pressable
@@ -246,7 +267,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
             }`}
           >
             <Text className={`text-[11px] font-semibold ${sectionTab === 'MISSED' ? 'text-white' : 'text-missed'}`}>Missed</Text>
-            <Text className={`text-[13px] font-bold ${sectionTab === 'MISSED' ? 'text-white' : 'text-missed'}`}>{missedChecks.length}</Text>
+            <Text className={`text-[13px] font-bold ${sectionTab === 'MISSED' ? 'text-white' : 'text-missed'}`}>{missedChecks.length + missedRounds.length}</Text>
           </Pressable>
         </View>
 
@@ -265,7 +286,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
           <View className="mt-8">
             <Loading />
           </View>
-        ) : filteredChecks.length === 0 ? (
+        ) : allChecks.length === 0 ? (
           <View className="mt-6">
             <EmptyState
               icon="calendar-outline"
@@ -277,9 +298,11 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
         ) : (
           <View className="mt-6 gap-6">
             {/* 1. DUE CHECKS */}
-            {showDue && dueChecks.length > 0 && (
+            {showDue && dueChecks.length + dueRounds.length > 0 && (
               <View>
-                <SectionHeader size="large" title="Due Checks" detail={`${dueChecks.length} ready`} />
+                <SectionHeader size="large" title="Due Checks" detail={`${dueChecks.length + dueRounds.length} ready`} />
+                {roundCards(dueRounds)}
+                {dueChecks.length > 0 && (
                 <ListGroup>
                   {dueChecks.map((c) => {
                     const mod = c.module ?? 'IPQC'
@@ -318,13 +341,16 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                     )
                   })}
                 </ListGroup>
+                )}
               </View>
             )}
 
             {/* 2. UPCOMING CHECKS */}
-            {showUpcoming && upcomingChecks.length > 0 && (
+            {showUpcoming && upcomingChecks.length + upcomingRounds.length > 0 && (
               <View>
-                <SectionHeader size="large" title="Upcoming Checks" detail={`${upcomingChecks.length} scheduled`} />
+                <SectionHeader size="large" title="Upcoming Checks" detail={`${upcomingChecks.length + upcomingRounds.length} scheduled`} />
+                {roundCards(upcomingRounds)}
+                {upcomingChecks.length > 0 && (
                 <ListGroup>
                   {upcomingChecks.map((c) => {
                     const mod = c.module ?? 'IPQC'
@@ -361,13 +387,16 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                     )
                   })}
                 </ListGroup>
+                )}
               </View>
             )}
 
             {/* 3. COMPLETED CHECKS */}
-            {showCompleted && completedChecks.length > 0 && (
+            {showCompleted && completedChecks.length + doneRounds.length > 0 && (
               <View>
-                <SectionHeader size="large" title="Completed Checks" detail={`${completedChecks.length} done`} />
+                <SectionHeader size="large" title="Completed Checks" detail={`${completedChecks.length + doneRounds.length} done`} />
+                {roundCards(doneRounds)}
+                {completedChecks.length > 0 && (
                 <ListGroup>
                   {completedChecks.map((c) => {
                     const mod = c.module ?? 'IPQC'
@@ -426,13 +455,16 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                     )
                   })}
                 </ListGroup>
+                )}
               </View>
             )}
 
             {/* 4. MISSED CHECKS */}
-            {showMissed && missedChecks.length > 0 && (
+            {showMissed && missedChecks.length + missedRounds.length > 0 && (
               <View>
-                <SectionHeader size="large" title="Missed Checks" detail={`${missedChecks.length} missed`} />
+                <SectionHeader size="large" title="Missed Checks" detail={`${missedChecks.length + missedRounds.length} missed`} />
+                {roundCards(missedRounds)}
+                {missedChecks.length > 0 && (
                 <ListGroup>
                   {missedChecks.map((c) => {
                     const mod = c.module ?? 'IPQC'
@@ -469,6 +501,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                     )
                   })}
                 </ListGroup>
+                )}
               </View>
             )}
 

@@ -1,6 +1,7 @@
+import { taskKey, taskState } from '../services/rounds'
 import { Router, type Request } from 'express'
 import { z } from 'zod'
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL, notInArray } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL, notInArray } from 'drizzle-orm'
 import { db } from '../db/client'
 import {
   activities,
@@ -282,6 +283,7 @@ monitoringRouter.post('/quality-checks', requireModule('checks', 'manage'), asyn
       throw badRequest(`No job is running on ${machine.name}, so no worker is responsible for it. Start a job on the machine, or choose a worker.`)
     }
     workerId = running.assignedWorkerId
+    if (myScope.workerIds) await assertWorkerInScope(myScope, workerId)
   }
 
   const [row] = await db
@@ -443,16 +445,27 @@ monitoringRouter.get('/dashboard', requireAnyView('dashboard', 'checks', 'except
       open: c.total - c.completed - c.missed - c.exceptions
     }))
     .sort((a, b) => a.machineName.localeCompare(b.machineName))
-  const sum = (key: 'total' | 'completed' | 'missed' | 'exceptions' | 'excused') => counts.reduce((n, c) => n + c[key], 0)
-  const scheduled = sum('total')
-  const completed = sum('completed')
+  // The plant's figures count tasks, as the scores do: a round over all its machines is one
+  // (services/rounds.ts). By machine above, each check counts on its own machine.
+  const tasks = db
+    .select({ state: taskState.as('state') })
+    .from(qualityChecks)
+    .where(and(period, ne(qualityChecks.status, 'EXCUSED')))
+    .groupBy(qualityChecks.workerId, taskKey)
+    .as('tasks')
+  const byState = new Map((await db.select({ state: tasks.state, n: sql<number>`count(*)::int` }).from(tasks).groupBy(tasks.state)).map((r) => [r.state, r.n]))
+  const completed = byState.get('COMPLETED') ?? 0
+  const missed = byState.get('MISSED') ?? 0
+  const exceptions = byState.get('EXCEPTION') ?? 0
+  const open = byState.get('OPEN') ?? 0
+  const scheduled = completed + missed + exceptions + open
   const kpi = {
     scheduled,
     completed,
-    missed: sum('missed'),
-    exceptions: sum('exceptions'),
-    open: scheduled - completed - sum('missed') - sum('exceptions'),
-    excused: sum('excused'),
+    missed,
+    exceptions,
+    open,
+    excused: counts.reduce((n, c) => n + c.excused, 0),
     completionRate: scheduled ? Math.round((completed / scheduled) * 100) : 0
   }
 

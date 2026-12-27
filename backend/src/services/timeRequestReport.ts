@@ -8,7 +8,7 @@ import { departments, leaveRequests, leaveTypes, users, type RequestStatus } fro
 import { addDays, formatDateKey, formatLocalDate, formatLocalTime, parseDateKey, startOfDay } from '../lib/time'
 import { getCompanyPlantName } from './automatedReports'
 import { C, figureStrip, logoDataUri } from './crystalReportPdf'
-import { clock12, type TimeKind } from './leave'
+import { clock12 } from './leave'
 
 pdfmake.addFonts({
   Helvetica: { normal: 'Helvetica', bold: 'Helvetica-Bold', italics: 'Helvetica-Oblique', bolditalics: 'Helvetica-BoldOblique' }
@@ -24,6 +24,9 @@ pdfmake.addFonts({
  *    A worker with no shift has no shift times: shown as "—".
  *  - Totals of minutes count approved requests only (rejected and cancelled ones did not happen).
  */
+
+/** This report is about late arrivals and early leaving only (no Time Off or Machine Change). */
+type TimeKind = 'LATE_ENTRY' | 'EARLY_EXIT'
 
 export interface TimeRecord {
   id: string

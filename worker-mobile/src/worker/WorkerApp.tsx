@@ -1,12 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { AppState, Platform, View } from 'react-native'
 import { AssignedMachine, Profile } from '../types'
 import { getPushToken, onBreakdownNotificationTap, onLeaveNotificationTap, onNotificationTap, registerForPush, requestNotificationPermission, unregisterForPush } from '../services/notifications'
-import { reportPresence } from '../services/api'
+import { getTodayChecks, reportPresence } from '../services/api'
 import { TabBar } from '../components/ui/TabBar'
 import type { IconName } from '../components/ui/Icon'
 import { HomeScreen } from '../screens/HomeScreen'
 import { MachineScreen } from '../screens/MachineScreen'
+import { RoundScreen } from '../screens/RoundScreen'
 import { HistoryScreen } from '../screens/HistoryScreen'
 import { ProfileScreen } from '../screens/ProfileScreen'
 import { ScoreScreen } from '../screens/ScoreScreen'
@@ -55,6 +56,8 @@ export const WorkerApp: React.FC<{ profile: Profile; onLogout: () => Promise<voi
   const [tab, setTab] = useState<Tab>('today')
   const [machine, setMachine] = useState<AssignedMachine | null>(null)
   const [openCheck, setOpenCheck] = useState<{ id: string; startWith?: 'exception' } | null>(null)
+  /** The Pouch or Lamination round on screen; a check opened from it comes back to it. */
+  const [openRound, setOpenRound] = useState<string | null>(null)
   const [openRecordId, setOpenRecordId] = useState<string | null>(null)
   const [openJobId, setOpenJobId] = useState<string | null>(null)
   /** Breakdown opens from the Today screen. */
@@ -119,12 +122,17 @@ export const WorkerApp: React.FC<{ profile: Profile; onLogout: () => Promise<voi
     }
   }, [])
 
-  // Tapping "Quality check due" opens that check.
+  // Tapping "Quality check due" opens that check; a round's alert opens the round with its machines.
   useEffect(() => {
-    return onNotificationTap((checkId) => {
+    return onNotificationTap(async (checkId) => {
+      const checks = await getTodayChecks().catch(() => [])
+      const round = checks.find((c) => c.id === checkId)?.round?.key ?? null
       setBreakdownOpen(false)
+      setOpenRecordId(null)
+      setOpenJobId(null)
       setTab('today')
-      setOpenCheck({ id: checkId })
+      setOpenRound(round)
+      setOpenCheck(round ? null : { id: checkId })
     })
   }, [])
 
@@ -166,6 +174,11 @@ export const WorkerApp: React.FC<{ profile: Profile; onLogout: () => Promise<voi
     if (submitted) setRefreshKey((k) => k + 1)
   }
 
+  const closeRound = useCallback(() => {
+    setOpenRound(null)
+    setRefreshKey((k) => k + 1)
+  }, [])
+
   let screen: React.ReactNode
   if (openCheck) {
     screen = (
@@ -184,6 +197,8 @@ export const WorkerApp: React.FC<{ profile: Profile; onLogout: () => Promise<voi
     screen = <HistoryDetailScreen checkId={openRecordId} onClose={() => setOpenRecordId(null)} />
   } else if (openJobId) {
     screen = <JobScreen key={`${openJobId}-${refreshKey}`} jobId={openJobId} onBack={() => setOpenJobId(null)} onOpenCheck={(id) => setOpenCheck({ id })} />
+  } else if (openRound && tab === 'today' && !breakdownOpen) {
+    screen = <RoundScreen roundKey={openRound} refreshKey={refreshKey} onBack={closeRound} onOpenCheck={(id) => setOpenCheck({ id })} />
   } else if (breakdownOpen) {
     screen = <BreakdownScreen refreshKey={refreshKey} onBack={() => setBreakdownOpen(false)} />
   } else if (tab === 'today' && machine) {
@@ -208,6 +223,7 @@ export const WorkerApp: React.FC<{ profile: Profile; onLogout: () => Promise<voi
               onOpenMachine={setMachine}
               onStartCheck={(id, startWith) => setOpenCheck({ id, startWith })}
               onReportBreakdown={() => setBreakdownOpen(true)}
+              onOpenRound={setOpenRound}
               onOpenScore={() => setTab('score')}
             />
           )}

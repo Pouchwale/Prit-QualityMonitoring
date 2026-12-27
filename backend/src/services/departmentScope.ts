@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '../db/client'
 import { departments, jobs, qualityChecks, users } from '../db/schema'
 import { HttpError } from '../lib/http'
@@ -14,6 +14,7 @@ import type { AuthUser } from '../lib/auth'
  *
  * A worker set to IPQC + QC is seen by both: by the IPQC Manager for IPQC work and by their
  * department's QC Manager for QC work. A Manager with no department set sees nothing.
+ * A Manager with chosen workers (users.visible_worker_ids) sees only those workers and their work.
  * Admins and the Super Admin see the whole plant. Setup pages (machines, check types, parameters,
  * shifts, plant calendar, departments) stay plant-wide; the module permissions decide which pages
  * a Manager may open at all (lib/permissions.ts).
@@ -35,21 +36,25 @@ export interface DepartmentScope {
   departmentIds: string[]
   /** IPQC, QC or both (from the Manager's quality role). */
   modules: QualityModule[]
+  /** A Manager limited to chosen workers: only these, and only their work. Null: not limited to workers. */
+  workerIds: string[] | null
 }
 
-export const UNRESTRICTED: DepartmentScope = { departmentId: null, departmentName: null, restricted: false, missingDepartment: false, departmentIds: [], modules: ['IPQC', 'QC'] }
+export const UNRESTRICTED: DepartmentScope = { workerIds: null, departmentId: null, departmentName: null, restricted: false, missingDepartment: false, departmentIds: [], modules: ['IPQC', 'QC'] }
 
 /** What this user may see. */
 export async function departmentScope(user: Pick<AuthUser, 'id' | 'role'>): Promise<DepartmentScope> {
   if (user.role !== 'MANAGER') return UNRESTRICTED
   const [row] = await db
-    .select({ departmentId: users.departmentId, qualityRole: users.workerQualityRole, name: departments.name, covers: departments.coversDepartmentIds })
+    .select({ departmentId: users.departmentId, qualityRole: users.workerQualityRole, name: departments.name, covers: departments.coversDepartmentIds, workerIds: users.visibleWorkerIds })
     .from(users)
     .leftJoin(departments, eq(departments.id, users.departmentId))
     .where(eq(users.id, user.id))
   const modules: QualityModule[] = row?.qualityRole === 'BOTH' ? ['IPQC', 'QC'] : [(row?.qualityRole ?? 'IPQC') as QualityModule]
-  if (!row?.departmentId) return { departmentId: null, departmentName: null, restricted: true, missingDepartment: true, departmentIds: [], modules }
+  const workerIds = row?.workerIds ?? null
+  if (!row?.departmentId) return { workerIds, departmentId: null, departmentName: null, restricted: true, missingDepartment: true, departmentIds: [], modules }
   return {
+    workerIds,
     departmentId: row.departmentId,
     departmentName: row.name,
     restricted: true,
@@ -89,6 +94,7 @@ const workerRoles = (scope: DepartmentScope): ('IPQC' | 'QC' | 'BOTH')[] => [...
 export function workerScopeWhere(scope: DepartmentScope): SQL | undefined {
   if (!scope.restricted) return undefined
   if (scope.missingDepartment) return blockAll
+  if (scope.workerIds) return scope.workerIds.length ? and(eq(users.role, 'WORKER'), inArray(users.id, scope.workerIds)) : blockAll
   return and(eq(users.role, 'WORKER'), inArray(users.workerQualityRole, workerRoles(scope)), inArray(users.departmentId, scope.departmentIds))
 }
 
@@ -106,6 +112,7 @@ export async function scopedWorkerIds(scope: DepartmentScope): Promise<string[] 
 export function checkScopeWhere(scope: DepartmentScope): SQL | undefined {
   if (!scope.restricted) return undefined
   if (scope.missingDepartment) return blockAll
+  if (scope.workerIds) return scope.workerIds.length ? inArray(qualityChecks.workerId, scope.workerIds) : blockAll
   const mods = sql.join(scope.modules.map((m) => sql`${m}`), sql`, `)
   const depts = sql.join(scope.departmentIds.map((d) => sql`${d}::uuid`), sql`, `)
   const roles = sql.join(workerRoles(scope).map((r) => sql`${r}`), sql`, `)
@@ -126,8 +133,9 @@ export function checkScopeWhere(scope: DepartmentScope): SQL | undefined {
  */
 export async function requestWorkerIds(user: Pick<AuthUser, 'id' | 'role'>): Promise<string[] | null> {
   if (user.role !== 'MANAGER') return null
-  const [me] = await db.select({ departmentId: users.departmentId }).from(users).where(eq(users.id, user.id))
+  const [me] = await db.select({ departmentId: users.departmentId, workerIds: users.visibleWorkerIds }).from(users).where(eq(users.id, user.id))
   if (!me?.departmentId) return []
+  if (me.workerIds) return me.workerIds
   return (await db.select({ id: users.id }).from(users).where(and(eq(users.role, 'WORKER'), eq(users.departmentId, me.departmentId)))).map((r) => r.id)
 }
 
@@ -137,6 +145,9 @@ export async function assertRequestWorker(user: Pick<AuthUser, 'id' | 'role'>, w
   if (ids && (!workerId || !ids.includes(workerId))) throw new HttpError(403, "This request belongs to another department's manager")
 }
 
+/** A Manager limited to chosen workers handles only those; any other Manager, everyone of the department. */
+const managesWorker = (workerId: string) => or(isNull(users.visibleWorkerIds), sql`${workerId}::uuid = any(${users.visibleWorkerIds})`)
+
 /** The active Manager(s) of a worker's department: who a new request of theirs goes to. */
 export async function departmentManagersOf(workerId: string) {
   const [w] = await db.select({ departmentId: users.departmentId }).from(users).where(eq(users.id, workerId))
@@ -144,7 +155,7 @@ export async function departmentManagersOf(workerId: string) {
   return db
     .select({ id: users.id, name: users.name, email: users.email })
     .from(users)
-    .where(and(eq(users.role, 'MANAGER'), eq(users.isActive, true), eq(users.departmentId, w.departmentId)))
+    .where(and(eq(users.role, 'MANAGER'), eq(users.isActive, true), eq(users.departmentId, w.departmentId), managesWorker(workerId)))
 }
 
 /** Refuses a worker outside the scope (403). Admins and the Super Admin pass. */
@@ -174,6 +185,12 @@ export function assertWorkInScope(scope: DepartmentScope, module: QualityModule 
 export function jobScopeWhere(scope: DepartmentScope): SQL | undefined {
   if (!scope.restricted) return undefined
   if (scope.missingDepartment) return blockAll
+  if (scope.workerIds) {
+    if (!scope.workerIds.length) return blockAll
+    // Jobs those workers run now, or have checks in.
+    const ids = sql.join(scope.workerIds.map((w) => sql`${w}::uuid`), sql`, `)
+    return or(inArray(jobs.assignedWorkerId, scope.workerIds), sql`exists (select 1 from quality_checks jqc where jqc.job_id = ${jobs}.id and jqc.worker_id in (${ids}))`)
+  }
   return inArray(jobs.departmentId, scope.departmentIds)
 }
 

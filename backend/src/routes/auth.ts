@@ -52,7 +52,9 @@ export async function loadProfile(userId: string) {
       shiftStartTime: shifts.startTime,
       shiftEndTime: shifts.endTime,
       voiceNotificationLanguage: users.voiceNotificationLanguage,
-      workerQualityRole: users.workerQualityRole
+      workerQualityRole: users.workerQualityRole,
+      /** A Manager who sees only chosen workers (services/departmentScope.ts). */
+      limitedToWorkers: sql<boolean>`${users.visibleWorkerIds} is not null`
     })
     .from(users)
     .leftJoin(departments, eq(users.departmentId, departments.id))

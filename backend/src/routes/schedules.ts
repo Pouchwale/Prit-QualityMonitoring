@@ -19,6 +19,8 @@ async function scheduleInScope(scope: DepartmentScope, row: { module: string | n
   if (!scope.restricted) return true
   if (scope.missingDepartment || !scope.modules.includes((row.module ?? 'IPQC') as 'IPQC' | 'QC')) return false
   if (row.workerId) return (workerIds ?? (await scopedWorkerIds(scope)) ?? []).includes(row.workerId)
+  // A Manager limited to chosen workers sees only those workers' schedules.
+  if (scope.workerIds) return false
   return !!row.departmentId && scope.departmentIds.includes(row.departmentId)
 }
 async function assertScheduleInScope(scope: DepartmentScope, row: { module: string | null; workerId: string | null; departmentId: string | null }) {

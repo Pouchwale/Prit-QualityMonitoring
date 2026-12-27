@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { CalendarDays, Check, Clock3, FileText, Paperclip, X } from 'lucide-react'
-import type { LeaveRequest, LeaveStatus, ShiftChangeRequest } from '../../../types'
+import type { LeaveKind, LeaveRequest, LeaveStatus, ShiftChangeRequest } from '../../../types'
 import { api, errorText, fetchBlob } from '../../../lib/api'
 import { formatClockRange, formatDateKey, formatDateTime, formatTime } from '../../../lib/format'
 import { Button } from '../../../components/common/Button'
@@ -128,14 +128,14 @@ export const RequestDetailModal: React.FC<{
               <span className="font-semibold">{r.leaveTypeName}</span>
             </Row>
             <Row label="Date">{formatDateKey(r.startDate)}</Row>
-            <Row label={r.kind === 'LATE_ENTRY' ? 'Arrival time' : 'Leaving time'}>
+            <Row label={r.kind === 'MACHINE_CHANGE' ? 'Machine' : r.kind === 'TIME_OFF' ? 'Time away' : r.kind === 'LATE_ENTRY' ? 'Arrival time' : 'Leaving time'}>
               <span className="font-semibold">{r.dayPartLabel.replace(/^(Arrival|Leaving) at /, '')}</span>
             </Row>
-            {r.affectsFrom && r.affectsTo && (
+            {r.kind !== 'MACHINE_CHANGE' && r.affectsFrom && r.affectsTo && (
               <Row label="Tasks covered">
                 {formatTime(r.affectsFrom)} – {formatTime(r.affectsTo)}
                 <div className="text-[13px] text-ink-muted">
-                  {r.kind === 'LATE_ENTRY' ? 'Unfinished tasks before the arrival time' : 'Unfinished tasks from the leaving time to the end of the shift'}
+                  {r.kind === 'TIME_OFF' ? 'Unfinished tasks while away' : r.kind === 'LATE_ENTRY' ? 'Unfinished tasks before the arrival time' : 'Unfinished tasks from the leaving time to the end of the shift'}
                   {r.tasksRemovedAt ? '' : ' are excused when this is approved. Completed tasks are kept.'}
                 </div>
               </Row>
@@ -250,8 +250,12 @@ export const DecisionModal: React.FC<{
         <FormError message={error} />
         {timed && isLeave(r) && (
           <p className="text-[14px] leading-[20px] text-ink-secondary">
-            {approve
-              ? `${r.workerName}’s unfinished tasks ${r.kind === 'LATE_ENTRY' ? 'before the arrival time' : 'from the leaving time to the end of the shift'}${r.affectsFrom && r.affectsTo ? ` (${formatTime(r.affectsFrom)} – ${formatTime(r.affectsTo)})` : ''} on ${formatDateKey(r.startDate)} become Excused and do not count in the score. No new tasks are given in that time. Completed tasks, other days and other workers are not affected.`
+            {r.kind === 'MACHINE_CHANGE'
+              ? approve
+                ? `${r.workerName} checks the new machine for the rest of this shift. The next shift starts free again.`
+                : `Nothing changes: ${r.workerName} stays on the same machine.`
+              : approve
+              ? `${r.workerName}’s unfinished tasks ${r.kind === 'TIME_OFF' ? 'while away' : r.kind === 'LATE_ENTRY' ? 'before the arrival time' : 'from the leaving time to the end of the shift'}${r.affectsFrom && r.affectsTo ? ` (${formatTime(r.affectsFrom)} – ${formatTime(r.affectsTo)})` : ''} on ${formatDateKey(r.startDate)} become Excused and do not count in the score. No new tasks are given in that time. Completed tasks, other days and other workers are not affected.`
               : 'Nothing changes: the tasks stay, and missed tasks count in the score as usual.'}
           </p>
         )}
@@ -263,8 +267,9 @@ export const DecisionModal: React.FC<{
   )
 }
 
-/** Late Entry / Early Exit: today only, with a time; approval excuses tasks. */
-export const isTimeRequest = (r: LeaveRequest) => r.kind === 'LATE_ENTRY' || r.kind === 'EARLY_EXIT'
+/** Requests about today's shift, with the tag shown for each; all but Machine Change excuse tasks when approved. */
+export const TODAY_TAG: Partial<Record<LeaveKind, string>> = { LATE_ENTRY: 'Late entry', EARLY_EXIT: 'Early exit', TIME_OFF: 'Time off', MACHINE_CHANGE: 'Machine' }
+export const isTimeRequest = (r: LeaveRequest) => !!r.kind && r.kind in TODAY_TAG
 
 export const KindIcon: React.FC<{ kind: RequestKind; className?: string }> = ({ kind, className = 'w-4.5 h-4.5' }) =>
   kind === 'leave' ? <CalendarDays className={className} /> : <Clock3 className={className} />

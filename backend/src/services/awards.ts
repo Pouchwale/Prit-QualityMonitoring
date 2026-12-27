@@ -3,6 +3,7 @@ import { db } from '../db/client'
 import { departments, qualityChecks, users } from '../db/schema'
 import { PLANT_TIMEZONE, dateKey } from '../lib/time'
 import { checkDayAt, scoreOf } from './performance'
+import { taskKey, taskState } from './rounds'
 import { notTestAccount } from './testAccounts'
 
 /**
@@ -104,26 +105,35 @@ const plusDays = (d: string, n: number) => fromUtc(new Date(toUtc(d).getTime() +
 const sundayOf = (d: string) => plusDays(d, -toUtc(d).getUTCDay())
 const monthOf = (d: string) => d.slice(0, 7)
 
-/** Every worker's checks per day, the same counts as the scores (EXCUSED left out, test accounts too). */
+/** Every worker's tasks per day (a round is one, services/rounds.ts), the same counts as the scores (EXCUSED left out, test accounts too). */
 async function dailyRows(): Promise<DayRow[]> {
-  const counted = sql`(${qualityChecks.status} in ('COMPLETED', 'MISSED', 'EXCEPTION') or ${qualityChecks.windowEndsAt} < now())`
-  const day = sql<string>`to_char(${checkDayAt} at time zone ${PLANT_TIMEZONE}, 'YYYY-MM-DD')`
-  const rows = await db
+  const onTime = sql`(${qualityChecks.status} <> 'COMPLETED' or ${qualityChecks.submittedAt} <= ${qualityChecks.scheduledAt} + make_interval(mins => ${ON_TIME_MINUTES}))`
+  const tasks = db
     .select({
       workerId: qualityChecks.workerId,
-      day,
-      assigned: sql<number>`count(*) filter (where ${counted})::int`,
-      completed: sql<number>`count(*) filter (where ${qualityChecks.status} = 'COMPLETED')::int`,
-      exceptions: sql<number>`count(*) filter (where ${qualityChecks.status} = 'EXCEPTION')::int`,
-      missed: sql<number>`count(*) filter (where ${qualityChecks.status} = 'MISSED' or (${qualityChecks.status} in ('PENDING', 'DUE', 'IN_PROGRESS') and ${qualityChecks.windowEndsAt} < now()))::int`,
-      open: sql<number>`count(*) filter (where not ${counted})::int`,
-      onTime: sql<number>`count(*) filter (where ${qualityChecks.status} = 'COMPLETED' and ${qualityChecks.submittedAt} <= ${qualityChecks.scheduledAt} + make_interval(mins => ${ON_TIME_MINUTES}))::int`,
-      fresh: sql<boolean>`${qualityChecks.scheduledAt} >= ${AWARDS_FROM}`
+      day: sql<string>`min(to_char(${checkDayAt} at time zone ${PLANT_TIMEZONE}, 'YYYY-MM-DD'))`.as('day'),
+      state: taskState.as('state'),
+      onTime: sql<boolean>`bool_and(${onTime})`.as('on_time')
     })
     .from(qualityChecks)
     .where(sql`${qualityChecks.workerId} is not null and ${qualityChecks.status} <> 'EXCUSED' and ${qualityChecks.scheduledAt} >= ${AWARDS_FROM} and ${notTestAccount(qualityChecks.workerId)}`)
-    // By position: the day expression carries a parameter, so Postgres would not match a repeat of it.
-    .groupBy(sql`1`, sql`2`, sql`9`)
+    .groupBy(qualityChecks.workerId, taskKey)
+    .as('tasks')
+  const rows = await db
+    .select({
+      workerId: tasks.workerId,
+      day: tasks.day,
+      assigned: sql<number>`count(*) filter (where ${tasks.state} <> 'OPEN')::int`,
+      completed: sql<number>`count(*) filter (where ${tasks.state} = 'COMPLETED')::int`,
+      exceptions: sql<number>`count(*) filter (where ${tasks.state} = 'EXCEPTION')::int`,
+      missed: sql<number>`count(*) filter (where ${tasks.state} = 'MISSED')::int`,
+      open: sql<number>`count(*) filter (where ${tasks.state} = 'OPEN')::int`,
+      onTime: sql<number>`count(*) filter (where ${tasks.state} = 'COMPLETED' and ${tasks.onTime})::int`,
+      // Only checks from AWARDS_FROM on are read above.
+      fresh: sql<boolean>`true`
+    })
+    .from(tasks)
+    .groupBy(tasks.workerId, tasks.day)
   return rows.map((r) => ({ workerId: r.workerId!, day: r.day, assigned: r.assigned, done: r.completed + r.exceptions, completed: r.completed, missed: r.missed, open: r.open, onTime: r.onTime, fresh: !!r.fresh }))
 }
 

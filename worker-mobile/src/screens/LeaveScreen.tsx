@@ -29,7 +29,7 @@ import { TextField } from '../components/ui/TextField'
  * requests (cancel) and history. Rules are checked again by the server (backend services/leave.ts).
  */
 
-type Mode = 'home' | 'apply' | 'shift'
+type Mode = 'home' | 'apply' | 'shift' | 'timeOff' | 'machine'
 type AnyMine = (Omit<MyLeaveRequest, 'kind'> & { kind: 'leave'; leaveKind?: MyLeaveRequest['kind'] }) | (MyShiftChange & { kind: 'shift' })
 
 const STATUS: Record<LeaveStatus, { label: string; box: string; text: string }> = {
@@ -109,6 +109,10 @@ const DateField: React.FC<{ label: string; value: string; min?: string; max?: st
 
 /** Late Entry / Early Exit: today only, with a time; the manager's approval excuses tasks. */
 const isTimeKind = (kind?: string | null) => kind === 'LATE_ENTRY' || kind === 'EARLY_EXIT'
+/** Requests with their own button and form, not in the leave type list. */
+const isQuickKind = (kind?: string | null) => kind === 'TIME_OFF' || kind === 'MACHINE_CHANGE'
+/** Requests about today's shift: shown with their time or machines, never in leave days. */
+const isTodayKind = (kind?: string | null) => isTimeKind(kind) || isQuickKind(kind)
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const nowHhmm = () => {
   const d = new Date()
@@ -160,7 +164,8 @@ const TimeField: React.FC<{ label: string; value: string; onChange: (hhmm: strin
 
 // ---------------------------------------------------------------------------- Apply for leave
 
-const ApplyLeave: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: () => void }> = ({ data, onDone, onBack }) => {
+const ApplyLeave: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: () => void }> = ({ data: all, onDone, onBack }) => {
+  const data = useMemo(() => ({ ...all, types: all.types.filter((t) => !isQuickKind(t.kind)) }), [all])
   const today = dateKey(new Date())
   const [typeId, setTypeId] = useState(data.types[0]?.id ?? '')
   const [dayPart, setDayPart] = useState<DayPart>('FULL')
@@ -381,6 +386,165 @@ const ApplyLeave: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: ()
   )
 }
 
+// ---------------------------------------------------------------------------- Time Off, Machine Change
+
+const plusMinutes = (hhmm: string, minutes: number) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  const t = (h * 60 + m + minutes) % 1440
+  return `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`
+}
+
+/** One tap for the usual reasons; anything else is typed. */
+const Reasons: React.FC<{ quick: string[]; value: string; onChange: (v: string) => void; placeholder: string }> = ({ quick, value, onChange, placeholder }) => (
+  <View>
+    <FieldLabel label="Reason" />
+    <View className="mb-2 flex-row flex-wrap gap-2">
+      {quick.map((q) => (
+        <Chip key={q} label={q} selected={value === q} onPress={() => onChange(q)} />
+      ))}
+    </View>
+    <TextField value={value} onChangeText={onChange} multiline maxLength={1000} placeholder={placeholder} />
+  </View>
+)
+
+/** Who decides: the department manager, or (a department without one) the person picked here. */
+const useApprover = (data: LeaveOverview) => {
+  const approvers = data.approvers ?? []
+  const manager = approvers.find((a) => a.id === data.defaultApproverId) ?? null
+  const [approverId, setApproverId] = useState(data.defaultApproverId ?? '')
+  const field = manager ? (
+    <Text className="text-[15px] leading-[21px] text-ink-secondary">
+      Goes to your manager for approval: <Text className="font-semibold text-ink">{manager.name}</Text>
+    </Text>
+  ) : approvers.length ? (
+    <View>
+      <FieldLabel label="Approver" hint="Your department has no manager yet: choose who should review this request." />
+      <View className="gap-2" accessibilityRole="radiogroup">
+        {approvers.map((a) => (
+          <Chip key={a.id} label={a.name} detail={a.role === 'MANAGER' ? 'Manager' : 'Admin'} selected={approverId === a.id} onPress={() => setApproverId(a.id)} />
+        ))}
+      </View>
+    </View>
+  ) : null
+  return { approverId: approverId || undefined, missing: approvers.length > 0 && !approverId, field }
+}
+
+/** Away for part of today's shift, then back: approved, the tasks in that time do not count. */
+const TimeOffForm: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: () => void }> = ({ data, onDone, onBack }) => {
+  const type = data.types.find((t) => t.kind === 'TIME_OFF')
+  const today = data.today ?? dateKey(new Date())
+  const [from, setFrom] = useState(nowHhmm)
+  const [to, setTo] = useState(() => plusMinutes(nowHhmm(), 120))
+  const [reason, setReason] = useState('')
+  const [sending, setSending] = useState(false)
+  const approver = useApprover(data)
+
+  const submit = async () => {
+    if (!type) return
+    if (approver.missing) return showDialog('Choose an approver', 'Choose who should approve this request.', [], 'warning')
+    if (reason.trim().length < 3) return showDialog('Write a reason', 'Tell your manager why you need to go.', [], 'warning')
+    setSending(true)
+    try {
+      const saved = await applyForLeave({ leaveTypeId: type.id, dayPart: 'FULL', startDate: today, endDate: today, reason: reason.trim(), requestedTime: from, requestedTimeTo: to, approverId: approver.approverId }, null)
+      showSuccess('Time Off sent', `${saved.dayPartLabel}. Your tasks stay as they are until your manager approves. You get a notification with the decision.`, onDone)
+    } catch (err) {
+      showError(err, { title: 'Request not sent' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <View className="flex-1 bg-canvas">
+      <NavBar leftLabel="Leave" onLeftPress={onBack} title="Time Off" />
+      <KeyboardAwareScrollView className="flex-1" contentContainerClassName="gap-6 px-5 pb-10 pt-5">
+        <Text className="text-[15px] leading-[21px] text-ink-secondary">Going out during your shift today and coming back? Once approved, the tasks in this time do not count as missed.</Text>
+        <View className="gap-4">
+          <TimeField
+            label="Leaving at"
+            value={from}
+            onChange={(v) => {
+              setFrom(v)
+              setTo(plusMinutes(v, 120))
+            }}
+          />
+          <TimeField label="Back at" value={to} onChange={setTo} />
+          <View className="flex-row flex-wrap gap-2">
+            {[1, 2, 3].map((h) => (
+              <Chip key={h} label={`${h} ${h === 1 ? 'hour' : 'hours'}`} selected={to === plusMinutes(from, h * 60)} onPress={() => setTo(plusMinutes(from, h * 60))} />
+            ))}
+          </View>
+        </View>
+        <Reasons quick={['Job work', 'Personal work', 'Medical']} value={reason} onChange={setReason} placeholder="Why you need to go" />
+        {approver.field}
+      </KeyboardAwareScrollView>
+      <ActionBar>
+        <Button label="Send for Approval" icon="paper-plane-outline" onPress={submit} loading={sending} />
+      </ActionBar>
+    </View>
+  )
+}
+
+/** IPQC: another machine for the rest of this shift. */
+export const MachineChangeForm: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: () => void; backLabel?: string }> = ({ data, onDone, onBack, backLabel = 'Leave' }) => {
+  const type = data.types.find((t) => t.kind === 'MACHINE_CHANGE')
+  const today = data.today ?? dateKey(new Date())
+  const current = data.machineChange?.current ?? null
+  const options = data.machineChange?.options ?? []
+  const [machineToId, setMachineToId] = useState('')
+  const [reason, setReason] = useState('')
+  const [sending, setSending] = useState(false)
+  const approver = useApprover(data)
+
+  const submit = async () => {
+    if (!type) return
+    if (!machineToId) return showDialog('Choose a machine', 'Choose the machine you want to move to.', [], 'warning')
+    if (approver.missing) return showDialog('Choose an approver', 'Choose who should approve this request.', [], 'warning')
+    if (reason.trim().length < 3) return showDialog('Write a reason', 'Tell your manager why you need another machine.', [], 'warning')
+    setSending(true)
+    try {
+      const saved = await applyForLeave({ leaveTypeId: type.id, dayPart: 'FULL', startDate: today, endDate: today, reason: reason.trim(), machineToId, approverId: approver.approverId }, null)
+      showSuccess('Machine Change sent', `${saved.dayPartLabel}. Stay on ${current?.name ?? 'your machine'} until your manager approves. You get a notification with the decision.`, onDone)
+    } catch (err) {
+      showError(err, { title: 'Request not sent' })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <View className="flex-1 bg-canvas">
+      <NavBar leftLabel={backLabel} onLeftPress={onBack} title="Machine Change" />
+      {!current || !type ? (
+        <View className="p-5">
+          <EmptyState icon="construct-outline" title="You are not on a machine yet" message="Choose your machine on the first check of your shift. After that you can ask to change it here." />
+        </View>
+      ) : (
+        <>
+          <KeyboardAwareScrollView className="flex-1" contentContainerClassName="gap-6 px-5 pb-10 pt-5">
+            <Text className="text-[15px] leading-[21px] text-ink-secondary">
+              Your machine this shift: <Text className="font-semibold text-ink">{current.name}</Text>
+            </Text>
+            <View>
+              <FieldLabel label="Move to" />
+              <View className="gap-2" accessibilityRole="radiogroup">
+                {options.map((m) => (
+                  <Chip key={m.id} label={m.name} selected={machineToId === m.id} onPress={() => setMachineToId(m.id)} />
+                ))}
+              </View>
+            </View>
+            <Reasons quick={['Machine stopped', 'No job on machine', 'Manager told me']} value={reason} onChange={setReason} placeholder="Why you need another machine" />
+            {approver.field}
+          </KeyboardAwareScrollView>
+          <ActionBar>
+            <Button label="Send for Approval" icon="paper-plane-outline" onPress={submit} loading={sending} />
+          </ActionBar>
+        </>
+      )}
+    </View>
+  )
+}
+
 // ---------------------------------------------------------------------------- Shift change
 
 const RequestShift: React.FC<{ data: LeaveOverview; onDone: () => void; onBack: () => void }> = ({ data, onDone, onBack }) => {
@@ -458,11 +622,10 @@ const RequestRow: React.FC<{ r: AnyMine; onPress: () => void }> = ({ r, onPress 
     </View>
     <View className="ml-3 flex-1">
       <Text className="text-[16px] font-semibold text-ink" numberOfLines={1}>
-        {r.kind === 'leave' ? `${r.leaveTypeName}${isTimeKind(r.leaveKind) || r.dayPart === 'FULL' ? '' : r.dayPart === 'FIRST_HALF' ? ' · 1st half' : ' · 2nd half'}` : `Shift: ${r.requestedShiftName}`}
+        {r.kind === 'leave' ? `${r.leaveTypeName}${isTodayKind(r.leaveKind) || r.dayPart === 'FULL' ? '' : r.dayPart === 'FIRST_HALF' ? ' · 1st half' : ' · 2nd half'}` : `Shift: ${r.requestedShiftName}`}
       </Text>
       <Text className="text-[14px] text-ink-muted" numberOfLines={1}>
-        {range(r.startDate, r.endDate)}
-        {r.kind === 'leave' ? (isTimeKind(r.leaveKind) ? ` · ${r.dayPartLabel}` : ` · ${days(r.days)}`) : ''}
+        {r.kind === 'leave' && isTodayKind(r.leaveKind) ? `${r.dayPartLabel} · ${range(r.startDate, r.endDate)}` : `${range(r.startDate, r.endDate)}${r.kind === 'leave' ? ` · ${days(r.days)}` : ''}`}
       </Text>
     </View>
     <StatusPill status={r.status} />
@@ -531,9 +694,9 @@ export const LeaveScreen: React.FC<{ refreshKey?: number; onFormChange?: (open: 
 
   const open = (r: AnyMine) => {
     const lines = [
-      r.kind === 'leave' ? (isTimeKind(r.leaveKind) ? `${r.leaveTypeName} · ${r.dayPartLabel}` : `${r.leaveTypeName} (${r.leaveTypeCode}) · ${r.dayPartLabel}`) : `${r.currentShiftName ?? 'Your shift'} → ${r.requestedShiftName} (${shiftTime(r.requestedShiftTime)})`,
-      `${range(r.startDate, r.endDate)}${r.kind === 'leave' && !isTimeKind(r.leaveKind) ? ` · ${days(r.days)}` : ''}`,
-      r.kind === 'leave' && isTimeKind(r.leaveKind) && r.tasksRemovedAt ? `Tasks removed: ${r.tasksRemoved ?? 0}` : null,
+      r.kind === 'leave' ? (isTodayKind(r.leaveKind) ? `${r.leaveTypeName} · ${r.dayPartLabel}` : `${r.leaveTypeName} (${r.leaveTypeCode}) · ${r.dayPartLabel}`) : `${r.currentShiftName ?? 'Your shift'} → ${r.requestedShiftName} (${shiftTime(r.requestedShiftTime)})`,
+      `${range(r.startDate, r.endDate)}${r.kind === 'leave' && !isTodayKind(r.leaveKind) ? ` · ${days(r.days)}` : ''}`,
+      r.kind === 'leave' && r.tasksRemovedAt ? `Tasks removed: ${r.tasksRemoved ?? 0}` : null,
       `Status: ${STATUS[r.status].label}${r.decidedByName ? ` by ${r.decidedByName}` : ''}${r.decidedAt ? `, ${formatDateTime(r.decidedAt)}` : ''}`,
       r.decisionComment ? `Remarks: ${r.decisionComment}` : null,
       `Reason: ${r.reason}`,
@@ -549,6 +712,9 @@ export const LeaveScreen: React.FC<{ refreshKey?: number; onFormChange?: (open: 
   }
   if (data && mode === 'apply') return <ApplyLeave data={data} onDone={done} onBack={() => setMode('home')} />
   if (data && mode === 'shift') return <RequestShift data={data} onDone={done} onBack={() => setMode('home')} />
+
+  if (data && mode === 'timeOff') return <TimeOffForm data={data} onDone={done} onBack={() => setMode('home')} />
+  if (data && mode === 'machine') return <MachineChangeForm data={data} onDone={done} onBack={() => setMode('home')} />
 
   return (
     <View className="flex-1 bg-pw-yellow" style={{ paddingTop: insets.top }}>
@@ -580,6 +746,12 @@ export const LeaveScreen: React.FC<{ refreshKey?: number; onFormChange?: (open: 
           <View className="gap-8">
             <View className="gap-3">
               <Button label="Apply for Leave" icon="calendar-outline" onPress={() => setMode('apply')} />
+              {data.types.some((t) => t.kind === 'TIME_OFF') ? (
+                <Button label="Time Off During Shift" icon="time-outline" variant="tinted" onPress={() => setMode('timeOff')} />
+              ) : null}
+              {data.types.some((t) => t.kind === 'MACHINE_CHANGE') ? (
+                <Button label="Change Machine" icon="construct-outline" variant="tinted" onPress={() => setMode('machine')} />
+              ) : null}
               <Button label="Request Shift Change" icon="swap-horizontal-outline" variant="tinted" onPress={() => setMode('shift')} />
             </View>
 

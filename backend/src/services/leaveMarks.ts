@@ -14,7 +14,7 @@ export interface LeaveMark {
 /**
  * Approved leave of each worker between two plant dates (inclusive, YYYY-MM-DD), for the score
  * reports and the daily email: a worker on leave is marked "Leave" instead of looking idle. Late Entry
- * and Early Exit are not days off and are left out. Kept apart from services/leave.ts so the report
+ * and Early Exit (Time Off and Machine Change too) are not days off and are left out. Kept apart from services/leave.ts so the report
  * services can use it without importing the whole leave module.
  */
 export async function approvedLeaveIn(fromKey: string, toKey: string, workerIds?: string[] | null): Promise<Map<string, LeaveMark>> {
@@ -29,7 +29,7 @@ export async function approvedLeaveIn(fromKey: string, toKey: string, workerIds?
         eq(leaveRequests.status, 'APPROVED'),
         lte(leaveRequests.startDate, toKey),
         gte(leaveRequests.endDate, fromKey),
-        notInArray(leaveTypes.kind, ['LATE_ENTRY', 'EARLY_EXIT']),
+        notInArray(leaveTypes.kind, ['LATE_ENTRY', 'EARLY_EXIT', 'TIME_OFF', 'MACHINE_CHANGE']),
         workerIds ? inArray(leaveRequests.workerId, workerIds) : undefined
       )
     )

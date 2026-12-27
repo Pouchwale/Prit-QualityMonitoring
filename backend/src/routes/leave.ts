@@ -61,6 +61,10 @@ const leaveInput = z.object({
   customType: z.string().trim().max(60, 'Keep the leave name to 60 characters').optional(),
   /** Late Entry / Early Exit: the arrival or leaving time, HH:MM (the date is always today, checked by the server). */
   requestedTime: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid time').optional(),
+  /** Time Off: when the worker is back, HH:MM. */
+  requestedTimeTo: z.string().trim().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid return time').optional(),
+  /** Machine Change: the machine asked for. */
+  machineToId: z.uuid('Choose a machine').optional(),
   /** The approver chosen (default: the worker's department manager). Older apps send none. */
   approverId: z.uuid('Choose an approver').optional().or(z.literal('').transform(() => undefined)),
   /** People kept informed, comma-separated ids (multipart form). */

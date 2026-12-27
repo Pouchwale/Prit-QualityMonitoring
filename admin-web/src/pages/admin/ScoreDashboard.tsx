@@ -15,6 +15,7 @@ import { MultiSelect } from '../../components/common/FilterBar'
 import { MediaViewer } from '../../components/common/EvidenceViewer'
 import { useToast } from '../../components/common/Toast'
 import { IconButton, Segmented } from '../../components/ui/Toolbar'
+import { RoundsCard, type RoundRow } from './RoundsCard'
 import { SCORE_INFO } from './scoreParts'
 import { ChecksDrawer, ClosureBanner, RESULT_NAME, SplitBar, SummaryTiles, type ChecksQuery, type ResultKey, type Totals } from './DashboardParts'
 import { useCanOpen } from '../../components/layout/Sidebar'
@@ -144,10 +145,10 @@ interface TodayHours {
 
 /** One plain line on what happened in the chosen dates. */
 function noteOf(r: Row, lastMissedAt: string | null) {
-  if (!r.assigned) return r.open ? `${fmt(r.open)} ${r.open === 1 ? 'check' : 'checks'} still to come` : 'No checks in these dates'
-  if (r.missed) return `${fmt(r.missed)} ${r.missed === 1 ? 'check' : 'checks'} missed${lastMissedAt ? ` · last today at ${formatTime(lastMissedAt)}` : ''}`
+  if (!r.assigned) return r.open ? `${fmt(r.open)} ${r.open === 1 ? 'task' : 'tasks'} still to come` : 'No checks in these dates'
+  if (r.missed) return `${fmt(r.missed)} ${r.missed === 1 ? 'task' : 'tasks'} missed${lastMissedAt ? ` · last today at ${formatTime(lastMissedAt)}` : ''}`
   if (r.exceptions) return `All done · ${fmt(r.exceptions)} with exception`
-  return 'All checks done'
+  return 'All tasks done'
 }
 
 /** Ring colour of a worker's card, by status. */
@@ -256,6 +257,8 @@ export const ScoreDashboard: React.FC<{
   const weekly = useApi<WeeklyReport>(canPerf ? '/api/performance/weekly' : null, filters)
   const overall = useApi<OverallReport>(canPerf ? '/api/performance/overall' : null, filters)
   const todayHours = useApi<TodayHours>(canPerf ? '/api/performance/today-hours' : null, filters)
+  // The rounds of one day; a longer period would be hundreds of lines.
+  const rounds = useApi<{ rounds: RoundRow[] }>(canPerf && from === to ? '/api/performance/rounds' : null, { from, to, ...filters })
   const media = useApi<MediaCounts>(canPhotos && canPerf ? '/api/photos/counts' : null, { from, to, ...filters })
   const values = useApi<PerformanceFilterValues>(canPerf ? '/api/performance/filter-values' : null)
   const plant = useApi<DashboardData>(canPlant ? '/api/dashboard' : null, {
@@ -332,6 +335,7 @@ export const ScoreDashboard: React.FC<{
     weekly.reload()
     overall.reload()
     todayHours.reload()
+    rounds.reload()
     media.reload()
     plant.reload()
   }
@@ -554,13 +558,13 @@ export const ScoreDashboard: React.FC<{
             hot={attention > 0}
           />
           <Stat
-            label="Missed checks"
+            label="Missed tasks"
             value={t ? fmt(t.missed) : '—'}
             sub={mostMissed ? `Most: ${mostMissed.name} (${fmt(mostMissed.missed)})` : t ? 'Nothing missed' : undefined}
             onClick={canList && t?.missed ? () => openChecks('MISSED') : undefined}
           />
           <Stat
-            label="Checks done"
+            label="Tasks done"
             value={doneShare == null ? '—' : `${doneShare}%`}
             sub={t ? `${fmt(t.completed + t.exceptions)} of ${fmt(t.assigned)}${t.exceptions ? ` · ${fmt(t.exceptions)} with exception` : ''}` : undefined}
             onClick={canList ? () => openChecks('COMPLETED') : undefined}
@@ -641,6 +645,8 @@ export const ScoreDashboard: React.FC<{
           )}
         </div>
       )}
+
+      {canPerf && from === to && <RoundsCard rounds={rounds.data?.rounds ?? []} />}
 
       <ChecksDrawer query={drawer?.query ?? null} title={drawer?.title ?? ''} onClose={() => setDrawer(null)} onViewCheck={viewCheck} />
     </div>

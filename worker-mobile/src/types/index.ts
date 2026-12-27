@@ -88,6 +88,8 @@ export interface CheckSummary {
   exceptionReading?: string | null
   /** The schedule this check belongs to; null for a check the worker started by hand. */
   scheduleId?: string | null
+  /** The round this check is part of (utils/rounds.ts); null or missing: a task of its own. */
+  round?: { key: string; name: string } | null
   submissionType?: SubmissionType | null
   jobId?: string | null
   /** When the next check of this schedule is due, worked out at submission. */
@@ -348,6 +350,8 @@ export interface CheckForm {
   maxVideoSeconds: number
   captureFreshnessMinutes?: number
   machines?: { id: string; name: string; code?: string }[]
+  /** IPQC: the worker's machine this shift; another one needs an approved Machine Change. */
+  lockedMachine?: { id: string; name: string; code?: string } | null
   /** False for a check type with no machine (e.g. Lamination). Older servers leave it out. */
   machineRequired?: boolean
 }
@@ -649,8 +653,11 @@ export interface MyAwards {
 
 export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
 export type DayPart = 'FULL' | 'FIRST_HALF' | 'SECOND_HALF'
-/** LEAVE: days off. LATE_ENTRY / EARLY_EXIT: today only, with the arrival or leaving time. */
-export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT' | 'ON_DUTY'
+/**
+ * LEAVE: days off. LATE_ENTRY / EARLY_EXIT: today only, with the arrival or leaving time. TIME_OFF: away
+ * for part of today's shift. MACHINE_CHANGE: another machine for the rest of the shift (IPQC).
+ */
+export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT' | 'ON_DUTY' | 'TIME_OFF' | 'MACHINE_CHANGE'
 
 /** A person in the leave form's Approver or Participants list. */
 export interface LeavePerson {
@@ -732,6 +739,8 @@ export interface MyShiftChange extends MyRequestBase {
 }
 
 export interface LeaveOverview {
+  /** IPQC workers: the machine they are on this shift (null: none yet) and the ones they may ask for. */
+  machineChange?: { current: { id: string; name: string } | null; options: { id: string; name: string }[] } | null
   /** Who may approve (older servers leave these out). The default is the worker's department manager. */
   approvers?: LeavePerson[]
   defaultApproverId?: string | null

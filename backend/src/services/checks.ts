@@ -327,6 +327,8 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
       id: r.check.id,
       code: r.check.code,
       scheduleId: r.check.scheduleId,
+      /** The round this check is part of (services/rounds.ts), or null. */
+      roundKey: r.check.roundKey,
       machineId: r.check.machineId,
       machineName: r.machineName,
       machineCode: r.machineCode,

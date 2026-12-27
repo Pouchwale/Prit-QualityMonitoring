@@ -6,6 +6,7 @@ import { activities, departments, jobs, machines, qualityChecks, shifts, users }
 import { addDays, dateKey, formatDateKey, formatLocalDate, formatLocalTime } from '../lib/time'
 import { inCheckDays, rate, scoreOf } from './performance'
 import { notTestAccount } from './testAccounts'
+import { groupTasks, roundMachines } from './rounds'
 import { getCompanyPlantName } from './automatedReports'
 import { C, logoDataUri } from './crystalReportPdf'
 import { approvedLeaveIn } from './leaveMarks'
@@ -23,6 +24,7 @@ pdfmake.addFonts({
  *   missed     = marked Missed, or still open after its window closed
  *   completion = (completed + exceptions) ÷ assigned, as a whole percentage
  *   score      = completion − 100: 0 is every task done, −100 is none done
+ * A Pouch or Lamination round over all its machines is one task (services/rounds.ts).
  * Each assigned task is worth 100 ÷ assigned points: a missed task deducts that, a completed or
  * exception task keeps it. Tasks still inside their window are pending and not counted yet; tasks
  * excused by an approved machine breakdown, Late Entry or Early Exit are never counted.
@@ -101,7 +103,6 @@ export async function scoreReport(
   /** scopeWorkerIds: a Manager's workers (null: everyone), for the workers on leave without tasks. */
   opts: { where?: SQL; workerIds?: string[]; departmentIds?: string[]; details?: boolean; scopeWorkerIds?: string[] | null } = {}
 ): Promise<ScoreReport> {
-  const counted = sql<boolean>`(${qualityChecks.status} in ('COMPLETED', 'MISSED', 'EXCEPTION') or ${qualityChecks.windowEndsAt} < now())`
   const conditions: SQL[] = [
     // A night shift counts whole in the day it started.
     inCheckDays(from, to),
@@ -134,9 +135,9 @@ export async function scoreReport(
       jobNo: sql<string | null>`coalesce(nullif(trim(${qualityChecks.jobNo}), ''), ${jobs.jobNo})`,
       status: qualityChecks.status,
       scheduledAt: qualityChecks.scheduledAt,
-      dueBy: qualityChecks.windowEndsAt,
-      submittedAt: qualityChecks.submittedAt,
-      counted
+      windowEndsAt: qualityChecks.windowEndsAt,
+      roundKey: qualityChecks.roundKey,
+      submittedAt: qualityChecks.submittedAt
     })
     .from(qualityChecks)
     .innerJoin(users, eq(users.id, qualityChecks.workerId))
@@ -150,32 +151,35 @@ export async function scoreReport(
 
   type Acc = WorkerScore & { tasks: (Omit<ScoreTask, 'points'>)[] }
   const byWorker = new Map<string, Acc>()
-  for (const r of rows) {
+  for (const { checks, state, round } of groupTasks(rows)) {
+    // A round points at the machine missed, or at its first check.
+    const r = (state === 'MISSED' && checks.find((c) => c.status !== 'COMPLETED' && c.status !== 'EXCEPTION')) || checks[0]
     let w = byWorker.get(r.workerId!)
     if (!w) {
       w = { workerId: r.workerId!, name: r.name, employeeId: r.employeeId, department: r.department ?? null, assigned: 0, completed: 0, exceptions: 0, missed: 0, pending: 0, completionRate: 100, pointsPerTask: 0, deduction: 0, score: 0, leave: null, tasks: [] }
       byWorker.set(r.workerId!, w)
     }
-    if (!r.counted) {
+    if (state === 'OPEN') {
       w.pending++
       continue
     }
     w.assigned++
-    const outcome: TaskOutcome = r.status === 'COMPLETED' ? 'COMPLETED' : r.status === 'EXCEPTION' ? 'EXCEPTION' : 'MISSED'
+    const outcome: TaskOutcome = state === 'COMPLETED' || state === 'EXCEPTION' ? state : 'MISSED'
     if (outcome === 'COMPLETED') w.completed++
     else if (outcome === 'EXCEPTION') w.exceptions++
     else w.missed++
-    const late = outcome !== 'MISSED' && r.submittedAt && r.submittedAt.getTime() - r.scheduledAt.getTime() >= LATE_AFTER_MS
+    // A round takes its whole window (machine after machine), so it is never late inside it.
+    const late = !round && outcome !== 'MISSED' && r.submittedAt && r.submittedAt.getTime() - r.scheduledAt.getTime() >= LATE_AFTER_MS
     w.tasks.push({
       id: r.id,
       code: r.code,
-      task: r.task,
-      machine: r.machineName ? `${r.machineName}${r.machineCode ? ` (${r.machineCode})` : ''}` : null,
+      task: round ? `${round.name} round` : r.task,
+      machine: round ? roundMachines(round) : r.machineName ? `${r.machineName}${r.machineCode ? ` (${r.machineCode})` : ''}` : null,
       shift: r.shift,
-      jobNo: r.jobNo,
+      jobNo: round ? [...new Set(checks.map((c) => c.jobNo).filter(Boolean))].join(', ') || null : r.jobNo,
       scheduledAt: r.scheduledAt,
-      dueBy: r.dueBy,
-      submittedAt: outcome === 'MISSED' ? null : r.submittedAt,
+      dueBy: r.windowEndsAt,
+      submittedAt: outcome === 'MISSED' ? null : round ? new Date(Math.max(...checks.map((c) => +(c.submittedAt ?? 0)))) : r.submittedAt,
       outcome,
       lateMinutes: late ? Math.round((r.submittedAt!.getTime() - r.scheduledAt.getTime()) / 60_000) : null
     })

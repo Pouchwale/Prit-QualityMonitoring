@@ -5,7 +5,7 @@ import { requireModule } from '../lib/permissions'
 import { requireRole } from '../lib/auth'
 import { badRequest } from '../lib/http'
 import { addDays, dateKey, formatDateKey, parseDateKey, startOfDay } from '../lib/time'
-import { hourlyChecks, overallScores,performanceScope, performanceFilterValues, performanceOf, scopeFilters, weeklyScores, workerPerformance, type DayScore, type WorkFilters } from '../services/performance'
+import { hourlyChecks, overallScores,performanceScope, performanceFilterValues, performanceOf, roundList, scopeFilters, weeklyScores, workerPerformance, type DayScore, type WorkFilters } from '../services/performance'
 import { allStreaks } from '../services/awards'
 import { assertWorkerInScope, scopedDepartmentId } from '../services/departmentScope'
 
@@ -141,6 +141,14 @@ performanceRouter.get('/weekly', view, async (req, res) => {
 performanceRouter.get('/today-hours', view, async (req, res) => {
   const { scope, filters } = await workFilters(req)
   res.json(await hourlyChecks(new Date(), scope, filters))
+})
+
+/** The Pouch and Lamination rounds of one period, latest first, with the page's filters. */
+performanceRouter.get('/rounds', view, async (req, res) => {
+  const { from, to } = performanceRange(filterQuery.parse(req.query))
+  if (to.getTime() - from.getTime() > 32 * 86_400_000) throw badRequest('Choose at most 31 days')
+  const { scope, filters } = await workFilters(req)
+  res.json({ rounds: await roundList({ from, to, ...filters, ...(await scopeFilters(scope)) }) })
 })
 
 /** Every worker's streak and awards (services/awards.ts), for the Score Dashboard. A Manager sees their workers. */

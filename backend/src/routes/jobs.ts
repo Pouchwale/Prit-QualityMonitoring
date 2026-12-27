@@ -19,8 +19,14 @@ import { assertWorkerInScope, checkScopeWhere, departmentScope, jobScopeWhere, t
 import { HttpError } from '../lib/http'
 
 /** A Manager handles only jobs of their own departments (services/departmentScope.ts). */
-function assertJobInScope(scope: DepartmentScope, departmentId: string | null | undefined) {
+async function assertJobInScope(scope: DepartmentScope, departmentId: string | null | undefined, jobId?: string) {
   if (!scope.restricted) return
+  // A Manager limited to chosen workers: only the jobs those workers are on.
+  if (scope.workerIds) {
+    const [mine] = jobId ? await db.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.id, jobId), jobScopeWhere(scope))) : []
+    if (!mine) throw new HttpError(403, 'You can only handle the jobs of your own workers')
+    return
+  }
   if (scope.missingDepartment || !departmentId || !scope.departmentIds.includes(departmentId)) throw new HttpError(403, 'This job belongs to another department')
 }
 
@@ -95,7 +101,7 @@ jobsRouter.get('/:id', requireModule('jobs', 'view'), async (req, res) => {
   const id = idParam(req)
   const job = await jobRow(id)
   const scope = await departmentScope(req.user!)
-  assertJobInScope(scope, job.departmentId)
+  await assertJobInScope(scope, job.departmentId, id)
   const [checks, handovers] = await Promise.all([listChecks({ where: and(eq(qualityChecks.jobId, id), checkScopeWhere(scope)) }, { order: 'asc' }), jobHandoverList(id)])
   res.json({ job, checks, handovers })
 })
@@ -130,7 +136,7 @@ jobsRouter.post('/', requireModule('jobs', 'manage'), async (req, res) => {
   if (!machine) throw notFound('Machine')
   // The Item Code decides the department; the worker's Start Job works it out again from it.
   const { itemCode, department } = await plannedDepartment(body.itemCode)
-  assertJobInScope(await departmentScope(req.user!), department.id)
+  await assertJobInScope(await departmentScope(req.user!), department.id)
   const [row] = await db
     .insert(jobs)
     .values({
@@ -157,13 +163,13 @@ jobsRouter.put('/:id', requireModule('jobs', 'manage'), async (req, res) => {
   const body = planInput.parse(req.body)
   const before = await jobDtoById(id)
   if (!before) throw notFound('Job')
-  assertJobInScope(await departmentScope(req.user!), before.departmentId)
+  await assertJobInScope(await departmentScope(req.user!), before.departmentId, id)
   if (before.status !== 'PLANNED') throw conflict('Only a planned job can be edited. Use Handover to change the worker of a running job.')
   const [machine] = await db.select({ id: machines.id }).from(machines).where(eq(machines.id, body.machineId))
   if (!machine) throw notFound('Machine')
   // Worked out again: a new Item Code can change the department.
   const { itemCode, department } = await plannedDepartment(body.itemCode)
-  assertJobInScope(await departmentScope(req.user!), department.id)
+  await assertJobInScope(await departmentScope(req.user!), department.id, id)
   const [row] = await db
     .update(jobs)
     .set({
@@ -194,7 +200,7 @@ jobsRouter.post('/:id/handover', requireModule('jobs', 'edit'), async (req, res)
   const job = await jobById(id)
   if (!job) throw notFound('Job')
   const scope = await departmentScope(req.user!)
-  assertJobInScope(scope, job.departmentId)
+  await assertJobInScope(scope, job.departmentId, id)
   await assertWorkerInScope(scope, body.toUserId)
   const result = await handover({ jobId: id, toUserId: body.toUserId, shiftId: body.shiftId ?? null, note: body.note || null, byUserId: req.user!.id, asWorker: false })
   const [machine] = await db.select({ name: machines.name }).from(machines).where(eq(machines.id, job.machineId))
@@ -214,7 +220,7 @@ jobsRouter.post('/:id/end', requireModule('jobs', 'edit'), async (req, res) => {
   const id = idParam(req)
   const job = await jobById(id)
   if (!job) throw notFound('Job')
-  assertJobInScope(await departmentScope(req.user!), job.departmentId)
+  await assertJobInScope(await departmentScope(req.user!), job.departmentId, id)
   const closed = await forceClose(id, req.user!.id)
   const legacy = closed.job.status === 'COMPLETED' ? await removePendingJobChecks(job.machineId) : 0
   invalidateCheckGeneration()

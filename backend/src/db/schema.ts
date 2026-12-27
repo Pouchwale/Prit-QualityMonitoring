@@ -180,6 +180,11 @@ export const users = pgTable('users', {
   /** Worker's assigned quality role: IPQC, QC, or BOTH (IPQC + QC). */
   workerQualityRole: text('worker_quality_role').$type<'IPQC' | 'QC' | 'BOTH'>().notNull().default('IPQC'),
   /**
+   * Managers only: the only workers this Manager sees (services/departmentScope.ts). Null: every
+   * worker of their department.
+   */
+  visibleWorkerIds: uuid('visible_worker_ids').array(),
+  /**
    * What the worker's latest device reported when it tried to turn on alerts, including why it
    * could not (e.g. Expo Go without a project id, permission denied, web app without HTTPS).
    * Lets "Test alert" explain a missing registration instead of just saying none exists.
@@ -298,6 +303,14 @@ export const activities = pgTable('activities', {
    * (e.g. Lamination GSM: 15 minutes). Null: the shift's grace, as for every other check type.
    */
   scheduleGraceMinutes: integer('schedule_grace_minutes'),
+  /**
+   * Check types done as one round over all their machines ("Pouch"; "GSM"; "Lamination" for its other check
+   * types): one alert, one task and one line in the score per round (services/rounds.ts). Null: every
+   * check is a task of its own.
+   */
+  roundGroup: text('round_group'),
+  /** Rounds apply to shifts starting from this time on; earlier shifts keep the old counting. */
+  roundsFrom: timestamp('rounds_from', { withTimezone: true }),
   isActive: boolean('is_active').notNull().default(true),
   ...timestamps
 })
@@ -495,6 +508,8 @@ export const qualityChecks = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     code: text('code').notNull().unique(),
+    /** The round this check is part of, e.g. "Pouch|2026-12-24T15:00:00.000Z" (services/rounds.ts); null: a task of its own. */
+    roundKey: text('round_key'),
     scheduleId: uuid('schedule_id').references(() => schedules.id, { onDelete: 'set null' }),
     machineId: uuid('machine_id').references(() => machines.id, { onDelete: 'restrict' }),
     activityId: uuid('activity_id').notNull().references(() => activities.id, { onDelete: 'restrict' }),
@@ -917,7 +932,12 @@ export const leaveTypes = pgTable('leave_types', {
 })
 
 /** ON_DUTY: working on a day off (e.g. the weekly off) for a work requirement; approved, the day's tasks are assigned. */
-export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT' | 'ON_DUTY'
+/**
+ * TIME_OFF: away for part of today's shift (from - to), then back; approved, the unfinished tasks in it
+ * are excused. MACHINE_CHANGE: an IPQC worker moves to another machine for the rest of the shift
+ * (services/machineLock.ts).
+ */
+export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT' | 'ON_DUTY' | 'TIME_OFF' | 'MACHINE_CHANGE'
 
 /** A request's state: waiting, decided, or withdrawn. */
 export type RequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
@@ -942,6 +962,11 @@ export const leaveRequests = pgTable(
     customType: text('custom_type'),
     /** Late Entry / Early Exit: the arrival or leaving time the employee entered (HH:MM, plant time). */
     requestedTime: text('requested_time'),
+    /** Time Off: when the worker is back (HH:MM); requestedTime is when they leave. */
+    requestedTimeTo: text('requested_time_to'),
+    /** Machine Change: the machine the worker is on and the one they ask for. */
+    machineFromId: uuid('machine_from_id').references(() => machines.id, { onDelete: 'set null' }),
+    machineToId: uuid('machine_to_id').references(() => machines.id, { onDelete: 'set null' }),
     /**
      * Late Entry / Early Exit: the stretch of the worker's shift it covers, worked out when it is
      * sent (shift start to arrival; leaving time to shift end). Approved: unfinished tasks in it are

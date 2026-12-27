@@ -194,6 +194,8 @@ export interface CurrentUser {
   shiftName: string | null
   shiftStartTime: string | null
   shiftEndTime: string | null
+  /** A Manager who sees only chosen workers. */
+  limitedToWorkers?: boolean
   /** View / create / edit / delete per module: the role's permissions with the user's own on top (Super Admin: everything). */
   actions?: ActionMatrix
   /** The same as one word per module (older servers send only this). */
@@ -412,6 +414,8 @@ export interface User {
   name: string
   role: Role
   workerQualityRole?: WorkerQualityRole
+  /** Managers: the only workers they see; null: their whole department. */
+  visibleWorkerIds?: string[] | null
   designation: string | null
   departmentId: string | null
   departmentName: string | null
@@ -1054,8 +1058,9 @@ interface RequestBase {
   departmentName: string | null
 }
 
+/** TIME_OFF: away for part of today's shift. MACHINE_CHANGE: an IPQC worker on another machine for the rest of it. */
 /** ON_DUTY: working on a day off (e.g. the weekly off); approved, the worker gets that day's tasks. */
-export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT' | 'ON_DUTY'
+export type LeaveKind = 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT' | 'ON_DUTY' | 'TIME_OFF' | 'MACHINE_CHANGE'
 
 export interface LeaveRequest extends RequestBase {
   /** The approver the employee chose (by default their department manager). */

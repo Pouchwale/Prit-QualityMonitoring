@@ -12,6 +12,7 @@ import { applyDayPlan, approvedTimeCuts, cutWindows, workerDayPlans } from './le
 import { ownWeeklyOffWorkers } from './dayOffs'
 import { applyApprovedBreakdowns } from './breakdownWindow'
 import { nextDueAfter } from './checkLock'
+import { nextRoundAt, roundKeyOf, roundSlot } from './rounds'
 import { hasAccess, removeBlockedChecks } from './workerAccess'
 
 /**
@@ -64,6 +65,8 @@ export interface Occurrence {
   shiftDay: string
   /** An approved shift change: the shift the worker works in this occurrence instead (services/leave.ts). */
   shiftId?: string
+  /** The shift's own start, when a Late Entry or Time Off cut this window: round times count from it. */
+  roundsStart?: Date
 }
 
 type ScheduleRow = typeof schedules.$inferSelect
@@ -178,7 +181,9 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       activityDepartmentId: activities.departmentId,
       activityModule: activities.module,
       activityGraceMinutes: activities.graceMinutes,
-      activityScheduleGraceMinutes: activities.scheduleGraceMinutes
+      activityScheduleGraceMinutes: activities.scheduleGraceMinutes,
+      roundGroup: activities.roundGroup,
+      roundsFrom: activities.roundsFrom
     })
     .from(schedules)
     .innerJoin(activities, eq(schedules.activityId, activities.id))
@@ -268,13 +273,14 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
   // Approved leave and shift changes (services/leave.ts): no checks while a worker is on leave
   // (half a day: that half of the shift); on a shift change, the checks follow the requested shift.
   const plans = await workerDayPlans(null, dateKey(addDays(startOfDay(now), -2)), dateKey(addDays(startOfDay(now), 10)))
-  // Approved Late Entry / Early Exit: no checks before the arrival / after the leaving time, that shift only.
+  // Approved Late Entry / Early Exit / Time Off: no checks before the arrival / after the leaving time /
+  // while away, that shift only.
   const timeCuts = await approvedTimeCuts(null, addDays(startOfDay(now), -2), addDays(startOfDay(now), 10))
   // Workers whose department has its own weekly day off work on the plant's weekly off (services/dayOffs.ts).
   const ownWeekly = await ownWeeklyOffWorkers()
 
   const inserts: (typeof qualityChecks.$inferInsert)[] = []
-  for (const { schedule, shift, activityDepartmentId, activityModule, activityGraceMinutes, activityScheduleGraceMinutes } of rows) {
+  for (const { schedule, shift, activityDepartmentId, activityModule, activityGraceMinutes, activityScheduleGraceMinutes, roundGroup, roundsFrom } of rows) {
     if (open.has(schedule.id)) continue
 
     const isWorkerSchedule = !!schedule.workerId
@@ -318,7 +324,10 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
           })
           .sort((a, b) => a.start.getTime() - b.start.getTime())
       : occurrences(schedule, shift, now)
-    const windows = cutWindows(planned, targetWorkerId ? timeCuts.get(targetWorkerId) : undefined)
+    const windows = cutWindows(
+      planned.map((o) => ({ ...o, roundsStart: o.start })),
+      targetWorkerId ? timeCuts.get(targetWorkerId) : undefined
+    )
     for (const occurrence of windows) {
       if (occurrence.end <= now) continue
       // A shift that starts on a closed date (Week Off, holiday, shutdown) is not worked at all, so
@@ -336,13 +345,19 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       }
       if (from >= occurrence.end) continue
 
+      // Rounds (services/rounds.ts): fixed times from the shift start, the same for every machine of
+      // the group, however late a machine was checked, so the whole group is due together.
+      const gridStart = occurrence.roundsStart
+      const inRounds = !!roundGroup && isWorkerSchedule && !!roundsFrom && gridStart >= roundsFrom
       const events: AnchorEvent[] = []
-      if (timer?.lastSubmittedAt && timer.lastSubmittedAt >= occurrence.start && timer.lastSubmittedAt < occurrence.end) {
+      if (!inRounds && timer?.lastSubmittedAt && timer.lastSubmittedAt >= occurrence.start && timer.lastSubmittedAt < occurrence.end) {
         events.push({ at: timer.lastSubmittedAt, next: nextDueAfter(timer.lastSubmittedAt, interval) })
       }
       for (const check of past) {
         if (check.scheduledAt < occurrence.start || check.scheduledAt >= occurrence.end) continue
-        if (check.status === 'MISSED' || check.status === 'EXCUSED') {
+        if (inRounds) {
+          events.push({ at: check.scheduledAt, next: nextRoundAt(gridStart, interval, check) })
+        } else if (check.status === 'MISSED' || check.status === 'EXCUSED') {
           const next = new Date(Math.max(check.scheduledAt.getTime() + interval, check.windowEndsAt.getTime()))
           events.push({ at: check.windowEndsAt, next })
         } else {
@@ -392,6 +407,10 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       // is created (so nothing is Missed) for the time it was off.
       if (nextDue.getTime() < accessSince) nextDue = new Date(accessSince)
 
+      // Back onto the round times after a late start (approved leave, access turned on), so this machine
+      // joins the others' round and never makes one of its own.
+      if (inRounds) nextDue = roundSlot(gridStart, interval, nextDue.getTime())
+
       // No task in the last minutes of the shift: it could not be done before the worker leaves.
       const lastDue = occurrence.end.getTime() - LAST_TASK_BEFORE_END_MINUTES * MINUTE
       while (nextDue.getTime() <= lastDue) {
@@ -420,6 +439,7 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
           departmentId: targetDepartmentId,
           shiftId: occurrence.shiftId ?? schedule.shiftId ?? null,
           jobId: targetJobId,
+          roundKey: inRounds ? roundKeyOf(roundGroup, nextDue) : null,
           scheduledAt: nextDue,
           windowEndsAt,
           status: missed ? 'MISSED' : nextDue <= now ? 'DUE' : 'PENDING'
@@ -429,7 +449,9 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
           break
         }
         // The window is already over: record it as Missed and carry on to the following one.
-        nextDue = new Date(Math.max(nextDue.getTime() + interval, windowEndsAt.getTime()))
+        nextDue = inRounds
+          ? nextRoundAt(gridStart, interval, { scheduledAt: nextDue, windowEndsAt })
+          : new Date(Math.max(nextDue.getTime() + interval, windowEndsAt.getTime()))
       }
       if (created) break
     }

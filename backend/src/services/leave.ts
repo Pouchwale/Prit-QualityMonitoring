@@ -5,7 +5,7 @@ import type { Request } from 'express'
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db, type Transaction } from '../db/client'
-import { departments, leaveRequests, leaveTypes, qualityChecks, settings, shiftChangeRequests, shifts, users, type LeaveKind, type RequestStatus } from '../db/schema'
+import { departments, leaveRequests, leaveTypes, machines, qualityChecks, settings, shiftChangeRequests, shifts, users, type LeaveKind, type RequestStatus } from '../db/schema'
 import { config } from '../config'
 import { audit } from '../lib/audit'
 import { badRequest, conflict, forbidden, notFound } from '../lib/http'
@@ -17,6 +17,7 @@ import { sendToUser } from './notifications'
 import { sendLoggedEmail, smtpOf } from './reportDelivery'
 import { departmentManagersOf, departmentScope, scopedWorkerIds, workerScopeWhere, type DepartmentScope } from './departmentScope'
 import { ownWeeklyOffWorkers, workerDayOffs } from './dayOffs'
+import { currentShiftBlock, ipqcMachines, isIpqcWorker, lockedMachine } from './machineLock'
 
 /**
  * Leave Management: workers apply for leave and for shift changes in the worker app; staff with the
@@ -38,6 +39,10 @@ import { ownWeeklyOffWorkers, workerDayOffs } from './dayOffs'
  *    is made in that stretch; completed tasks, other days and other workers are never touched, and
  *    the next day runs as normal. Rejected: nothing changes. Tasks are excused, not deleted, so
  *    the records stay for the audit trail (the worker's task list no longer shows them).
+ *  - Time Off works the same for a stretch in the middle of the shift (from - to, several a day when
+ *    they do not overlap): the tasks in it are excused and the shift goes on afterwards.
+ *  - Machine Change (IPQC workers only): the rest of this shift on another machine
+ *    (services/machineLock.ts). It never touches a task.
  *  - Every submission, decision, cancellation and settings change is in the audit log. Emails go
  *    through the report email delivery (status, retries; services/reportDelivery.ts) to the
  *    configured recipients only; the worker also gets a push notification.
@@ -112,9 +117,11 @@ export const DAY_PART_LABEL: Record<DayPart, string> = { FULL: 'Full Day', FIRST
 const todayKey = (now = new Date()) => dateKey(now)
 
 export type { LeaveKind }
-export type TimeKind = 'LATE_ENTRY' | 'EARLY_EXIT'
-/** Late Entry / Early Exit: a time on today, not days off. */
-export const isTimeKind = (kind: string | null | undefined): kind is TimeKind => kind === 'LATE_ENTRY' || kind === 'EARLY_EXIT'
+export type TimeKind = 'LATE_ENTRY' | 'EARLY_EXIT' | 'TIME_OFF'
+/** Late Entry / Early Exit / Time Off: a time on today, not days off; approval excuses tasks. */
+export const isTimeKind = (kind: string | null | undefined): kind is TimeKind => kind === 'LATE_ENTRY' || kind === 'EARLY_EXIT' || kind === 'TIME_OFF'
+/** Requests about today's shift only (the above and Machine Change): never leave days. */
+const isTodayKind = (kind: string | null | undefined) => isTimeKind(kind) || kind === 'MACHINE_CHANGE'
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/
 /** "15:00" -> "3:00 PM". */
 export const clock12 = (hhmm: string) => {
@@ -347,8 +354,8 @@ export function applyDayPlan(window: { start: Date; end: Date }, plan: DayPlan |
 }
 
 /**
- * Approved Late Entry / Early Exit per worker: the stretches of their shift with no tasks (shift
- * start to arrival; leaving time to shift end), overlapping [from, to). `workerIds` null: everyone.
+ * Approved Late Entry / Early Exit / Time Off per worker: the stretches of their shift with no tasks
+ * (shift start to arrival; leaving time to shift end; away from - to), overlapping [from, to). `workerIds` null: everyone.
  */
 export async function approvedTimeCuts(workerIds: string[] | null, from: Date, to: Date) {
   const cuts = new Map<string, { from: Date; to: Date }[]>()
@@ -360,7 +367,7 @@ export async function approvedTimeCuts(workerIds: string[] | null, from: Date, t
     .where(
       and(
         eq(leaveRequests.status, 'APPROVED'),
-        inArray(leaveTypes.kind, ['LATE_ENTRY', 'EARLY_EXIT']),
+        inArray(leaveTypes.kind, ['LATE_ENTRY', 'EARLY_EXIT', 'TIME_OFF']),
         lt(leaveRequests.affectsFrom, to),
         gt(leaveRequests.affectsTo, from),
         workerIds ? inArray(leaveRequests.workerId, workerIds) : undefined
@@ -396,7 +403,7 @@ export function cutWindows<T extends { start: Date; end: Date }>(windows: T[], c
  * time as tomorrow's (leaving at 02:00 from a 22:00-06:00 shift). A worker without a shift: the
  * calendar day.
  */
-export async function timeRequestSpan(workerId: string, kind: TimeKind, today: string, hhmm: string, now = new Date()) {
+export async function timeRequestSpan(workerId: string, kind: 'LATE_ENTRY' | 'EARLY_EXIT', today: string, hhmm: string, now = new Date()) {
   const { workerShiftList, shiftBlocksAt } = await import('./workerShifts')
   const list = await workerShiftList(workerId)
   const day = parseDateKey(today)
@@ -419,6 +426,15 @@ export async function timeRequestSpan(workerId: string, kind: TimeKind, today: s
       : { from: at, to: block?.end ?? startOfDay(addDays(at, 1)) }
   if (span.to <= span.from) throw badRequest(`${clock12(hhmm)} is when your shift starts: no Late Entry is needed.`)
   return { at, ...span }
+}
+
+/** Time Off: from the leaving time to the return, both inside the same shift (past midnight on a night shift). */
+async function timeOffSpan(workerId: string, today: string, leaving: string, back: string) {
+  const { from, to: shiftEnd } = await timeRequestSpan(workerId, 'EARLY_EXIT', today, leaving)
+  let to = atTime(startOfDay(from), back)
+  if (to <= from) to = atTime(addDays(startOfDay(from), 1), back)
+  if (to > shiftEnd) throw badRequest(`Enter a return time after ${clock12(leaving)} and before your shift ends. Not coming back today? Use Early Exit.`)
+  return { from, to }
 }
 
 /**
@@ -469,6 +485,8 @@ const workers = alias(users, 'leave_worker')
 const deciders = alias(users, 'leave_decider')
 const approversOf = alias(users, 'leave_approver')
 const currentShifts = alias(shifts, 'current_shift')
+const machinesFrom = alias(machines, 'machine_from')
+const machinesTo = alias(machines, 'machine_to')
 
 export interface RequestFilters {
   status?: RequestStatus
@@ -498,7 +516,9 @@ const leaveColumns = {
   leaveTypeKind: leaveTypes.kind,
   isPaid: leaveTypes.isPaid,
   decidedByName: deciders.name,
-  approverName: approversOf.name
+  approverName: approversOf.name,
+  machineFromName: machinesFrom.name,
+  machineToName: machinesTo.name
 }
 
 type LeaveRow = Awaited<ReturnType<typeof listLeaveRows>>[number]
@@ -512,9 +532,20 @@ function listLeaveRows(where: SQL | undefined, limit = 500) {
     .leftJoin(departments, eq(departments.id, workers.departmentId))
     .leftJoin(deciders, eq(deciders.id, leaveRequests.decidedById))
     .leftJoin(approversOf, eq(approversOf.id, leaveRequests.approverId))
+    .leftJoin(machinesFrom, eq(machinesFrom.id, leaveRequests.machineFromId))
+    .leftJoin(machinesTo, eq(machinesTo.id, leaveRequests.machineToId))
     .where(where)
     .orderBy(desc(leaveRequests.createdAt))
     .limit(limit)
+}
+
+/** "Arrival at 10:30 AM", "1:00 PM - 3:30 PM", "Lombardi to AKO 520", or the day part. */
+function partLabel(r: LeaveRow) {
+  const { requestedTime: at, requestedTimeTo: back, dayPart } = r.request
+  if (r.leaveTypeKind === 'MACHINE_CHANGE') return `${r.machineFromName ?? 'Removed machine'} → ${r.machineToName ?? 'Removed machine'}`
+  if (r.leaveTypeKind === 'TIME_OFF' && at && back) return `${clock12(at)} – ${clock12(back)}`
+  if (isTimeKind(r.leaveTypeKind) && at) return `${r.leaveTypeKind === 'LATE_ENTRY' ? 'Arrival' : 'Leaving'} at ${clock12(at)}`
+  return DAY_PART_LABEL[dayPart as DayPart]
 }
 
 const leaveDto = (r: LeaveRow) => {
@@ -523,11 +554,8 @@ const leaveDto = (r: LeaveRow) => {
     ...rest,
     hasAttachment: !!attachmentPath,
     kind: r.leaveTypeKind,
-    // Late Entry / Early Exit: the time instead of a day part.
-    dayPartLabel:
-      isTimeKind(r.leaveTypeKind) && r.request.requestedTime
-        ? `${r.leaveTypeKind === 'LATE_ENTRY' ? 'Arrival' : 'Leaving'} at ${clock12(r.request.requestedTime)}`
-        : DAY_PART_LABEL[r.request.dayPart as DayPart],
+    // Requests about today's shift: the time or the machines instead of a day part.
+    dayPartLabel: partLabel(r),
     workerName: r.workerName,
     workerEmployeeId: r.workerEmployeeId,
     workerDesignation: r.workerDesignation,
@@ -535,6 +563,8 @@ const leaveDto = (r: LeaveRow) => {
     // A custom leave shows the employee's own name for it: "Custom Leave – Marriage leave".
     leaveTypeName: r.request.customType ? `${r.leaveTypeName} – ${r.request.customType}` : r.leaveTypeName,
     leaveTypeCode: r.leaveTypeCode,
+    machineFromName: r.machineFromName,
+    machineToName: r.machineToName,
     isPaid: r.isPaid,
     decidedByName: r.decidedByName,
     approverName: r.approverName,
@@ -659,6 +689,10 @@ export interface LeaveInput {
   reason: string
   /** Late Entry / Early Exit: the arrival or leaving time (HH:MM). */
   requestedTime?: string | null
+  /** Time Off: when the worker is back (HH:MM); requestedTime is when they leave. */
+  requestedTimeTo?: string | null
+  /** Machine Change: the machine asked for. */
+  machineToId?: string | null
   /** The approver chosen; missing: the worker's department manager. */
   approverId?: string | null
   /** People kept informed about the request. */
@@ -678,7 +712,8 @@ export async function leaveApprovers(workerId: string) {
     .select({ id: users.id, name: users.name, employeeId: users.employeeId, role: users.role, departmentId: users.departmentId, departmentName: departments.name })
     .from(users)
     .leftJoin(departments, eq(departments.id, users.departmentId))
-    .where(and(inArray(users.role, ['MANAGER', 'ADMIN', 'SUPER_ADMIN']), eq(users.isActive, true)))
+    // A Manager limited to chosen workers approves only theirs.
+    .where(and(or(isNull(users.visibleWorkerIds), sql`${workerId}::uuid = any(${users.visibleWorkerIds})`), inArray(users.role, ['MANAGER', 'ADMIN', 'SUPER_ADMIN']), eq(users.isActive, true)))
   // Hierarchy: the worker's own department manager(s), and Admins as the fallback. Managers of other
   // departments are never offered.
   const ownOrAdmin = (u: (typeof staff)[number]) => u.role !== 'MANAGER' || (!!me?.departmentId && u.departmentId === me.departmentId)
@@ -727,9 +762,13 @@ async function checkTimeRequest(workerId: string, type: typeof leaveTypes.$infer
   if (!input.requestedTime || !HHMM.test(input.requestedTime)) {
     throw badRequest(`${type.name}: enter the time you ${type.kind === 'LATE_ENTRY' ? 'arrive' : 'leave'}`)
   }
-  const span = await timeRequestSpan(workerId, type.kind, today, input.requestedTime)
+  if (type.kind === 'TIME_OFF' && (!input.requestedTimeTo || !HHMM.test(input.requestedTimeTo))) throw badRequest(`${type.name}: enter the time you are back`)
+  const span =
+    type.kind === 'TIME_OFF'
+      ? await timeOffSpan(workerId, today, input.requestedTime, input.requestedTimeTo!)
+      : await timeRequestSpan(workerId, type.kind, today, input.requestedTime)
   const others = await tx
-    .select({ status: leaveRequests.status, dayPart: leaveRequests.dayPart, kind: leaveTypes.kind })
+    .select({ status: leaveRequests.status, dayPart: leaveRequests.dayPart, kind: leaveTypes.kind, from: leaveRequests.affectsFrom, to: leaveRequests.affectsTo })
     .from(leaveRequests)
     .innerJoin(leaveTypes, eq(leaveTypes.id, leaveRequests.leaveTypeId))
     .where(
@@ -741,10 +780,34 @@ async function checkTimeRequest(workerId: string, type: typeof leaveTypes.$infer
         excludeId ? ne(leaveRequests.id, excludeId) : undefined
       )
     )
-  const same = others.find((o) => o.kind === type.kind)
-  if (same) throw conflict(`You already have ${same.status === 'PENDING' ? 'a pending' : 'an approved'} ${type.name} request for today.`)
+  // Several Time Off requests a day are fine, as long as they do not overlap.
+  const same = others.find((o) => o.kind === type.kind && (type.kind !== 'TIME_OFF' || (o.from! < span.to && o.to! > span.from)))
+  if (same) throw conflict(`You already have ${same.status === 'PENDING' ? 'a pending' : 'an approved'} ${type.name} request for ${type.kind === 'TIME_OFF' ? 'this time' : 'today'}.`)
   if (others.some((o) => o.kind === 'LEAVE' && o.dayPart === 'FULL')) throw conflict(`You have leave for the whole of today: no ${type.name} is needed.`)
   return { type: type as typeof leaveTypes.$inferSelect, days: 0, skipped: 0, settings: s, span: { from: span.from, to: span.to } as { from: Date; to: Date } | null }
+}
+
+/**
+ * Machine Change: an IPQC worker already on a machine this shift asks for another, for the rest of the
+ * shift. One waiting request at a time.
+ */
+async function checkMachineChange(workerId: string, type: typeof leaveTypes.$inferSelect, input: LeaveInput, s: LeaveSettings, tx: Transaction | typeof db) {
+  if (!(await isIpqcWorker(workerId, tx))) throw forbidden(`${type.name} is for IPQC workers only`)
+  const now = new Date()
+  const today = todayKey(now)
+  if (input.startDate !== today || input.endDate !== today) throw badRequest(`${type.name} can only be requested for today (${formatDateKey(today)}).`)
+  const [block, current, choices] = [await currentShiftBlock(workerId, now), await lockedMachine(workerId, now, tx), await ipqcMachines(tx)]
+  if (!block) throw badRequest('You can change your machine only during your shift.')
+  if (!current) throw badRequest('You are not on a machine yet: choose it on your first check of this shift.')
+  if (!input.machineToId || !choices.some((m) => m.id === input.machineToId)) throw badRequest('Choose the machine you want to move to')
+  if (input.machineToId === current.id) throw badRequest(`You are already on ${current.name}.`)
+  const [waiting] = await tx
+    .select({ id: leaveRequests.id })
+    .from(leaveRequests)
+    .where(and(eq(leaveRequests.workerId, workerId), eq(leaveRequests.leaveTypeId, type.id), eq(leaveRequests.status, 'PENDING'), gt(leaveRequests.affectsTo, now)))
+    .limit(1)
+  if (waiting) throw conflict(`You already have a pending ${type.name} request.`)
+  return { type, days: 0, skipped: 0, settings: s, span: { from: now, to: block.end } as { from: Date; to: Date } | null, machineFromId: current.id }
 }
 
 /**
@@ -768,6 +831,7 @@ export async function checkLeave(workerId: string, input: LeaveInput, _hasAttach
   const [type] = await tx.select().from(leaveTypes).where(eq(leaveTypes.id, input.leaveTypeId))
   if (!type || !type.isActive) throw badRequest('Choose a leave type')
   if (!isDateKey(input.startDate) || !isDateKey(input.endDate)) throw badRequest('Choose valid dates')
+  if (type.kind === 'MACHINE_CHANGE') return checkMachineChange(workerId, type, input, s, tx)
   if (isTimeKind(type.kind)) return checkTimeRequest(workerId, { ...type, kind: type.kind }, input, s, tx, excludeId)
   if (input.endDate < input.startDate) throw badRequest('The end date must be on or after the start date')
   if (input.dayPart !== 'FULL') {
@@ -846,8 +910,10 @@ export async function applyForLeave(req: Request, worker: Actor, input: LeaveInp
     const people = await chosenPeople(worker.id, input)
     const row = await db.transaction(async (tx) => {
       await lockWorker(tx, worker.id)
-      const { days, type, span } = await checkLeave(worker.id, input, !!stored, tx)
-      const timed = isTimeKind(type.kind)
+      const checked = await checkLeave(worker.id, input, !!stored, tx)
+      const { days, type, span } = checked
+      const timed = isTodayKind(type.kind)
+      const machineFromId = 'machineFromId' in checked ? (checked.machineFromId as string) : null
       const customType = type.isCustom && !timed ? (input.customType ?? '').trim() : ''
       if (type.isCustom && !timed && customType.length < 2) throw badRequest(`${type.name}: enter the name of your leave (e.g. Marriage leave)`)
       const [row] = await tx
@@ -861,7 +927,10 @@ export async function applyForLeave(req: Request, worker: Actor, input: LeaveInp
           endDate: input.endDate,
           days,
           reason: input.reason,
-          requestedTime: timed ? input.requestedTime : null,
+          requestedTime: isTimeKind(type.kind) ? input.requestedTime : null,
+          requestedTimeTo: type.kind === 'TIME_OFF' ? input.requestedTimeTo : null,
+          machineFromId,
+          machineToId: machineFromId ? input.machineToId : null,
           affectsFrom: span?.from ?? null,
           affectsTo: span?.to ?? null,
           approverId: people.approverId,
@@ -976,7 +1045,9 @@ export async function decideRequest(req: Request, kind: RequestKind, id: string,
     const leaveRow = kind === 'leave' ? (row as typeof leaveRequests.$inferSelect) : null
     const [leaveType] = leaveRow ? await tx.select().from(leaveTypes).where(eq(leaveTypes.id, leaveRow.leaveTypeId)) : []
     const timed = isTimeKind(leaveType?.kind)
-    if (approve && leaveRow && !timed) {
+    const todayOnly = isTodayKind(leaveType?.kind)
+    if (approve && leaveType?.kind === 'MACHINE_CHANGE' && leaveRow!.affectsTo! <= new Date()) throw conflict('That shift is over, so this change has no effect any more. Reject it.')
+    if (approve && leaveRow && !todayOnly) {
       // The balance is checked again: other leave may have been approved since it was sent.
       const r = leaveRow
       const type = leaveType
@@ -1035,10 +1106,10 @@ export async function decideRequest(req: Request, kind: RequestKind, id: string,
       },
       tx
     )
-    return { ...row, timed }
+    return { ...row, todayOnly }
   })
-  // Late Entry / Early Exit: only that shift's tasks (above); the scheduler skips the stretch from now on.
-  if (approve && result.timed) invalidateCheckGeneration()
+  // Requests about today's shift: only that shift's tasks (above); the scheduler skips the stretch from now on.
+  if (approve && result.todayOnly) invalidateCheckGeneration()
   else if (approve) await replanChecks(result.workerId, result.startDate, result.endDate)
   const dto = kind === 'leave' ? (await listLeaveRequests({ ids: [id] }))[0] : (await listShiftChanges({ ids: [id] }))[0]
   void notifyDecided(kind, dto)
@@ -1068,9 +1139,11 @@ export async function cancelRequest(req: Request, kind: RequestKind, id: string,
     // (Missed once their time is over, open otherwise).
     let restored = 0
     let timed = false
+    let todayOnly = false
     if (kind === 'leave') {
       const [type] = await tx.select({ kind: leaveTypes.kind }).from(leaveTypes).where(eq(leaveTypes.id, (row as typeof leaveRequests.$inferSelect).leaveTypeId))
       timed = isTimeKind(type?.kind)
+      todayOnly = isTodayKind(type?.kind)
       if (timed && row.status === 'APPROVED') {
         restored = (
           await tx
@@ -1085,10 +1158,10 @@ export async function cancelRequest(req: Request, kind: RequestKind, id: string,
       oldValue: { status: row.status },
       newValue: { status: 'CANCELLED', by: `${actor.name} (${actor.employeeId})`, ...(timed && row.status === 'APPROVED' ? { tasksRestored: restored } : {}) }
     }, tx)
-    return { ...row, timed }
+    return { ...row, todayOnly }
   })
   // The days of an approved request are normal work days again.
-  if (row.status === 'APPROVED' && row.timed) invalidateCheckGeneration()
+  if (row.status === 'APPROVED' && row.todayOnly) invalidateCheckGeneration()
   else if (row.status === 'APPROVED') await replanChecks(row.workerId, row.startDate, row.endDate)
   return kind === 'leave' ? (await listLeaveRequests({ ids: [id] }))[0] : (await listShiftChanges({ ids: [id] }))[0]
 }
@@ -1105,7 +1178,7 @@ export async function leaveCalendar(fromKey: string, toKey: string, includePendi
   ])
   return {
     // Late Entry / Early Exit are not days off: not on the leave calendar.
-    leave: leave.filter((l) => statuses.includes(l.status) && !isTimeKind(l.kind)),
+    leave: leave.filter((l) => statuses.includes(l.status) && !isTodayKind(l.kind)),
     shiftChanges: changes.filter((c) => statuses.includes(c.status)),
     closedDays: days.filter((d) => d.closed).map((d) => ({ date: d.date, label: d.label }))
   }
@@ -1190,14 +1263,18 @@ async function sendLeaveEmail(recipients: string[], subject: string, intro: stri
 }
 
 const leaveRows = (d: LeaveDto): [string, string][] =>
-  isTimeKind(d.kind)
+  isTodayKind(d.kind)
     ? [
         ['Employee Name', d.workerName],
         ['Employee ID', d.workerEmployeeId],
         ['Department', d.departmentName ?? '—'],
         ['Request Type', d.leaveTypeName],
         ['Date', formatDateKey(d.startDate)],
-        [d.kind === 'LATE_ENTRY' ? 'Arrival Time' : 'Leaving Time', d.requestedTime ? clock12(d.requestedTime) : '—'],
+        d.kind === 'MACHINE_CHANGE'
+          ? ['Machine', d.dayPartLabel]
+          : d.kind === 'TIME_OFF'
+            ? ['Time Away', d.dayPartLabel]
+            : [d.kind === 'LATE_ENTRY' ? 'Arrival Time' : 'Leaving Time', d.requestedTime ? clock12(d.requestedTime) : '—'],
         ...(d.tasksRemovedAt ? [['Tasks Excused', String(d.tasksRemoved ?? 0)] as [string, string]] : [])
       ]
     : [
@@ -1251,12 +1328,15 @@ async function notifySubmitted(kind: RequestKind, d: LeaveDto | ShiftChangeDto) 
       [...leaveRows(l), ...peopleRows(l), ['Reason', l.reason], ['Applied On', formatDateKey(dateKey(new Date(l.createdAt)))]],
       `<p>Open <b>Leave Management → Leave Approval</b> in the admin panel to approve or reject it.</p><p>Regards,<br>HR / Leave Management System</p>`
     )
-    const what = `${l.workerName}: ${l.leaveTypeName}, ${isTimeKind(l.kind) ? l.dayPartLabel : range(l.startDate, l.endDate)}`
+    const what = `${l.workerName}: ${l.leaveTypeName}, ${isTodayKind(l.kind) ? l.dayPartLabel : range(l.startDate, l.endDate)}`
     const push = (userId: string, title: string) =>
       sendToUser(userId, title, what, { type: 'LEAVE_REQUEST', kind, id: l.id }).catch((err) =>
         console.error(JSON.stringify({ event: 'leave_push_failed', id: l.id, error: err instanceof Error ? err.message : String(err) }))
       )
-    if (l.approverId) await push(l.approverId, 'Leave request for your approval')
+    // The worker waits for these two on the floor: every manager of the department is told, not just one.
+    const urgent = l.kind === 'TIME_OFF' || l.kind === 'MACHINE_CHANGE'
+    const approvers = urgent ? [...new Set([l.approverId, ...(await departmentManagersOf(l.workerId)).map((m) => m.id)])] : [l.approverId]
+    for (const id of approvers) if (id) await push(id, `${urgent ? l.leaveTypeName : 'Leave'} request for your approval`)
     for (const id of l.participantIds ?? []) if (id !== l.approverId) await push(id, 'You were added to a leave request')
   } else {
     const c = d as ShiftChangeDto
@@ -1300,7 +1380,7 @@ async function notifyDecided(kind: RequestKind, d: LeaveDto | ShiftChangeDto) {
   if (kind === 'leave') {
     const l = d as LeaveDto
     for (const id of l.participantIds ?? []) {
-      await sendToUser(id, `Leave ${word.toLowerCase()}`, `${l.workerName}: ${l.leaveTypeName}, ${isTimeKind(l.kind) ? l.dayPartLabel : range(l.startDate, l.endDate)}`, {
+      await sendToUser(id, `Leave ${word.toLowerCase()}`, `${l.workerName}: ${l.leaveTypeName}, ${isTodayKind(l.kind) ? l.dayPartLabel : range(l.startDate, l.endDate)}`, {
         type: 'LEAVE_REQUEST',
         kind,
         id: l.id
@@ -1323,10 +1403,10 @@ async function notifyDecided(kind: RequestKind, d: LeaveDto | ShiftChangeDto) {
   const dates = range(d.startDate, d.endDate)
   await sendToUser(
     d.workerId,
-    `${kind === 'leave' ? 'Leave' : 'Shift change'} ${word.toLowerCase()}`,
+    `${kind !== 'leave' ? 'Shift change' : isTodayKind((d as LeaveDto).kind) ? (d as LeaveDto).leaveTypeName : 'Leave'} ${word.toLowerCase()}`,
     kind === 'leave'
-      ? isTimeKind((d as LeaveDto).kind)
-        ? `${(d as LeaveDto).leaveTypeName}, ${(d as LeaveDto).dayPartLabel}${approved ? ` · ${(d as LeaveDto).tasksRemoved ?? 0} task${(d as LeaveDto).tasksRemoved === 1 ? '' : 's'} excused` : ''}${d.decisionComment ? ` · ${d.decisionComment}` : ''}`
+      ? isTodayKind((d as LeaveDto).kind)
+        ? `${(d as LeaveDto).leaveTypeName}, ${(d as LeaveDto).dayPartLabel}${approved && isTimeKind((d as LeaveDto).kind) ? ` · ${(d as LeaveDto).tasksRemoved ?? 0} task${(d as LeaveDto).tasksRemoved === 1 ? '' : 's'} excused` : ''}${d.decisionComment ? ` · ${d.decisionComment}` : ''}`
         : `${(d as LeaveDto).leaveTypeName}, ${dates}${d.decisionComment ? ` · ${d.decisionComment}` : ''}`
       : `${(d as ShiftChangeDto).requestedShiftName}, ${dates}${d.decisionComment ? ` · ${d.decisionComment}` : ''}`,
     { type: 'LEAVE_DECISION', kind, id: d.id, status: d.status }
@@ -1369,14 +1449,18 @@ export async function workerLeaveOverview(workerId: string) {
     role: u.role,
     departmentName: u.departmentName
   })
+  // Machine Change: IPQC workers only, with the machine they are on (null: not on one yet) and the others.
+  const ipqc = await isIpqcWorker(workerId)
+  const [current, machineList] = ipqc ? await Promise.all([lockedMachine(workerId), ipqcMachines()]) : [null, []]
   return {
+    machineChange: ipqc ? { current, options: machineList.filter((m) => m.id !== current?.id) } : null,
     /** Who may approve (the department manager first) and the default: the worker's department manager. */
     approvers: approverList.approvers.map((a) => ({ ...person(a), isDepartmentManager: a.isDepartmentManager })),
     defaultApproverId: approverList.defaultApproverId,
     /** Who may be added as a participant: staff and the worker's department colleagues. */
     participantOptions: participantList.map(person),
     year,
-    types: types.map((t) => ({
+    types: types.filter((t) => ipqc || t.kind !== 'MACHINE_CHANGE').map((t) => ({
       id: t.id,
       name: t.name,
       code: t.code,

@@ -4,6 +4,7 @@ import { db } from '../db/client'
 import { activities, departments, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
 import { formatLocalTime } from '../lib/time'
 import { inCheckDays } from './performance'
+import { groupTasks, roundMachines } from './rounds'
 
 /**
  * The Missed Tasks Report in the daily task report email (services/dailyTaskReport.ts): for every
@@ -13,6 +14,8 @@ import { inCheckDays } from './performance'
  * Missed: the same rule as the Performance page (services/performance.ts), so the totals match the
  * table above it: marked Missed, or still open after its window closed. A missed check cannot be
  * submitted afterwards (its window is over), so it has no completion time.
+ * A round (services/rounds.ts) is one task: one line naming the machines missed, and never late, as it
+ * takes its whole window.
  * Late: completed (or reported as an exception) a minute or more after its scheduled time, inside
  * its window.
  */
@@ -62,7 +65,9 @@ export async function missedTasksReport(from: Date, to: Date): Promise<MissedTas
       itemCode: sql<string | null>`coalesce(nullif(trim(${qualityChecks.itemCode}), ''), ${jobs.itemCode})`,
       scheduledAt: qualityChecks.scheduledAt,
       submittedAt: qualityChecks.submittedAt,
-      missed
+      windowEndsAt: qualityChecks.windowEndsAt,
+      status: qualityChecks.status,
+      roundKey: qualityChecks.roundKey
     })
     .from(qualityChecks)
     .innerJoin(users, eq(users.id, qualityChecks.workerId))
@@ -82,23 +87,24 @@ export async function missedTasksReport(from: Date, to: Date): Promise<MissedTas
         eq(users.isActive, true),
         or(
           missed,
-          sql`${qualityChecks.status} in ('COMPLETED', 'EXCEPTION') and ${qualityChecks.submittedAt} >= ${qualityChecks.scheduledAt} + make_interval(secs => ${LATE_AFTER_MS / 1000})`
+          sql`${qualityChecks.roundKey} is null and ${qualityChecks.status} in ('COMPLETED', 'EXCEPTION') and ${qualityChecks.submittedAt} >= ${qualityChecks.scheduledAt} + make_interval(secs => ${LATE_AFTER_MS / 1000})`
         )
       )
     )
     .orderBy(asc(qualityChecks.scheduledAt), asc(qualityChecks.code))
 
   const members = new Map<string, MissedTasksByMember>()
-  for (const r of rows) {
+  for (const { checks, state, round } of groupTasks(rows)) {
+    const r = checks[0]
     let m = members.get(r.workerId!)
     if (!m) members.set(r.workerId!, (m = { name: r.name, employeeId: r.employeeId, department: r.department, missed: 0, late: 0, entries: [] }))
-    const kind = r.missed ? 'MISSED' : 'LATE'
+    const kind = state === 'MISSED' ? 'MISSED' : 'LATE'
     if (kind === 'MISSED') m.missed++
     else m.late++
     m.entries.push({
       code: r.code,
-      task: r.task,
-      machine: r.machineName ? `${r.machineName}${r.machineCode ? ` (${r.machineCode})` : ''}` : null,
+      task: round ? `${round.name} round` : r.task,
+      machine: round ? roundMachines(round) : r.machineName ? `${r.machineName}${r.machineCode ? ` (${r.machineCode})` : ''}` : null,
       shift: r.shift,
       jobNo: r.jobNo,
       itemCode: r.itemCode,

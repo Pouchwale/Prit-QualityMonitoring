@@ -3,7 +3,7 @@ import { CheckCircle2, XCircle } from 'lucide-react'
 
 /** How the score is worked out (backend services/performance.ts), for the info tips of the score pages. */
 export const SCORE_INFO =
-  'Assigned = checks whose time window has ended (or that are finished); checks still open are shown but not counted. Score = completion − 100, where an exception counts as done: everything done is 0%; 80 of 100 done is −20%. Missed = checks marked Missed.'
+  'Assigned = checks whose time window has ended (or that are finished); checks still open are shown but not counted. Score = completion − 100, where an exception counts as done: everything done is 0%; 80 of 100 done is −20%. A Pouch or Lamination round over all its machines is one task: one machine missed is one task missed. Missed = checks marked Missed.'
 
 /** The score is a percentage, and always carries its sign. */
 export const scoreText = (score: number) => `${score}%`

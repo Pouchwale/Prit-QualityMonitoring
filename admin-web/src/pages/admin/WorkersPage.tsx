@@ -96,6 +96,8 @@ interface FormState {
   phone: string
   email: string
   gp3Username: string
+  /** Managers: the only workers they see; null: their whole department. */
+  visibleWorkerIds: string[] | null
 }
 
 const emptyForm: FormState = {
@@ -112,6 +114,7 @@ const emptyForm: FormState = {
   phone: '',
   email: '',
   gp3Username: '',
+  visibleWorkerIds: null,
 }
 
 /**
@@ -258,6 +261,7 @@ export const WorkersPage: React.FC = () => {
       phone: '',
       email: '',
       gp3Username: '',
+      visibleWorkerIds: u.visibleWorkerIds ?? null,
     })
     setFormError(null)
     setEditing(u)
@@ -274,6 +278,8 @@ export const WorkersPage: React.FC = () => {
     if (creating && (form.password || !form.gp3Username) && form.password.length < 6) return setFormError('Password must be at least 6 characters')
     if (!creating && form.password && form.password.length < 6) return setFormError('New password must be at least 6 characters')
 
+    if (form.role === 'MANAGER' && form.visibleWorkerIds && !form.visibleWorkerIds.length) return setFormError('Choose at least one worker this manager can see')
+
     setSaving(true)
     setFormError(null)
     try {
@@ -285,6 +291,7 @@ export const WorkersPage: React.FC = () => {
         designation: form.designation.trim() || null,
         departmentId: form.departmentId || null,
         shiftId: form.shiftId || null,
+        ...(form.role === 'MANAGER' ? { visibleWorkerIds: form.visibleWorkerIds } : {}),
         // Phone and email are not sent: the server keeps whatever an account already has.
         isActive: form.isActive,
         // Only meaningful for workers; keep the stored value for others (turning it off would sign them out).
@@ -727,6 +734,35 @@ export const WorkersPage: React.FC = () => {
               </Field>
             )}
           </div>
+
+          {form.role === 'MANAGER' && (
+            <div className="space-y-2">
+              <Toggle
+                checked={form.visibleWorkerIds !== null}
+                onChange={(v) => set('visibleWorkerIds', v ? [] : null)}
+                label="Only selected workers"
+                description="Off: this manager sees every worker of the department. On: only the workers ticked below, and only their work."
+              />
+              {form.visibleWorkerIds !== null && (
+                <fieldset className="max-h-52 overflow-y-auto rounded-xl border-2 border-ink p-2 grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+                  <legend className="px-1 text-[12.5px] font-bold text-ink">{`Workers this manager can see (${form.visibleWorkerIds.length})`}</legend>
+                  {users
+                    .filter((u) => u.role === 'WORKER' && (u.isActive || form.visibleWorkerIds!.includes(u.id)))
+                    .map((u) => (
+                      <label key={u.id} className="flex items-center gap-2 px-1 py-1.5 text-[13px] text-ink cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 shrink-0"
+                          checked={form.visibleWorkerIds!.includes(u.id)}
+                          onChange={(e) => set('visibleWorkerIds', e.target.checked ? [...form.visibleWorkerIds!, u.id] : form.visibleWorkerIds!.filter((id) => id !== u.id))}
+                        />
+                        <span className="truncate">{`${u.name} (${u.employeeId})`}</span>
+                      </label>
+                    ))}
+                </fieldset>
+              )}
+            </div>
+          )}
 
           {editing !== 'new' && !canResetPassword && (
             <p className="text-[12.5px] text-ink-muted">

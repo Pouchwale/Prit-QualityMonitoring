@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "visible_worker_ids" uuid[];

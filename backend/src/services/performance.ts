@@ -1,9 +1,10 @@
-import { and, desc, eq, exists, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, exists, gte, inArray, lt, lte, or, sql, type SQL } from 'drizzle-orm'
 import { db } from '../db/client'
 import { activities, departments, jobs, machines, qualityChecks, shifts, users } from '../db/schema'
 import { checkScopeWhere, departmentScope, scopedWorkerIds, workerScopeWhere, type DepartmentScope } from './departmentScope'
 import { PLANT_TIMEZONE, addDays, dateKey, localParts, startOfDay, weekdayOf } from '../lib/time'
 import { notTestAccount } from './testAccounts'
+import { groupTasks, taskKey, taskState } from './rounds'
 
 /**
  * Worker performance: how many checks a worker was given, how many they did, and the score that
@@ -12,6 +13,9 @@ import { notTestAccount } from './testAccounts'
  *   counted  = checks whose time is over: submitted, an exception, Missed, or past their window
  *   done     = completed + exceptions (an exception is a reasoned "could not do it", not a miss)
  *   score    = done / counted as a percentage, minus 100   (8 of 10 done = 80%, score -20)
+ *
+ * A Pouch or Lamination round over all its machines is one task: done when every machine is, missed
+ * when any machine is (services/rounds.ts). Everything below counts tasks, not single checks.
  *
  * A check still open inside its window is not counted yet, so a worker is never marked down during
  * a shift for a check that is not due or still has time left.
@@ -148,24 +152,28 @@ export const scoreOf = (done: number, assigned: number) => rate(done, assigned) 
 
 /** One row per worker who had checks in the period, worst score first. */
 export async function workerPerformance(filters: PerformanceFilters) {
-  // A check counts once its time is over: finished, or past the end of its window.
-  const counted = sql`(${qualityChecks.status} in ('COMPLETED', 'MISSED', 'EXCEPTION') or ${qualityChecks.windowEndsAt} < now())`
+  // One row per task: a check, or a whole round (services/rounds.ts). A task counts once its time is
+  // over; one still open past its window is missed now (the scheduler marks it within a minute).
+  const tasks = db
+    .select({ workerId: qualityChecks.workerId, state: taskState.as('state') })
+    .from(qualityChecks)
+    .where(conditions(filters))
+    .groupBy(qualityChecks.workerId, taskKey)
+    .as('tasks')
   const rows = await db
     .select({
-      workerId: qualityChecks.workerId,
+      workerId: tasks.workerId,
       workerName: users.name,
       employeeId: users.employeeId,
-      assigned: sql<number>`count(*) filter (where ${counted})::int`,
-      completed: sql<number>`count(*) filter (where ${qualityChecks.status} = 'COMPLETED')::int`,
-      exceptions: sql<number>`count(*) filter (where ${qualityChecks.status} = 'EXCEPTION')::int`,
-      // Still open past its window: the scheduler marks it Missed within a minute, so it is missed now.
-      missed: sql<number>`count(*) filter (where ${qualityChecks.status} = 'MISSED' or (${qualityChecks.status} in ('PENDING', 'DUE', 'IN_PROGRESS') and ${qualityChecks.windowEndsAt} < now()))::int`,
-      open: sql<number>`count(*) filter (where not ${counted})::int`
+      assigned: sql<number>`count(*) filter (where ${tasks.state} <> 'OPEN')::int`,
+      completed: sql<number>`count(*) filter (where ${tasks.state} = 'COMPLETED')::int`,
+      exceptions: sql<number>`count(*) filter (where ${tasks.state} = 'EXCEPTION')::int`,
+      missed: sql<number>`count(*) filter (where ${tasks.state} = 'MISSED')::int`,
+      open: sql<number>`count(*) filter (where ${tasks.state} = 'OPEN')::int`
     })
-    .from(qualityChecks)
-    .innerJoin(users, eq(users.id, qualityChecks.workerId))
-    .where(conditions(filters))
-    .groupBy(qualityChecks.workerId, users.name, users.employeeId)
+    .from(tasks)
+    .innerJoin(users, eq(users.id, tasks.workerId))
+    .groupBy(tasks.workerId, users.name, users.employeeId)
 
   const workers: WorkerPerformance[] = rows
     .map((r) => ({
@@ -272,14 +280,12 @@ export async function hourlyChecks(day: Date, scope?: PerformanceScope, filters:
   const rows = await db
     .select({
       workerId: qualityChecks.workerId,
-      at: qualityChecks.scheduledAt,
-      state: sql<'done' | 'missed' | 'open'>`case
-        when ${qualityChecks.status} in ('COMPLETED', 'EXCEPTION') then 'done'
-        when ${qualityChecks.status} = 'MISSED' or ${qualityChecks.windowEndsAt} < now() then 'missed'
-        else 'open' end`
+      at: sql<Date>`min(${qualityChecks.scheduledAt})`.mapWith(qualityChecks.scheduledAt),
+      task: taskState
     })
     .from(qualityChecks)
     .where(where)
+    .groupBy(qualityChecks.workerId, taskKey)
   const byWorker = new Map<string, Map<number, HourSlot>>()
   const lastMissed = new Map<string, Date>()
   for (const r of rows) {
@@ -289,8 +295,9 @@ export async function hourlyChecks(day: Date, scope?: PerformanceScope, filters:
     byWorker.set(id, hours)
     const slot = hours.get(hour) ?? { hour, done: 0, missed: 0, open: 0 }
     hours.set(hour, slot)
-    slot[r.state]++
-    if (r.state === 'missed' && (!lastMissed.has(id) || lastMissed.get(id)! < r.at)) lastMissed.set(id, r.at)
+    const state = r.task === 'MISSED' ? 'missed' : r.task === 'OPEN' ? 'open' : 'done'
+    slot[state]++
+    if (state === 'missed' && (!lastMissed.has(id) || lastMissed.get(id)! < r.at)) lastMissed.set(id, r.at)
   }
   return {
     day: dateKey(from),
@@ -300,6 +307,38 @@ export async function hourlyChecks(day: Date, scope?: PerformanceScope, filters:
       lastMissedAt: lastMissed.get(workerId) ?? null
     }))
   }
+}
+
+/**
+ * The rounds of the period (services/rounds.ts), latest first: one line per worker and round, with
+ * what became of each machine. The Score Dashboard's Rounds list; the same filters as the scores.
+ */
+export async function roundList(filters: PerformanceFilters) {
+  const rows = await db
+    .select({
+      roundKey: qualityChecks.roundKey,
+      workerId: qualityChecks.workerId,
+      workerName: users.name,
+      machineName: machines.name,
+      status: qualityChecks.status,
+      scheduledAt: qualityChecks.scheduledAt,
+      windowEndsAt: qualityChecks.windowEndsAt
+    })
+    .from(qualityChecks)
+    .innerJoin(users, eq(users.id, qualityChecks.workerId))
+    .leftJoin(machines, eq(machines.id, qualityChecks.machineId))
+    .where(and(conditions(filters), sql`${qualityChecks.roundKey} is not null`, lte(qualityChecks.scheduledAt, new Date())))
+    .orderBy(desc(qualityChecks.scheduledAt), users.name)
+  return groupTasks(rows).map(({ checks: [c], state, round }) => ({
+    key: `${c.workerId}|${c.roundKey}`,
+    name: round!.name,
+    workerId: c.workerId!,
+    workerName: c.workerName,
+    at: c.scheduledAt,
+    endsAt: c.windowEndsAt,
+    state,
+    machines: round!.machines
+  }))
 }
 
 // ------------------------------------------------------------------------------- weekly report

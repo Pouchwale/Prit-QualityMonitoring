@@ -117,6 +117,8 @@ export function useCanOpen() {
     if (tab === 'account') return true
     // Managers get no Settings pages at all.
     if (user?.role === 'MANAGER' && MODULES.settings.views.includes(tab)) return false
+    // Managers limited to chosen workers only follow those workers: no To do pages.
+    if (user?.role === 'MANAGER' && user.limitedToWorkers && MODULES.todo.views.includes(tab)) return false
     // Network Log and Streak & Awards: Admins and the Super Admin only, never Managers or HODs.
     if (tab === 'network' || tab === 'streaks') return isAdmin && can('performance')
     // Only the Super Admin sets roles' and users' permissions (the backend refuses everyone else).

@@ -4,7 +4,7 @@ import { View, ScrollView, Pressable, BackHandler, Platform, TextInput, Modal, u
 import { Text } from '../components/ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { KeyboardAvoider, KeyboardAwareScrollView, useRevealInput, type KeyboardAwareScrollViewHandle } from '../utils/keyboard'
-import { ApiError, endJob, getCheckForm, getCheckRecord, getTodayChecks, sendAhead, submitCheck, submitException } from '../services/api'
+import { ApiError, endJob, getCheckForm, getCheckRecord, getLeaveOverview, getTodayChecks, sendAhead, submitCheck, submitException } from '../services/api'
 import { draftStorage } from '../services/storage'
 import { loadRecentCodes, rememberRecentCode, type RecentCode } from '../services/recentCodes'
 import { showDialog, showError, showMissingItems, showSuccess } from '../utils/dialog'
@@ -12,7 +12,8 @@ import type { DialogItem } from '../components/ui/AppDialog'
 import { describeError } from '../utils/friendlyError'
 import { useRefreshAt } from '../hooks/useAutoRefresh'
 import { syncLocalAlerts } from '../services/notifications'
-import { Capture, CheckForm, EvidenceUpload, ExceptionReasonRule, FormParameter, SubmitResult, SubmitValue } from '../types'
+import { Capture, CheckForm, EvidenceUpload, ExceptionReasonRule, FormParameter, LeaveOverview, SubmitResult, SubmitValue } from '../types'
+import { MachineChangeForm } from './LeaveScreen'
 import { formatTime } from '../utils/format'
 import { ITEM_CODE_ERROR, itemCodeError, splitItemCodes } from '../utils/itemCode'
 import { NavBar } from '../components/ui/NavBar'
@@ -142,6 +143,8 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   const [selectedMachineId, setSelectedMachineId] = useState('')
   const [machinesList, setMachinesList] = useState<{ id: string; name: string; code?: string }[]>([])
   const [machineModalOpen, setMachineModalOpen] = useState(false)
+  /** The Machine Change request is open over the check. */
+  const [machineChange, setMachineChange] = useState<LeaveOverview | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
   const [na, setNa] = useState<Record<string, NaChoice>>({})
   /** Captures by multipart field name: `photo:<parameterId>`, `video:<parameterId>`, `photo`, `video`. */
@@ -194,6 +197,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
         if (next.check.jobNo) setJobNo(next.check.jobNo)
       }
       if (next.check.machineId) setSelectedMachineId(next.check.machineId)
+      else if (next.lockedMachine) setSelectedMachineId(next.lockedMachine.id)
       setMachinesList(next.machines ?? [])
 
       // Opened again before it was sent: put back what the worker had typed.
@@ -274,7 +278,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     Object.values(values).some(Boolean) ||
     (asksItemCode && itemCode) ||
     jobNo ||
-    selectedMachineId ||
+    (selectedMachineId && selectedMachineId !== form?.lockedMachine?.id) ||
     reason ||
     remark ||
     readingValue ||
@@ -285,6 +289,10 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
 
   const goBack = useCallback(() => {
     if (sending) return true
+    if (machineChange) {
+      setMachineChange(null)
+      return true
+    }
     if (result) {
       onClose(true)
       return true
@@ -307,7 +315,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
       onClose(false)
     }
     return true
-  }, [exceptionPhoto, exceptionVideo, hasInput, media, mode, onClose, result, sending, startWith])
+  }, [exceptionPhoto, exceptionVideo, hasInput, media, mode, onClose, result, sending, startWith, machineChange])
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', goBack)
@@ -705,6 +713,17 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     )
   }
 
+  // Machine Change (IPQC): what was typed on the check stays while the request is written.
+  if (machineChange) {
+    const close = () => setMachineChange(null)
+    return <MachineChangeForm data={machineChange} onDone={close} onBack={close} backLabel="Check" />
+  }
+  const openMachineChange = () => {
+    getLeaveOverview()
+      .then(setMachineChange)
+      .catch((err) => showError(err, { title: 'Could not open Machine Change' }))
+  }
+
   // Uploading with a percentage; once every byte is sent, the server is saving the check.
   const sendingLabel = progress >= 1 ? 'Saving…' : progress > 0 ? `Uploading… ${Math.round(progress * 100)}%` : 'Sending…'
   const startedBy = check.submissionType === 'MANUAL' ? 'Started by you' : `Due ${formatTime(check.scheduledAt)}`
@@ -729,7 +748,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   /** The check's own machine: shown, never changed. Only a check without one lets the worker pick. */
   const ownMachineText = check.machineId
     ? `${check.machineName ?? 'Machine'}${check.machineCode ? ` (${check.machineCode})` : ''}`
-    : null
+    : (form.lockedMachine?.name ?? null)
   /** A job's check: its Item Code and PO No. are the job's, shown but not typed. */
   const jobFixed = job
     ? { itemCode: job.itemCode ?? '', jobNo: job.jobNo }
@@ -806,7 +825,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
         />
       )}
       {noMachine ? null : ownMachineText ? (
-        <LockedRow key="machine" label="Machine" value={ownMachineText} note="the machine of this check" />
+        <LockedRow key="machine" label="Machine" value={ownMachineText} note={form.lockedMachine ? 'your machine this shift' : 'the machine of this check'} />
       ) : (
         <SelectRow
           key="machine"
@@ -824,6 +843,11 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
         <LockedRow key="department" label="Department" value={departmentShown} note={typedDepartments.length ? 'set from the Item Code' : 'set by the check type'} />
       ) : null}
     </ListGroup>
+    {form.lockedMachine && !check.machineId ? (
+      <Pressable onPress={openMachineChange} accessibilityRole="button" className="mt-1 h-11 justify-center self-end px-4 active:opacity-50">
+        <Text className="text-[15px] font-semibold text-accent">Change machine</Text>
+      </Pressable>
+    ) : null}
     {itemCodeBad && !machineOnly && asksItemCode ? <Text className="mt-2 px-4 text-[13px] font-medium text-missed">{ITEM_CODE_ERROR}</Text> : null}
     {/* This shift's Item Codes / PO Nos.: one tap fills both; a new one is still typed above. */}
     {!machineOnly && !jobFixed && shiftCodes.length ? (

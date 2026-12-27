@@ -505,6 +505,34 @@
       "when": 1797130167086,
       "tag": "0071_network_spans",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798000156733,
+      "tag": "0072_manager_visible_workers",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798086600000,
+      "tag": "0073_check_rounds",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798090200000,
+      "tag": "0074_gsm_own_round",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798197985159,
+      "tag": "0075_time_off_machine_change",
+      "breakpoints": true
     }
   ]
 }

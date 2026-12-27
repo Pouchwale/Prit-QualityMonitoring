@@ -123,6 +123,9 @@ const optionalEmail = z
   .union([z.literal(''), z.string().trim().max(200).email('Invalid email address'), z.null()])
   .transform((v) => v || null)
 
+/** Managers: the only workers they see (at least one); null or left out: their whole department. */
+const visibleWorkers = z.union([z.array(z.uuid()).min(1, 'Choose at least one worker this manager can see').max(200), z.null()])
+
 const base = {
   employeeId: z.string().trim().min(1, 'Employee ID is required').max(40),
   name: z.string().trim().min(1, 'Name is required').max(120),
@@ -133,6 +136,7 @@ const base = {
   phone: optionalText(30),
   email: optionalEmail.optional(),
   workerQualityRole: z.enum(['IPQC', 'QC', 'BOTH']).default('IPQC'),
+  visibleWorkerIds: visibleWorkers.optional(),
   isActive: z.boolean().default(true),
   appAccess: z.boolean().default(true),
   /** Set when the account is added from the GP3 employee list: it may also sign in with its GP3 Home password. */
@@ -159,6 +163,7 @@ const updateInput = z.object({
   phone: optionalText(30).optional(),
   email: optionalEmail.optional(),
   workerQualityRole: z.enum(['IPQC', 'QC', 'BOTH']).optional(),
+  visibleWorkerIds: visibleWorkers.optional(),
   isActive: z.boolean().optional(),
   appAccess: z.boolean().optional(),
   gp3Username: optionalText(80).optional(),
@@ -175,6 +180,7 @@ const publicColumns = {
   name: users.name,
   role: users.role,
   workerQualityRole: users.workerQualityRole,
+  visibleWorkerIds: users.visibleWorkerIds,
   designation: users.designation,
   departmentId: users.departmentId,
   shiftId: users.shiftId,
@@ -239,7 +245,11 @@ usersRouter.post('/', createAccounts, async (req, res) => {
     throw new HttpError(403, 'Only the Super Admin can create Manager or Admin accounts')
   }
   // A Manager adds workers of their own department only.
-  assertAccountInScope(await departmentScope(req.user!), data)
+  const scope = await departmentScope(req.user!)
+  assertAccountInScope(scope, data)
+  if (scope.workerIds) throw new HttpError(403, 'You can only manage the workers chosen for you')
+  // Only a Manager is limited to chosen workers.
+  if (data.role !== 'MANAGER') data.visibleWorkerIds = null
   // A new account is active; creating one disabled is deactivating it.
   await assertActivation(req, 'User', null, true, data.isActive)
   assertCanManageAccount(req.user!, data.role)
@@ -271,6 +281,7 @@ usersRouter.put('/:id', editAccounts, async (req, res) => {
     phone: pick('phone') as string | null,
     email: pick('email') as string | null,
     workerQualityRole: pick('workerQualityRole') as 'IPQC' | 'QC' | 'BOTH',
+    visibleWorkerIds: (pick('role') === 'MANAGER' ? pick('visibleWorkerIds') : null) as string[] | null,
     isActive: pick('isActive') as boolean,
     appAccess: pick('appAccess') as boolean,
     gp3Username: pick('gp3Username') as string | null

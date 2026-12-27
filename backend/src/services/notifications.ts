@@ -7,7 +7,8 @@ import { fcmEnabled, sendFcmAlert } from './fcm'
 import { machineOffBetween } from './plantCalendar'
 import { onDutyDays, onDutyFor, ownWeeklyOffWorkers } from './dayOffs'
 import { alertableUsers } from './wifiRule'
-import { dateKey, shiftDayOf } from '../lib/time'
+import { dateKey, formatLocalTime, shiftDayOf } from '../lib/time'
+import { roundNameOf } from './rounds'
 
 /**
  * "A check is due" push notifications, one system for every device:
@@ -223,6 +224,14 @@ export function voiceMessage(
   return `${mod} Check is due. Please complete the quality check. You have ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} to complete this check.`
 }
 
+/** What the phone says for a round (services/rounds.ts): one alert for all its machines. */
+export function roundVoiceMessage(round: { name: string; machines: number; minutes: number }, language: VoiceLanguage = 'en') {
+  const minutes = Math.max(1, Math.round(round.minutes))
+  if (language === 'hi') return `${round.name} राउंड का समय हो गया है। ${round.machines} मशीनें चेक करें। आपके पास ${minutes} मिनट हैं।`
+  if (language === 'gu') return `${round.name} રાઉન્ડનો સમય થઈ ગયો છે. ${round.machines} મશીન ચેક કરો. તમારી પાસે ${minutes} મિનિટ છે.`
+  return `${round.name} round is due. Please check ${round.machines} ${round.machines === 1 ? 'machine' : 'machines'}. You have ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
+}
+
 /** The languages voice alerts can be spoken in (users.voice_notification_language). */
 export const VOICE_LANGUAGES = ['en', 'hi', 'gu'] as const
 export type VoiceLanguage = (typeof VOICE_LANGUAGES)[number]
@@ -274,7 +283,8 @@ export async function notifyDueChecks() {
       checkModule: qualityChecks.module,
       kind: qualityChecks.kind,
       parameterIds: qualityChecks.parameterIds,
-      jobNo: qualityChecks.jobNo
+      jobNo: qualityChecks.jobNo,
+      roundKey: qualityChecks.roundKey
     })
     .from(qualityChecks)
     .leftJoin(machines, eq(qualityChecks.machineId, machines.id))
@@ -326,6 +336,18 @@ export async function notifyDueChecks() {
   const due = candidates.filter((c) => claimed.has(c.id))
   if (due.length === 0) return { checks: 0, messages: 0 }
 
+  // Rounds: one alert per round, not one per machine. A machine that joins later (its check of the
+  // round before was missed a moment ago) is quiet when its round was already alerted.
+  const roundOf = (c: { workerId: string | null; roundKey: string | null }) => `${c.workerId}|${c.roundKey}`
+  const roundKeys = [...new Set(due.flatMap((c) => (c.roundKey ? [c.roundKey] : [])))]
+  const roundRows = roundKeys.length
+    ? await db
+        .select({ id: qualityChecks.id, workerId: qualityChecks.workerId, roundKey: qualityChecks.roundKey, machineId: qualityChecks.machineId, notifiedAt: qualityChecks.notifiedAt })
+        .from(qualityChecks)
+        .where(inArray(qualityChecks.roundKey, roundKeys))
+    : []
+  const alertedRounds = new Set(roundRows.filter((r) => r.notifiedAt && !claimed.has(r.id)).map(roundOf))
+
   // Plant Calendar: never alert for a check on a closed date, or of a machine not scheduled to
   // run that day (machine day plans); a planned machine is alerted even on a closed date.
   const times = due.map((c) => c.scheduledAt.getTime())
@@ -348,7 +370,13 @@ export async function notifyDueChecks() {
       ? (await db.select({ id: parameters.id, name: parameters.name }).from(parameters).where(inArray(parameters.id, parameterIds))).map((p) => [p.id, p.name])
       : []
   )
+  /** The check's round for the texts: its name and how many machines are due with this alert; null for a check on its own. */
+  const roundText = (check: (typeof due)[number]) =>
+    check.roundKey ? { name: roundNameOf(check.roundKey)!, machines: new Set(due.filter((c) => roundOf(c) === roundOf(check)).map((c) => c.machineId)).size } : null
+  const titleOf = (check: (typeof due)[number]) => (check.roundKey ? `${roundNameOf(check.roundKey)} round is due` : 'Quality check due')
   const bodyOf = (check: (typeof due)[number]) => {
+    const round = roundText(check)
+    if (round) return `${round.machines} ${round.machines === 1 ? 'machine' : 'machines'}. Finish by ${formatLocalTime(check.windowEndsAt)}.`
     const mod = (check.checkModule ?? check.activityModule ?? 'IPQC') as 'IPQC' | 'QC'
     return `${mod} Check is due. Please complete the quality check.`
   }
@@ -365,6 +393,11 @@ export async function notifyDueChecks() {
       machineName: check.machineName,
       minutes: (check.windowEndsAt.getTime() - check.scheduledAt.getTime()) / 60_000
     }
+    const round = roundText(check)
+    if (round) {
+      const said = { ...round, minutes: facts.minutes }
+      return { ...voicePayload(roundVoiceMessage(said, 'en'), roundVoiceMessage(said, language), language), voiceId: `${roundOf(check)}` }
+    }
     // English first: it is what a phone without a Hindi/Gujarati voice speaks instead.
     return { ...voicePayload(voiceMessage(facts, 'en'), voiceMessage(facts, language), language), voiceId: `${check.id}:${check.scheduledAt.toISOString()}` }
   }
@@ -379,13 +412,17 @@ export async function notifyDueChecks() {
     // A department with its own weekly day off works on the plant's weekly off (services/dayOffs.ts).
     const worksWeeklyOff = !!check.workerId && ownWeekly.has(check.workerId)
     if (machineOff(check.machineId ?? null, dateKey(check.scheduledAt), checkShift ? shiftDayOf(check.scheduledAt, checkShift) : undefined, worksWeeklyOff, onDutyFor(onDuty, check.workerId))) continue
+    if (check.roundKey) {
+      if (alertedRounds.has(roundOf(check))) continue
+      alertedRounds.add(roundOf(check))
+    }
     const module = (check.checkModule ?? check.activityModule ?? 'IPQC') as 'IPQC' | 'QC'
     const devices = await recipients({ ...check, module }, moduleUsers, gate?.seenSince)
     const browsers = devices.filter((d) => d.kind === 'web' && d.subscription)
     if (browsers.length) {
       browserSends.push({
         targets: browsers.map((d) => ({ token: d.token, subscription: d.subscription! })),
-        title: 'Quality check due',
+        title: titleOf(check),
         body: bodyOf(check),
         checkId: check.id
       })
@@ -395,7 +432,7 @@ export async function notifyDueChecks() {
         fcmToken: r.fcmToken,
         message: {
           to: r.token,
-          title: 'Quality check due',
+          title: titleOf(check),
           body: bodyOf(check),
           data: { checkId: check.id, ...voiceData(check, asVoiceLanguage(r.voiceLanguage)) },
           sound: 'default',

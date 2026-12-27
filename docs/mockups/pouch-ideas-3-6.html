@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Mada:wght@900&family=Mulish:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fff;font-family:Mulish,sans-serif;color:#111}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:24px;width:1052px}
+.col{border:3px solid #111;border-radius:20px;padding:18px}
+.y{background:#F3E33F}.b{background:#9CD9EE}.p{background:#FFB5D1}.o{background:#FFB59A}
+.tag{display:inline-block;font-family:Mada;font-weight:900;font-size:20px;color:#fff;border:2px solid #111;border-radius:999px;padding:5px 16px;box-shadow:4px 4px 0 #111;margin-bottom:8px}
+.what{font-size:14px;font-weight:700;margin:6px 0 12px}
+.phone{background:#fff;border:3px solid #111;border-radius:20px;padding:12px;box-shadow:5px 5px 0 #111}
+h3{font-family:Mada;font-weight:900;font-size:18px;margin:0 0 8px}
+.row{display:flex;justify-content:space-between;align-items:center;border:2px solid #111;border-radius:10px;padding:7px 11px;font-size:14px;margin-bottom:5px;font-weight:700}
+.due{background:#FAF1A6}.ok{color:#0E7BAB;font-weight:800}.mut{color:#8a8a8a}
+.off{background:#eee;color:#777;border-style:dashed}
+.pill{font-size:11px;font-weight:800;padding:2px 10px;border-radius:999px;border:2px solid #111}
+.two{display:flex;gap:10px}.two .phone{flex:1}
+.sub{font-size:12px;color:#4A4A4A}
+.now{background:#FE4587;color:#fff}
+.big{font-family:Mada;font-weight:900;font-size:40px;line-height:1}
+.bar{height:12px;border:2px solid #111;border-radius:999px;background:#fff;overflow:hidden;margin:8px 0}
+.bar i{display:block;width:86%;height:100%;background:#149EDA}
+</style></head><body><div class="grid">
+
+<div class="col y">
+<div class="tag" style="background:#149EDA">3 · SPLIT MACHINES</div>
+<div class="what">Each worker sees only their own machines</div>
+<div class="two">
+<div class="phone"><h3>KRUNAL · 4</h3>
+<div class="row"><span>Galaxy</span><span class="ok">Done</span></div>
+<div class="row due"><span>star-1</span><span>Due</span></div>
+<div class="row due"><span>star-2</span><span>Due</span></div>
+<div class="row due"><span>star-3</span><span>Due</span></div>
+</div>
+<div class="phone"><h3>AFJALKHAN · 3</h3>
+<div class="row"><span>center seal</span><span class="ok">Done</span></div>
+<div class="row due"><span>3 side seal</span><span>Due</span></div>
+<div class="row due"><span>zhoutai</span><span>Due</span></div>
+</div>
+</div>
+</div>
+
+<div class="col b">
+<div class="tag" style="background:#FE4587">4 · STOPPED = NO TASK</div>
+<div class="what">No job on a machine, so no check comes</div>
+<div class="phone"><h3>MY CHECKS · 10:00</h3>
+<div class="row"><span>Galaxy</span><span class="ok">Done</span></div>
+<div class="row due"><span>star-1</span><span>Due</span></div>
+<div class="row off"><span>star-2</span><span>Stopped · no check</span></div>
+<div class="row off"><span>zhoutai</span><span>No job today</span></div>
+<div class="row due"><span>star-3</span><span>Due</span></div>
+<div class="sub" style="margin-top:6px">Checks start again when a job starts</div>
+</div>
+</div>
+
+<div class="col p">
+<div class="tag" style="background:#FF561D">5 · ONE AT A TIME</div>
+<div class="what">Checks spaced 4 minutes apart, not all at 10:00</div>
+<div class="phone"><h3>MY CHECKS</h3>
+<div class="row"><span>10:00 · Galaxy</span><span class="ok">Done</span></div>
+<div class="row"><span>10:04 · star-1</span><span class="ok">Done</span></div>
+<div class="row now"><span>10:08 · star-2</span><span class="pill" style="background:#fff;color:#111">NOW</span></div>
+<div class="row"><span class="mut">10:12 · star-3</span><span class="mut">Next</span></div>
+<div class="row"><span class="mut">10:16 · center seal</span><span class="mut">Later</span></div>
+<div class="row"><span class="mut">10:20 · 3 side seal</span><span class="mut">Later</span></div>
+<div class="row"><span class="mut">10:24 · zhoutai</span><span class="mut">Later</span></div>
+</div>
+</div>
+
+<div class="col o">
+<div class="tag" style="background:#149EDA">6 · ROUND SCORE IN %</div>
+<div class="what">6 of 7 done counts 86%, not a full miss</div>
+<div class="phone"><h3>POUCH ROUND · 10:00</h3>
+<div style="display:flex;justify-content:space-between;align-items:flex-end"><span class="big">86%</span><span style="font-weight:800">6 of 7 machines</span></div>
+<div class="bar"><i></i></div>
+<div class="row"><span>Done</span><span class="ok">5</span></div>
+<div class="row"><span>Exception</span><span style="color:#DB3E0B;font-weight:800">1</span></div>
+<div class="row"><span>Missed</span><span style="font-weight:800">1 · zhoutai</span></div>
+</div>
+</div>
+
+</div></body></html>

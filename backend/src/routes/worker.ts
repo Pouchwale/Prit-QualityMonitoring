@@ -29,9 +29,10 @@ import { exceptionDetailsError, idParam, itemCodesMatch, readingText, validItemC
 import { badRequest, conflict, forbidden, notFound } from '../lib/http'
 import { requireModule } from '../lib/permissions'
 import { audit } from '../lib/audit'
-import { MINUTE, addDays, dateKey, parseDateKey, startOfDay } from '../lib/time'
+import { MINUTE, PLANT_TIMEZONE, addDays, dateKey, parseDateKey, startOfDay } from '../lib/time'
 import { checkLocked, checkLockedMessage } from '../services/checkLock'
 import { countChecks, listChecks, type CheckDto } from '../services/checks'
+import { roundNameOf } from '../services/rounds'
 import { missedSeen, unseenMissed } from '../services/markMissed'
 import {
   MIN_MANUAL_WINDOW_MINUTES,
@@ -81,13 +82,14 @@ import {
   type UploadedFiles
 } from '../services/uploads'
 import { requestVideoProcessing } from '../services/mediaOptimizer'
-import { overallScores, performanceOf, weeklyScores } from '../services/performance'
+import { inCheckDays, overallScores, performanceOf, weeklyScores } from '../services/performance'
 import { workerAwards } from '../services/awards'
 import { markOnNetwork } from '../services/wifiRule'
 import { performanceRange } from './performance'
 import { shiftAt } from '../services/shiftTime'
 import { loadProfile } from './auth'
 import { webPushPublicKey } from '../services/webPush'
+import { lockedMachine } from '../services/machineLock'
 import { machineClosureOn, machineClosuresOn, type MachineClosure } from '../services/machineDays'
 import { onDutyDays, ownWeeklyOffWorkers } from '../services/dayOffs'
 import { workerDayPlans } from '../services/leave'
@@ -169,6 +171,20 @@ export async function assertCheckMachine(userId: string, machineId: string, acti
   if (!link) throw badRequest('This machine is not set up for this check type. Select another machine.')
 }
 
+/**
+ * An IPQC worker stays on the machine of their first check of the shift (services/machineLock.ts):
+ * another one needs an approved Machine Change. A check type not set up for that machine is free.
+ */
+async function assertOwnMachine(userId: string, machineId: string, activity: { id: string; module: 'IPQC' | 'QC' }) {
+  if (activity.module !== 'IPQC') return
+  const own = await lockedMachine(userId)
+  if (!own || own.id === machineId) return
+  const linked = await checkMachineRows(userId, activity.id, null)
+  if (linked.some((m) => m.id === own.id)) {
+    throw badRequest(`You are on ${own.name} this shift. To check another machine, send a Machine Change request from the Leave tab.`)
+  }
+}
+
 /** A check type linked to no machine in Check Types is done without one. */
 async function checkTypeUsesMachine(activityId: string) {
   const [link] = await db
@@ -221,6 +237,8 @@ function summary(check: CheckDto) {
     id: check.id,
     code: check.code,
     scheduleId: check.scheduleId,
+    /** Pouch and Lamination: the round (one task over all its machines) this check is part of. */
+    round: check.roundKey ? { key: check.roundKey, name: roundNameOf(check.roundKey)! } : null,
     machineId: check.machineId,
     machineName: check.machineName,
     machineCode: check.machineCode,
@@ -1001,6 +1019,7 @@ workerRouter.post('/machines/:machineId/checks', async (req, res) => {
     .from(machineActivities)
     .where(and(eq(machineActivities.machineId, machineId), eq(machineActivities.activityId, activity.id)))
   if (!link) throw badRequest(`${activity.name} is not set up for ${machine.name}.`)
+  if (activity.monitoring === 'SHIFT') await assertOwnMachine(req.user!.id, machineId, activity)
 
   const now = new Date()
   await assertMachineRuns(machineId, now, req.user!.id)
@@ -1023,6 +1042,10 @@ workerRouter.post('/machines/:machineId/checks', async (req, res) => {
 
   const scheduled = await openScheduledCheck(req.user!.id, machineId, activity.id, now)
   const current = await currentSchedule(machineId, activity.id, now)
+  // Rounds open by themselves for every machine together (services/rounds.ts): nothing is added in between.
+  if (!scheduled && current && activity.roundGroup && activity.roundsFrom && activity.roundsFrom <= now) {
+    throw conflict(`${activity.name} opens with the next round.`)
+  }
   const shift = current?.shift ?? (await shiftAt(now))
   const windowMinutes = Math.max(shift?.graceMinutes ?? 0, MIN_MANUAL_WINDOW_MINUTES)
   const windowEndsAt = new Date(now.getTime() + windowMinutes * MINUTE)
@@ -1155,7 +1178,27 @@ workerRouter.get('/checks/today', async (req, res) => {
   const today = startOfDay(new Date())
   await prepareChecksForRead()
   // Tasks excused by an approved Late Entry / Early Exit are removed from the worker's list (kept for the record).
-  const checks = await listChecks({ from: today, to: addDays(today, 1), where: and(await workerScope(req.user!.id), isNull(qualityChecks.leaveRequestId)) })
+  const scope = and(await workerScope(req.user!.id), isNull(qualityChecks.leaveRequestId))!
+  // A night shift belongs to the day it started, the same as the score (checkDayAt): its checks after
+  // midnight stay on that day. While that night run is still going (or one of its checks is still
+  // open), "today" is the day it started, so the worker sees the whole night.
+  const [nightRun] = await db
+    .select({ id: qualityChecks.id })
+    .from(qualityChecks)
+    .innerJoin(shifts, eq(shifts.id, qualityChecks.shiftId))
+    .where(
+      and(
+        scope,
+        gte(qualityChecks.scheduledAt, today),
+        lt(qualityChecks.scheduledAt, addDays(today, 1)),
+        sql`${shifts.endTime} <= ${shifts.startTime}`,
+        sql`to_char(${qualityChecks.scheduledAt} at time zone ${PLANT_TIMEZONE}, 'HH24:MI') < ${shifts.endTime}`,
+        sql`(to_char(now() at time zone ${PLANT_TIMEZONE}, 'HH24:MI') < ${shifts.endTime} or ${qualityChecks.windowEndsAt} > now())`
+      )
+    )
+    .limit(1)
+  const day = nightRun ? addDays(today, -1) : today
+  const checks = await listChecks({ where: and(scope, inCheckDays(day, addDays(day, 1))) })
   res.json(checks.map(summary))
 })
 
@@ -1354,9 +1397,14 @@ workerRouter.get('/checks/:id', async (req, res) => {
   ])
 
   const machineRequired = !!check.machineId || (await checkTypeUsesMachine(check.activityId))
+  // IPQC: the machine this worker is on this shift; it is the only one offered (services/machineLock.ts).
+  const own = !check.machineId && check.module === 'IPQC' ? await lockedMachine(req.user!.id) : null
+  const onMachine = own && machineRows.some((m) => m.id === own.id) ? own : null
   res.json({
     check: summary(check),
-    machines: machineRows,
+    machines: onMachine ? [onMachine] : machineRows,
+    /** The worker's machine this shift: shown, changed only with an approved Machine Change. */
+    lockedMachine: onMachine,
     /** False for a check type with no machine: the form does not ask for one. */
     machineRequired,
     /** Job Start / Job End checks cannot be skipped with an exception: the job waits for them. */
@@ -1570,7 +1618,10 @@ workerRouter.post('/checks/:id/submit', submitUpload, withStagedFiles, async (re
         .where(eq(machines.id, machineId))
       if (!mach) throw badRequest('Selected machine does not exist')
       if (!check.machineId && (!mach.isActive || mach.status !== 'ACTIVE')) throw badRequest('This machine is not running.')
-      if (!check.machineId) await assertCheckMachine(req.user!.id, machineId, check.activityId)
+      if (!check.machineId) {
+        await assertCheckMachine(req.user!.id, machineId, check.activityId)
+        await assertOwnMachine(req.user!.id, machineId, { id: check.activityId, module: check.module })
+      }
       machineName = mach.name
     }
 
@@ -1896,7 +1947,10 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
       const [mach] = await db.select({ isActive: machines.isActive }).from(machines).where(eq(machines.id, machineId))
       if (!mach) throw badRequest('Selected machine does not exist')
       if (!check.machineId && !mach.isActive) throw badRequest('This machine is switched off in Machines.')
-      if (!check.machineId) await assertCheckMachine(req.user!.id, machineId, check.activityId)
+      if (!check.machineId) {
+        await assertCheckMachine(req.user!.id, machineId, check.activityId)
+        await assertOwnMachine(req.user!.id, machineId, { id: check.activityId, module: check.module })
+      }
     }
 
     // The reason's evidence settings (Check Types → Exception reasons): a required photo or video must

@@ -28,7 +28,7 @@ import {
   dateRange,
   daysLabel,
   isLeave,
-  isTimeRequest,
+  TODAY_TAG, isTimeRequest,
   requestPath,
   shiftTime
 } from './shared'
@@ -263,7 +263,7 @@ export const LeaveRequestsPage: React.FC<{ mode: 'approval' | 'all'; onCountsCha
                           <>
                             <div className="flex items-center gap-1.5 text-ink">
                               {isTimeRequest(r) ? (
-                                <Pill className="bg-due-bg text-due ring-due-line">{r.kind === 'LATE_ENTRY' ? 'Late entry' : 'Early exit'}</Pill>
+                                <Pill className="bg-due-bg text-due ring-due-line">{TODAY_TAG[r.kind!]}</Pill>
                               ) : (
                                 <Pill className="bg-accent-soft text-accent-strong ring-accent-line">{r.kind === 'ON_DUTY' ? 'On duty' : 'Leave'}</Pill>
                               )}
@@ -287,7 +287,7 @@ export const LeaveRequestsPage: React.FC<{ mode: 'approval' | 'all'; onCountsCha
                         )}
                       </td>
                       <td className="whitespace-nowrap tabular-nums">{dateRange(r.startDate, r.endDate)}</td>
-                      <td className="num whitespace-nowrap">{isLeave(r) ? daysLabel(r.days) : '—'}</td>
+                      <td className="num whitespace-nowrap">{isLeave(r) && !isTimeRequest(r) ? daysLabel(r.days) : '—'}</td>
                       <td className="max-w-[260px]">
                         <span className="line-clamp-2 text-ink-secondary" title={r.reason}>
                           {r.hasAttachment && <Paperclip className="inline w-3 h-3 mr-1 text-ink-muted" aria-label="Has a document" />}

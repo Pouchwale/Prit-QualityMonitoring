@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Mada:wght@900&family=Mulish:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fff;font-family:Mulish,sans-serif;color:#111}
+.wrap{display:flex;gap:28px;padding:28px;width:1000px}
+.col{flex:1;background:#F3E33F;border:3px solid #111;border-radius:20px;padding:20px}
+.col.b{background:#9CD9EE}
+.tag{display:inline-block;font-family:Mada;font-weight:900;font-size:22px;color:#fff;border:2px solid #111;border-radius:999px;padding:6px 18px;box-shadow:4px 4px 0 #111;margin-bottom:16px}
+.lbl{font-size:14px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin:10px 0 6px}
+.phone{background:#fff;border:3px solid #111;border-radius:22px;padding:14px;box-shadow:6px 6px 0 #111}
+h3{font-family:Mada;font-weight:900;font-size:20px;margin:0 0 10px}
+.row{display:flex;justify-content:space-between;border:2px solid #111;border-radius:10px;padding:8px 12px;font-size:15px;margin-bottom:6px;font-weight:700}
+.due{background:#FAF1A6}.ok{color:#0E7BAB;font-weight:800}.ex{color:#DB3E0B;font-weight:800}
+.card{border:2px solid #111;border-radius:14px;padding:12px;margin-bottom:10px}
+.card.on{background:#FAF1A6;box-shadow:4px 4px 0 #111}
+.top{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:16px}
+.pill{font-size:12px;font-weight:800;padding:3px 12px;border-radius:999px;color:#fff;border:2px solid #111}
+.sub{font-size:14px;color:#4A4A4A;margin-top:6px}
+.bar{height:12px;border:2px solid #111;border-radius:999px;background:#fff;overflow:hidden;margin-top:8px}
+.bar i{display:block;width:43%;height:100%;background:#FE4587}
+.admin{background:#fff;border:3px solid #111;border-radius:14px;padding:12px 14px;box-shadow:4px 4px 0 #111}
+.admin .n{font-family:Mada;font-weight:900;font-size:34px}
+.note{margin-top:14px;font-weight:800;font-size:16px}
+</style></head><body><div class="wrap">
+
+<div class="col">
+<div class="tag" style="background:#149EDA">OPTION 1 · COUNT ONLY</div>
+<div class="lbl">Worker app (same as today)</div>
+<div class="phone"><h3>MY CHECKS · 10:00</h3>
+<div class="row"><span>Pouch · Galaxy</span><span class="ok">Done</span></div>
+<div class="row"><span>Pouch · star-1</span><span class="ok">Done</span></div>
+<div class="row"><span>Pouch · star-2</span><span class="ex">Exception</span></div>
+<div class="row due"><span>Pouch · star-3</span><span>Due</span></div>
+<div class="row due"><span>Pouch · star center seal</span><span>Due</span></div>
+<div class="row due"><span>Pouch · star three side seal</span><span>Due</span></div>
+<div class="row due"><span>Pouch · zhoutai</span><span>Due</span></div>
+</div>
+<div class="lbl" style="margin-top:18px">Admin panel · Today</div>
+<div class="admin"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-weight:800">QC (Pouch) tasks today</span><span class="n">21</span></div>
+<div class="sub">was 138 · 1 task = 7 machines in 30 min</div></div>
+<div class="note">No app update needed</div>
+</div>
+
+<div class="col b">
+<div class="tag" style="background:#FE4587">OPTION 2 · APP GROUPED</div>
+<div class="lbl">Worker app (new round card)</div>
+<div class="phone"><h3>MY CHECKS</h3>
+<div class="card on"><div class="top"><span>Pouch round · 10:00</span><span class="pill" style="background:#FE4587">DUE</span></div>
+<div class="sub">3 of 7 machines done · 18 min left</div><div class="bar"><i></i></div></div>
+<div class="card"><div class="top"><span>Pouch round · 09:30</span><span class="pill" style="background:#149EDA">DONE</span></div>
+<div class="sub">7 of 7 machines · 1 exception</div></div>
+<div class="card"><div class="top"><span>Pouch round · 10:30</span><span class="pill" style="background:#fff;color:#111">NEXT</span></div>
+<div class="sub">Opens at 10:30</div></div>
+<div class="sub">Tap a round to see the 7 machines</div>
+</div>
+<div class="lbl" style="margin-top:18px">Admin panel · Today</div>
+<div class="admin"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-weight:800">QC (Pouch) tasks today</span><span class="n">21</span></div>
+<div class="sub">was 138 · 1 task = 7 machines in 30 min</div></div>
+<div class="note">App update (OTA) to all phones</div>
+</div>
+
+</div></body></html>
