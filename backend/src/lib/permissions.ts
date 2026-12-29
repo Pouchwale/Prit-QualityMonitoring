@@ -50,6 +50,7 @@ export const MODULES = [
   'leave',
   'leave_settings',
   'breakdowns',
+  'roll_check',
   // The worker app's switchable features (Worker role only).
   'app_jobs',
   'app_performance',
@@ -167,6 +168,11 @@ const DEFS: Record<Module, ModuleDef> = {
       view: 'Breakdown reports, the checks they cover and every decision',
       approve: 'Approve or reject a worker’s breakdown report (managers: their department’s workers)'
     }
+  },
+  roll_check: {
+    label: 'Roll Check',
+    description: 'Roll changes of each PO in the production Google Sheet against its completed Printing checks',
+    actions: ['view']
   },
   leave: {
     label: 'Leave Management',

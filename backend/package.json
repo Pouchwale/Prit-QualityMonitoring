@@ -36,6 +36,7 @@
     "test:closed-day": "tsx tests/closed-day-shifts.mts",
     "test:media-thumbnails": "tsx tests/media-thumbnails.mts",
     "test:check-time-lock": "tsx tests/check-time-lock.mts",
+    "test:roll-check": "tsx tests/roll-check.mts",
     "test:check-rounds": "tsx tests/check-rounds.mts",
     "test:machine-rotation": "tsx tests/machine-rotation.mts",
     "test:viscosity-item-code": "tsx tests/viscosity-item-code.mts",

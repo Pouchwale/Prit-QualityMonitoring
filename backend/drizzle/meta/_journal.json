@@ -533,6 +533,13 @@
       "when": 1798197985159,
       "tag": "0075_time_off_machine_change",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798372020472,
+      "tag": "0076_roll_check",
+      "breakpoints": true
     }
   ]
 }

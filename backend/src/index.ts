@@ -25,6 +25,7 @@ import { cleanStagedFiles } from './services/uploads'
 import { ensureOnDutyType } from './services/leave'
 import { runReportJobs } from './microservices/report/jobs'
 import { purgeExpiredRevokedTokens } from './routes/auth'
+import { syncRollSheetIfDue } from './services/rollCheck'
 import { runShiftLoginTick } from './services/workerShifts'
 import { cleanLeftovers, isMaintenance } from './services/backup'
 import { cleanUploadSessions } from './microservices/upload/app'
@@ -68,6 +69,8 @@ async function tick() {
     // Company Wi-Fi rule: probe unseen phones of workers on shift (does nothing while the rule is off).
     await sendPresenceProbes().catch((err) => console.error('[Wi-Fi rule] Presence probes failed', err))
     await purgeExpiredRevokedTokens()
+    // Roll Check: Google can take a minute to answer, so the tick does not wait for it.
+    syncRollSheetIfDue().catch((err) => console.error('[Roll Check] Reading the Google Sheet failed:', err instanceof Error ? err.message : err))
     // Workers' shift sign-in: logouts at shift end and shift-start login reminders.
     const shiftLogin = await runShiftLoginTick()
     if (shiftLogin.reminders || shiftLogin.autoLoggedOut) {

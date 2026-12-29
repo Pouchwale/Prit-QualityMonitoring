@@ -783,6 +783,27 @@ export const networkSpans = pgTable(
   (t) => [index('network_spans_user_time_idx').on(t.userId, t.startedAt)]
 )
 
+/**
+ * The production Google Sheet's rows, copied every hour (services/rollCheck.ts). One row per run of a
+ * PO on a machine; a PO has several. The rows of the last 90 days are replaced each time.
+ */
+export const rollChangeRows = pgTable(
+  'roll_change_rows',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** The sheet's Actual Date: the day the shift started. */
+    date: date('date', { mode: 'string' }).notNull(),
+    machine: text('machine').notNull(),
+    operator: text('operator').notNull(),
+    po: text('po').notNull(),
+    itemCode: text('item_code').notNull(),
+    runMetres: doublePrecision('run_metres').notNull(),
+    /** The sheet's Roll Change column (V), as it is. */
+    rollChanges: integer('roll_changes').notNull()
+  },
+  (t) => [index('roll_change_rows_date_idx').on(t.date), index('roll_change_rows_po_idx').on(t.po)]
+)
+
 export const pushTokens = pgTable('push_tokens', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

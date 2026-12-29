@@ -15,6 +15,7 @@ import { breakdownsRouter, workerBreakdownRouter } from './routes/breakdowns'
 import { departmentsRouter } from './routes/departments'
 import { departmentMappingsRouter } from './routes/departmentMappings'
 import { apiKeysRouter } from './routes/apiKeys'
+import { rollCheckRouter } from './routes/rollCheck'
 import { shiftAccessRouter, shiftsRouter } from './routes/shifts'
 import { machinesRouter } from './routes/machines'
 import { parametersRouter } from './routes/parameters'
@@ -159,6 +160,7 @@ export function createApp() {
   admin.use('/network-log', requireRole('ADMIN', 'SUPER_ADMIN'), networkLogRouter)
   admin.use('/leave', leaveRouter)
   admin.use('/breakdowns', breakdownsRouter)
+  admin.use('/roll-check', rollCheckRouter)
   admin.use('/reports/sharing', reportSharingRouter)
   // Backup & Restore: Super Admin only (checked inside).
   admin.use('/system/backup', backupRouter)
