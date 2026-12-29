@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { NAV_PATH, moduleOf } from '../../lib/routes'
+import { MODULES, NAV_PATH, moduleOf } from '../../lib/routes'
 import { useCanOpen, type NavTab } from './Sidebar'
 
 export type ViewCounts = Partial<Record<NavTab, number>>
@@ -26,12 +26,14 @@ export const ModuleTabs: React.FC<{ current: NavTab; counts?: ViewCounts; classN
   const module = moduleOf(current)
   const views = module?.views.filter(canOpen) ?? []
   if (!module || views.length < 2) return null
+  // On phones the pages of Today and To do have their own tiles under More (PhoneMenu.tsx).
+  const inMore = module === MODULES.today || module === MODULES.todo
 
   return (
     // A PouchWale pill switch: the current view is the black pill.
     <nav
       aria-label={`${module.label} views`}
-      className={`no-print scroll-hint flex w-fit items-center gap-1 p-1 rounded-full border-2 border-line-strong bg-surface shadow-[var(--shadow-card)] max-w-full overflow-x-auto ${className}`}
+      className={`no-print scroll-hint ${inMore ? 'hidden lg:flex' : 'flex'} w-fit items-center gap-1 p-1 rounded-full border-2 border-line-strong bg-surface shadow-[var(--shadow-card)] max-w-full overflow-x-auto ${className}`}
     >
       {views.map((view) => {
         const active = view === current

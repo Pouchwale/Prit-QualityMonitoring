@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera,ChevronDown, ChevronRight, Download, Gauge, Play, RefreshCw, Search, Video, X } from 'lucide-react'
+import { Camera,ChevronDown, ChevronRight, Download, Gauge, Play, RefreshCw, Search, SlidersHorizontal, Video, X } from 'lucide-react'
 import type { DashboardData, PerformanceFilterValues, PerformanceResult } from '../../types'
 import { useApi } from '../../lib/useApi'
 import { useAuth } from '../../lib/auth'
@@ -12,10 +12,13 @@ import { PageHeader } from '../../components/common/PageHeader'
 import { inputClass } from '../../components/common/Form'
 import { DateInput } from '../../components/common/DateTimeInputs'
 import { MultiSelect } from '../../components/common/FilterBar'
+import { FilterSheet, FilterSheetButton } from '../../components/common/FilterSheet'
+import { usePhone } from '../../lib/usePhone'
 import { MediaViewer } from '../../components/common/EvidenceViewer'
 import { useToast } from '../../components/common/Toast'
 import { IconButton, Segmented } from '../../components/ui/Toolbar'
 import { RoundsCard, type RoundRow } from './RoundsCard'
+import { MyScoreCard, MyScoreSheet, MyScoreWorkers, averageScore, type ScoreLine } from './MyScoreCard'
 import { SCORE_INFO } from './scoreParts'
 import { ChecksDrawer, ClosureBanner, RESULT_NAME, SplitBar, SummaryTiles, type ChecksQuery, type ResultKey, type Totals } from './DashboardParts'
 import { useCanOpen } from '../../components/layout/Sidebar'
@@ -199,15 +202,18 @@ const Trend: React.FC<{ days: Score[]; dates: string[] }> = ({ days, dates }) =>
 }
 
 /** A summary figure as a stamp card; the attention one turns pink when there is something to see. */
-const Stat: React.FC<{ label: string; value: string; sub?: string; hot?: boolean; on?: boolean; onClick?: () => void }> = ({ label, value, sub, hot, on, onClick }) => {
+const Stat: React.FC<{ label: string; /** The label where three figures share a phone's width. */ short: string; value: string; sub?: string; hot?: boolean; on?: boolean; onClick?: () => void }> = ({ label, short, value, sub, hot, on, onClick }) => {
   const body = (
     <>
-      <span className={`block text-[11.5px] font-extrabold uppercase tracking-[0.06em] ${hot ? 'text-white' : 'text-ink-muted'}`}>{label}</span>
+      <span className={`block text-[12.5px] lg:text-[11.5px] font-extrabold lg:uppercase lg:tracking-[0.06em] ${hot ? 'text-white' : 'text-ink-muted'}`}>
+        <span className="lg:hidden">{short}</span>
+        <span className="hidden lg:inline">{label}</span>
+      </span>
       <span className={`block font-display text-[28px] sm:text-[32px] leading-none mt-1 tabular-nums ${hot ? 'text-white' : 'text-ink'}`}>{value}</span>
-      {sub && <span className={`block mt-1.5 text-[12.5px] font-bold truncate ${hot ? 'text-white' : 'text-ink-muted'}`}>{sub}</span>}
+      {sub && <span className={`hidden lg:block mt-1.5 text-[12.5px] font-bold truncate ${hot ? 'text-white' : 'text-ink-muted'}`}>{sub}</span>}
     </>
   )
-  const cls = `block w-full text-left px-4 py-3 ${hot ? 'bg-pw-pink' : 'bg-surface'} ${on ? 'ring-3 ring-pw-ink' : ''}`
+  const cls = `block w-full h-full text-left px-3 lg:px-4 py-3 ${hot ? 'bg-accent-fill lg:bg-pw-pink' : 'bg-surface'} ${on ? 'ring-3 ring-pw-ink' : ''}`
   return onClick ? (
     <button type="button" onClick={onClick} aria-pressed={on} className={`${cls} transition-transform hover:-translate-y-0.5`}>
       {body}
@@ -237,11 +243,14 @@ export const ScoreDashboard: React.FC<{
   const [showAll, setShowAll] = useState(false)
   const [moreFilters, setMoreFilters] = useState(false)
   const [pickDates, setPickDates] = useState(false)
+  const phone = usePhone()
+  const [sheet, setSheet] = useState(false)
+  const [scoreSheet, setScoreSheet] = useState(false)
   const [drawer, setDrawer] = useState<{
     query: ChecksQuery
     title: string
   } | null>(null)
-  const { can } = useAuth()
+  const { can, user } = useAuth()
   const canOpen = useCanOpen()
   const canPhotos = useCanSeePhotos()
   // Each part follows its own permission: scores (Worker Performance), the plant's figures (Quality
@@ -249,12 +258,15 @@ export const ScoreDashboard: React.FC<{
   const canPerf = can('performance')
   const canPlant = can('dashboard') || can('checks') || can('exceptions')
   const canList = can('checks') || can('dashboard') || can('reports')
+  // A Manager's page leads with their own score, the average of their workers'.
+  const manager = user?.role === 'MANAGER' && canPerf
   const canDetail = (['checks', 'dashboard', 'exceptions', 'jobs'] as const).some((t) => canOpen(t))
   const viewCheck = canDetail ? onViewCheck : undefined
 
   const filters = { activityId, workerId, jobNo }
   const period = useApi<PerformanceResult>(canPerf ? '/api/performance/workers' : null, { from, to, ...filters })
   const weekly = useApi<WeeklyReport>(canPerf ? '/api/performance/weekly' : null, filters)
+  const lastWeek = useApi<WeeklyReport>(manager ? '/api/performance/weekly' : null, { week: addDaysKey(weekSunday(), -7) })
   const overall = useApi<OverallReport>(canPerf ? '/api/performance/overall' : null, filters)
   const todayHours = useApi<TodayHours>(canPerf ? '/api/performance/today-hours' : null, filters)
   // The rounds of one day; a longer period would be hundreds of lines.
@@ -333,6 +345,7 @@ export const ScoreDashboard: React.FC<{
   const reload = () => {
     period.reload()
     weekly.reload()
+    lastWeek.reload()
     overall.reload()
     todayHours.reload()
     rounds.reload()
@@ -396,6 +409,7 @@ export const ScoreDashboard: React.FC<{
   // nobody needing help lists everyone.
   const problems = rows.filter((r) => ['act', 'watch'].includes(statusOf(r)))
   const everyone = showAll || attention === 0 || !!workerId
+  const rest = rows.filter((r) => !problems.includes(r))
   const shown = everyone ? rows : problems
   const others = rows.length - problems.length
   // Summed from the listed workers, so hidden accounts are not counted.
@@ -409,75 +423,270 @@ export const ScoreDashboard: React.FC<{
   const mostMissed = rows.reduce<Row | null>((m, r) => (r.missed > (m?.missed ?? 0) ? r : m), null)
   const weekDays = weekly.data?.days ?? []
 
+  // The score is of all their work, so it steps aside while a filter shows only part of it.
+  // Without its figures the page shows the ordinary list, which says what went wrong.
+  const myScore = manager && !filtered && !(error && !(period.data && weekly.data))
+  const lineOf = (r: { workerId: string; name: string }, s: Pick<Score, 'assigned' | 'missed' | 'score'> | null): ScoreLine => ({
+    id: r.workerId,
+    name: r.name,
+    assigned: s?.assigned ?? 0,
+    missed: s?.missed ?? 0,
+    score: s?.score ?? null
+  })
+  const periodLines = rows.map((r) => lineOf(r, { ...r, score: scoreOf(r.completed + r.exceptions, r.assigned) }))
+  const todayLines = rows.map((r) => lineOf(r, r.today))
+  const weekLines = rows.map((r) => lineOf(r, r.week))
+  const lastWeekLines = (lastWeek.data?.rows ?? []).filter((r) => !HIDDEN_EMPLOYEE_IDS.has(r.employeeId.toUpperCase())).map((r) => lineOf(r, r.week))
+  const periodLabel = activePreset || periodText(from, to)
+  const scorePeriods = [
+    ...(['Today', 'This week'].includes(activePreset) ? [] : [{ label: activePreset || 'Dates', lines: periodLines }]),
+    { label: 'Today', lines: activePreset === 'Today' ? periodLines : todayLines },
+    { label: 'This week', lines: activePreset === 'This week' ? periodLines : weekLines },
+    { label: 'Last week', lines: lastWeekLines }
+  ]
+  const myScoreCard = myScore && (
+    <MyScoreCard
+      period={['Today', 'This week'].includes(activePreset) ? activePreset.toLowerCase() : `· ${periodLabel}`}
+      lines={periodLines}
+      loading={!period.data || !weekly.data}
+      days={weekDays.map((date, i) => ({ date, score: averageScore(rows.map((r) => r.trend[i]?.score ?? null)) }))}
+      week={averageScore(weekLines.map((l) => l.score))}
+      lastWeek={averageScore(lastWeekLines.map((l) => l.score))}
+      onOpen={phone ? () => setScoreSheet(true) : undefined}
+    />
+  )
+
+  const dateSwitch = (
+    <Segmented
+      label="Dates"
+      className={phone ? 'w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:px-1.5' : ''}
+      value={datesOpen ? 'Dates' : activePreset}
+      onChange={(label) => {
+        if (label === 'Dates') {
+          setPickDates(true)
+          return
+        }
+        const p = PRESETS.find((x) => x.label === label)
+        if (p) {
+          setPickDates(false)
+          setFrom(p.from())
+          setTo(p.to())
+        }
+      }}
+      options={[...PRESETS.map((p) => ({ value: p.label, label: phone ? p.label.replace('This week', 'Week') : p.label })), { value: 'Dates', label: 'Dates' }]}
+    />
+  )
+  const dateInputs = datesOpen && (
+    <>
+      <label className="min-w-0">
+        <span className={filterLabel}>From</span>
+        <DateInput
+          value={from}
+          max={to}
+          onChange={(e) => {
+            const v = e.target.value
+            setFrom(v)
+            if (v && to && v > to) setTo(v)
+          }}
+          className="sm:w-[150px] lg:w-[132px]"
+        />
+      </label>
+      <label className="min-w-0">
+        <span className={filterLabel}>To</span>
+        <DateInput
+          value={to}
+          min={from}
+          onChange={(e) => {
+            const v = e.target.value
+            setTo(v)
+            if (v && from && v < from) setFrom(v)
+          }}
+          className="sm:w-[150px] lg:w-[132px]"
+        />
+      </label>
+    </>
+  )
+  const moreFields = (
+    <>
+      <MultiSelect
+        label="Check type"
+        value={activityId}
+        onChange={setActivityId}
+        allLabel="All check types"
+        options={checkTypeOptions(values.data?.activities ?? [])}
+      />
+      <MultiSelect
+        label="Worker"
+        value={workerId}
+        onChange={setWorkerId}
+        allLabel="All workers"
+        options={(values.data?.workers ?? []).map((w) => ({
+          value: w.id,
+          label: w.name
+        }))}
+      />
+      <form
+        className="min-w-0 col-span-2 sm:col-auto"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault()
+          setJobNo(jobInput.trim())
+        }}
+      >
+        <label className={filterLabel} htmlFor="score-po">
+          PO No.
+        </label>
+        <div className="relative sm:w-[190px]">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-faint pointer-events-none" aria-hidden />
+          <input
+            id="score-po"
+            type="search"
+            list="score-po-list"
+            value={jobInput}
+            onChange={(e) => {
+              setJobInput(e.target.value)
+              // Emptied, or a PO No. picked from the list: apply at once.
+              const v = e.target.value.trim()
+              if (!v || poList.data?.jobNos.includes(v)) setJobNo(v)
+            }}
+            onBlur={() => setJobNo(jobInput.trim())}
+            placeholder="Search PO No."
+            className={`${inputClass} pl-8 ${jobNo ? 'border-accent bg-accent-soft/40' : ''}`}
+          />
+          <datalist id="score-po-list">
+            {(poList.data?.jobNos ?? []).map((j) => (
+              <option key={j} value={j} />
+            ))}
+          </datalist>
+        </div>
+      </form>
+    </>
+  )
+
+  /** One worker of the list: opens their panel. */
+  const workerCard = (r: Row) => {
+    const on = r.workerId === picked
+    const st = statusOf(r)
+    const s = scoreOf(r.completed + r.exceptions, r.assigned)
+    const note = noteOf(r, hoursOf.get(r.workerId)?.lastMissedAt ?? null)
+    return (
+      <li key={r.workerId} className="min-w-0">
+        <button
+          type="button"
+          aria-pressed={on}
+          title={`${r.name}: ${STATUS[st].label}`}
+          onClick={() => setPicked(on ? null : r.workerId)}
+          className={`card block w-full text-left p-3.5 transition-transform hover:-translate-y-0.5 focus-visible:outline-2 ${on ? 'ring-3 ring-pw-ink' : ''}`}
+        >
+          <span className="flex items-center gap-3">
+            <span className={`w-12 h-12 shrink-0 rounded-full border-[5px] bg-surface grid place-content-center font-display text-[16px] uppercase text-ink ${RING[st]}`} aria-hidden>
+              {r.name.slice(0, 1)}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display uppercase text-[15px] leading-tight text-ink truncate">{r.name}</span>
+              <span className="block mt-0.5 text-[12.5px] font-semibold text-ink-muted truncate">{note}</span>
+            </span>
+            <span className="text-right">
+              <span className={`block font-display text-[24px] tabular-nums leading-none ${s === null ? 'text-ink-faint' : s === 0 ? 'text-success' : s >= -20 ? 'text-exception' : 'text-missed'}`}>
+                {s === null ? '—' : `${s}%`}
+                <Exact done={r.completed + r.exceptions} assigned={r.assigned} />
+              </span>
+              <span className="block mt-1 text-[11.5px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">{STATUS[st].label}</span>
+            </span>
+          </span>
+        </button>
+      </li>
+    )
+  }
+
+  const figures = canPerf ? (
+    <div className="card grid grid-cols-3 overflow-hidden divide-x-2 divide-line-strong">
+      <Stat
+        label="Need attention"
+        short="Attention"
+        value={fmt(attention)}
+        // Beside a Manager's score the figures have half the width: only what is not zero.
+        sub={attention ? (myScore ? [counts.act && `${counts.act} action needed`, counts.watch && `${counts.watch} watch`].filter(Boolean).join(' · ') : `${counts.act} action needed · ${counts.watch} watch`) : 'Everyone is on track'}
+        hot={attention > 0}
+      />
+      <Stat
+        label="Missed tasks"
+        short="Missed"
+        value={t ? fmt(t.missed) : '—'}
+        sub={mostMissed ? `Most: ${mostMissed.name} (${fmt(mostMissed.missed)})` : t ? 'Nothing missed' : undefined}
+        onClick={canList && t?.missed ? () => openChecks('MISSED') : undefined}
+      />
+      <Stat
+        label="Tasks done"
+        short="Done"
+        value={doneShare == null ? '—' : `${doneShare}%`}
+        sub={t ? `${fmt(t.completed + t.exceptions)} of ${fmt(t.assigned)}${t.exceptions && !myScore ? ` · ${fmt(t.exceptions)} with exception` : ''}` : undefined}
+        onClick={canList ? () => openChecks('COMPLETED') : undefined}
+      />
+    </div>
+  ) : (
+    <SummaryTiles totals={totals} onOpen={canList ? (result) => openChecks(result) : undefined} />
+  )
+  const workerPanel = chosen && (
+    <WorkerPanel
+      key={chosen.workerId}
+      row={chosen}
+      weekDays={weekDays}
+      from={from}
+      to={to}
+      filters={filters}
+      canPhotos={canPhotos}
+      onClose={() => setPicked(null)}
+      onOpenChecks={canList ? (result) => openChecks(result, { workerId: chosen.workerId }, chosen.name) : undefined}
+    />
+  )
+
   return (
     <div className="space-y-4">
       <PageHeader
         icon={<Gauge className="w-4.5 h-4.5" />}
         title="Dashboard"
         description={`${periodText(from, to)}${canPerf ? ` · ${rows.length} ${rows.length === 1 ? 'worker' : 'workers'}` : ''}`}
-        info={`Each card's ring and the figures on top follow the dates chosen above: nothing missed is On track, down to −20% is Watch, below −20% is Action needed. Open a worker to see this week day by day, photos and videos. ${SCORE_INFO}`}
+        info={`${manager ? 'My score is the average of your workers\' scores; a worker with no task counted in the dates is left out. ' : ''}Each card's ring and the figures on top follow the dates chosen above: nothing missed is On track, down to −20% is Watch, below −20% is Action needed. Open a worker to see this week day by day, photos and videos. ${SCORE_INFO}`}
         actions={
           <>
-            <DownloadMenu query={query} />
+            <DownloadMenu query={query} compact={phone} />
             <IconButton label="Refresh" size="md" onClick={reload} className="border border-line-strong bg-surface">
               <RefreshCw className={`w-4 h-4 ${loading && period.data ? 'animate-spin' : ''}`} />
             </IconButton>
           </>
         }
+        beside={
+          manager && !phone ? (
+            <>
+              {dateSwitch}
+              <IconButton label="Filters" size="md" aria-expanded={moreFilters || filtered} onClick={() => setMoreFilters((v) => !v)} className="border-2 border-line-strong bg-surface">
+                <SlidersHorizontal className="w-4 h-4" />
+              </IconButton>
+            </>
+          ) : undefined
+        }
       />
 
-      {/* Filters: dates, check type, worker and PO No. */}
+      {/* Filters: dates, check type, worker and PO No. On phones all but the dates are in a panel. */}
+      {phone ? (
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex-1 min-w-0">{dateSwitch}</div>
+            {canPerf && <FilterSheetButton active={[activityId, workerId, jobNo].filter(Boolean).length} onClick={() => setSheet(true)} />}
+          </div>
+          {datesOpen && <div className="grid grid-cols-2 gap-2.5">{dateInputs}</div>}
+          <FilterSheet isOpen={sheet} onClose={() => setSheet(false)} onClear={clear} doneLabel={`Show ${fmt(rows.length)} ${rows.length === 1 ? 'worker' : 'workers'}`}>
+            {moreFields}
+          </FilterSheet>
+        </div>
+      ) : manager && !datesOpen && !moreFilters && !filtered ? null : (
       <div className="card px-3 py-2.5">
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2.5">
-          <Segmented
-            label="Dates"
-            className="col-span-2 sm:col-auto"
-            value={datesOpen ? 'Dates' : activePreset}
-            onChange={(label) => {
-              if (label === 'Dates') {
-                setPickDates(true)
-                return
-              }
-              const p = PRESETS.find((x) => x.label === label)
-              if (p) {
-                setPickDates(false)
-                setFrom(p.from())
-                setTo(p.to())
-              }
-            }}
-            options={[...PRESETS.map((p) => ({ value: p.label, label: p.label })), { value: 'Dates', label: 'Dates' }]}
-          />
-          {datesOpen && (
-            <>
-              <label className="min-w-0">
-                <span className={filterLabel}>From</span>
-                <DateInput
-                  value={from}
-                  max={to}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    setFrom(v)
-                    if (v && to && v > to) setTo(v)
-                  }}
-                  className="sm:w-[150px] lg:w-[132px]"
-                />
-              </label>
-              <label className="min-w-0">
-                <span className={filterLabel}>To</span>
-                <DateInput
-                  value={to}
-                  min={from}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    setTo(v)
-                    if (v && from && v < from) setFrom(v)
-                  }}
-                  className="sm:w-[150px] lg:w-[132px]"
-                />
-              </label>
-            </>
-          )}
-          {canPerf && (
+        <div className="flex flex-wrap items-end gap-2.5">
+          {!manager && dateSwitch}
+          {dateInputs}
+          {manager && (moreFilters || filtered) && moreFields}
+          {canPerf && !manager && (
             <Button size="field" variant="outline" onClick={() => setMoreFilters((v) => !v)} aria-expanded={moreFilters || filtered} icon={<ChevronDown className={`w-3.5 h-3.5 transition-transform ${moreFilters || filtered ? 'rotate-180' : ''}`} />}>
               More filters{filtered ? ` (${[activityId, workerId, jobNo].filter(Boolean).length})` : ''}
             </Button>
@@ -489,165 +698,75 @@ export const ScoreDashboard: React.FC<{
           )}
         </div>
         {/* Check type, worker and PO No. filter the scores; without Worker Performance they would change nothing. */}
-        {canPerf && (moreFilters || filtered) && (
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2.5 mt-2.5 pt-2.5 border-t-2 border-line">
-              <MultiSelect
-                label="Check type"
-                value={activityId}
-                onChange={setActivityId}
-                allLabel="All check types"
-                options={checkTypeOptions(values.data?.activities ?? [])}
-              />
-              <MultiSelect
-                label="Worker"
-                value={workerId}
-                onChange={setWorkerId}
-                allLabel="All workers"
-                options={(values.data?.workers ?? []).map((w) => ({
-                  value: w.id,
-                  label: w.name
-                }))}
-              />
-              <form
-                className="min-w-0 col-span-2 sm:col-auto"
-                role="search"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  setJobNo(jobInput.trim())
-                }}
-              >
-                <label className={filterLabel} htmlFor="score-po">
-                  PO No.
-                </label>
-                <div className="relative sm:w-[190px]">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-faint pointer-events-none" aria-hidden />
-                  <input
-                    id="score-po"
-                    type="search"
-                    list="score-po-list"
-                    value={jobInput}
-                    onChange={(e) => {
-                      setJobInput(e.target.value)
-                      // Emptied, or a PO No. picked from the list: apply at once.
-                      const v = e.target.value.trim()
-                      if (!v || poList.data?.jobNos.includes(v)) setJobNo(v)
-                    }}
-                    onBlur={() => setJobNo(jobInput.trim())}
-                    placeholder="Search PO No."
-                    className={`${inputClass} pl-8 ${jobNo ? 'border-accent bg-accent-soft/40' : ''}`}
-                  />
-                  <datalist id="score-po-list">
-                    {(poList.data?.jobNos ?? []).map((j) => (
-                      <option key={j} value={j} />
-                    ))}
-                  </datalist>
-                </div>
-              </form>
+        {canPerf && !manager && (moreFilters || filtered) && (
+          <div className="flex flex-wrap items-end gap-2.5 mt-2.5 pt-2.5 border-t-2 border-line">
+            {moreFields}
           </div>
         )}
       </div>
+      )}
 
       {from === to && <ClosureBanner closure={plant.data?.closure ?? null} day={to} />}
 
-      {canPerf ? (
-        <div className="card grid grid-cols-1 sm:grid-cols-3 overflow-hidden divide-y-2 sm:divide-y-0 sm:divide-x-2 divide-line-strong">
-          <Stat
-            label="Need attention"
-            value={fmt(attention)}
-            sub={attention ? `${counts.act} action needed · ${counts.watch} watch` : 'Everyone is on track'}
-            hot={attention > 0}
-          />
-          <Stat
-            label="Missed tasks"
-            value={t ? fmt(t.missed) : '—'}
-            sub={mostMissed ? `Most: ${mostMissed.name} (${fmt(mostMissed.missed)})` : t ? 'Nothing missed' : undefined}
-            onClick={canList && t?.missed ? () => openChecks('MISSED') : undefined}
-          />
-          <Stat
-            label="Tasks done"
-            value={doneShare == null ? '—' : `${doneShare}%`}
-            sub={t ? `${fmt(t.completed + t.exceptions)} of ${fmt(t.assigned)}${t.exceptions ? ` · ${fmt(t.exceptions)} with exception` : ''}` : undefined}
-            onClick={canList ? () => openChecks('COMPLETED') : undefined}
-          />
+      {myScore && !phone ? (
+        // On a computer the score has the left half; the figures and every worker the right one. A
+        // chosen worker's panel takes the list's place.
+        <div className="grid grid-cols-2 gap-5">
+          {myScoreCard}
+          <div className="min-w-0 flex flex-col gap-4">
+            {figures}
+            {workerPanel || (
+              <DataState loading={loading && !period.data} error={error} onRetry={reload} empty={!loading && rows.length === 0} emptyText="No workers yet">
+                <MyScoreWorkers lines={periodLines} onPick={setPicked} />
+              </DataState>
+            )}
+          </div>
         </div>
       ) : (
-        <SummaryTiles totals={totals} onOpen={canList ? (result) => openChecks(result) : undefined} />
+        <>
+          {myScoreCard}
+          {figures}
+        </>
       )}
 
-      {canPerf && (
+      {canPerf && !(myScore && !phone) && (
         <div className={`grid gap-4 items-start ${chosen ? 'lg:grid-cols-[minmax(0,1fr)_360px] 2xl:grid-cols-[minmax(0,1fr)_420px]' : ''}`}>
-          <section className="card min-w-0 overflow-hidden" aria-label="Workers">
-            {!everyone && (
-              <h2 className="px-4 pt-3 font-display uppercase text-[16px] text-ink">
+          <section className="card phone-plain min-w-0 overflow-hidden" aria-label="Workers">
+            {(!everyone || (phone && attention > 0 && !workerId)) && (
+              <h2 className="lg:px-4 lg:pt-3 max-lg:mb-2.5 font-display uppercase text-[16px] text-ink">
                 Look at these first <span className="text-ink-muted text-[13px] font-sans normal-case font-bold">· {problems.length} {problems.length === 1 ? 'worker' : 'workers'}</span>
               </h2>
             )}
             <DataState loading={loading && !period.data} error={error} onRetry={reload} empty={!loading && shown.length === 0} emptyText={filtered ? 'No workers match the filters' : 'No workers yet'}>
-              <ul className={`grid gap-3 p-3 sm:grid-cols-2 ${chosen ? '2xl:grid-cols-3' : 'xl:grid-cols-3'}`} aria-label="Workers">
-                {shown.map((r) => {
-                  const on = r.workerId === picked
-                  const st = statusOf(r)
-                  const s = scoreOf(r.completed + r.exceptions, r.assigned)
-                  const note = noteOf(r, hoursOf.get(r.workerId)?.lastMissedAt ?? null)
-                  return (
-                    <li key={r.workerId} className="min-w-0">
-                      <button
-                        type="button"
-                        aria-pressed={on}
-                        title={`${r.name}: ${STATUS[st].label}`}
-                        onClick={() => setPicked(on ? null : r.workerId)}
-                        className={`card block w-full text-left p-3.5 transition-transform hover:-translate-y-0.5 focus-visible:outline-2 ${on ? 'ring-3 ring-pw-ink' : ''}`}
-                      >
-                        <span className="flex items-center gap-3">
-                          <span className={`w-12 h-12 shrink-0 rounded-full border-[5px] bg-surface grid place-content-center font-display text-[16px] uppercase text-ink ${RING[st]}`} aria-hidden>
-                            {r.name.slice(0, 1)}
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-display uppercase text-[15px] leading-tight text-ink truncate">{r.name}</span>
-                            <span className="block mt-0.5 text-[12.5px] font-semibold text-ink-muted truncate">{note}</span>
-                          </span>
-                          <span className="text-right">
-                            <span className={`block font-display text-[24px] tabular-nums leading-none ${s === null ? 'text-ink-faint' : s === 0 ? 'text-success' : s >= -20 ? 'text-exception' : 'text-missed'}`}>
-                              {s === null ? '—' : `${s}%`}
-                              <Exact done={r.completed + r.exceptions} assigned={r.assigned} />
-                            </span>
-                            <span className="block mt-1 text-[11.5px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">{STATUS[st].label}</span>
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
+              <ul className={`grid gap-3 lg:p-3 sm:grid-cols-2 ${chosen ? '2xl:grid-cols-3' : 'xl:grid-cols-3'}`} aria-label="Workers">
+                {(phone && !workerId ? problems : shown).map(workerCard)}
               </ul>
-              {attention > 0 && others > 0 && !workerId && (
+              {phone && !workerId && rest.length > 0 && (
+                <>
+                  {attention > 0 && <h2 className="mt-5 mb-2.5 text-[16px] text-ink">On track</h2>}
+                  <ul className="grid gap-3 sm:grid-cols-2" aria-label="Workers on track">
+                    {rest.map(workerCard)}
+                  </ul>
+                </>
+              )}
+              {!phone && attention > 0 && others > 0 && !workerId && (
                 <div className="px-3 pb-3 text-center">
                   <Button size="sm" variant="outline" onClick={() => setShowAll((v) => !v)}>
                     {showAll ? 'Show only workers who need attention' : `Show all ${fmt(others)} on track`}
                   </Button>
                 </div>
               )}
-              <p className="px-4 py-2 border-t-2 border-line text-[12px] font-bold text-ink-muted">Click a worker for the week, photos, videos and reports</p>
+              <p className="hidden lg:block px-4 py-2 border-t-2 border-line text-[12px] font-bold text-ink-muted">Click a worker for the week, photos, videos and reports</p>
             </DataState>
           </section>
 
-          {chosen && (
-            <WorkerPanel
-              key={chosen.workerId}
-              row={chosen}
-              weekDays={weekDays}
-              from={from}
-              to={to}
-              filters={filters}
-              canPhotos={canPhotos}
-              onClose={() => setPicked(null)}
-              onOpenChecks={canList ? (result) => openChecks(result, { workerId: chosen.workerId }, chosen.name) : undefined}
-            />
-          )}
+          {workerPanel}
         </div>
       )}
 
       {canPerf && from === to && <RoundsCard rounds={rounds.data?.rounds ?? []} />}
 
+      {scoreSheet && myScore && phone && <MyScoreSheet start={activePreset || 'Dates'} periods={scorePeriods} onClose={() => setScoreSheet(false)} />}
       <ChecksDrawer query={drawer?.query ?? null} title={drawer?.title ?? ''} onClose={() => setDrawer(null)} onViewCheck={viewCheck} />
     </div>
   )
@@ -1049,8 +1168,8 @@ const DownloadMenu: React.FC<{
         loading={!!busy}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={compact ? 'Download this worker’s report' : undefined}
-        title={compact ? 'Download this worker’s report' : undefined}
+        aria-label={compact ? (workerId ? 'Download this worker’s report' : 'Download reports') : undefined}
+        title={compact ? (workerId ? 'Download this worker’s report' : 'Download reports') : undefined}
         icon={<Download className="w-3.5 h-3.5" />}
         iconRight={compact ? undefined : <ChevronDown className="w-3.5 h-3.5" />}
       >

@@ -104,7 +104,7 @@ export const TraceGroupTable: React.FC<{ kind: 'item' | 'job'; rows: TraceGroup[
         <EmptyState title="No records." compact />
       ) : (
         <div className={scroller}>
-          <table className="data-table pin-first">
+          <table className="data-table pin-first stack-sm stack-grid">
             <thead>
               <tr>
                 <th>{isItem ? 'Item Code' : 'PO No.'}</th>
@@ -135,7 +135,7 @@ export const TraceGroupTable: React.FC<{ kind: 'item' | 'job'; rows: TraceGroup[
                       r.key || NONE
                     )}
                   </td>
-                  <td className="font-mono text-ink-secondary">{list(isItem ? r.jobNos : r.itemCodes)}</td>
+                  <td className="wide font-mono text-ink-secondary">{list(isItem ? r.jobNos : r.itemCodes)}</td>
                   <Num value={r.checks} />
                   <Num value={r.completed} tone="text-success" />
                   <Num value={r.missed} tone="text-missed" />
@@ -144,9 +144,9 @@ export const TraceGroupTable: React.FC<{ kind: 'item' | 'job'; rows: TraceGroup[
                   <Num value={r.outsideLimits} tone="text-missed" />
                   <Num value={r.changes} />
                   <Num value={r.corrections} tone="text-success" />
-                  <td>{list(r.workers)}</td>
-                  <td className="text-ink-secondary">{list(r.machines)}</td>
-                  <td className="whitespace-nowrap tabular-nums text-ink-secondary">
+                  <td className="wide">{list(r.workers)}</td>
+                  <td className="wide text-ink-secondary">{list(r.machines)}</td>
+                  <td className="wide whitespace-nowrap tabular-nums text-ink-secondary">
                     {formatDateTime(r.firstAt)}
                     <div className="text-[13px] text-ink-muted">{formatDateTime(r.lastAt)}</div>
                   </td>
@@ -199,7 +199,7 @@ export const TraceWorkers: React.FC<{ workers: TraceWorker[]; photos: ReportPhot
               {w.workerId && <PhotosButton title={w.name} detail={photos.detail} query={{ ...photos.query, workerId: w.workerId }} />}
             </div>
             <div className="overflow-x-auto mt-2">
-              <table className="data-table">
+              <table className="data-table stack-sm stack-grid">
                 <thead>
                   <tr>
                     <th>Item Code</th>
@@ -223,7 +223,7 @@ export const TraceWorkers: React.FC<{ workers: TraceWorker[]; photos: ReportPhot
                           i.itemCode || NONE
                         )}
                       </td>
-                      <td className="font-mono text-ink-secondary">{list(i.jobNos)}</td>
+                      <td className="wide font-mono text-ink-secondary">{list(i.jobNos)}</td>
                       <Num value={i.checks} />
                       <Num value={i.completed} tone="text-success" />
                       <Num value={i.missed} tone="text-missed" />

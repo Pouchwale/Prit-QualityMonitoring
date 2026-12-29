@@ -53,8 +53,8 @@ export const RoundsCard: React.FC<{ rounds: RoundRow[] }> = ({ rounds }) => {
           </Button>
         )}
       </div>
-      <div className="overflow-x-auto px-4 pt-2">
-        <table className="w-full min-w-[560px] text-left">
+      <div className="overflow-x-auto md:px-4 pt-2">
+        <table className="stack-sm w-full md:min-w-[560px] text-left">
           <thead>
             <tr className="border-b-2 border-ink text-[11.5px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">
               <th className="py-2 pr-3">Round</th>

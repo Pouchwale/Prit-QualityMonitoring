@@ -205,11 +205,11 @@ export const LeaveRequestsPage: React.FC<{ mode: 'approval' | 'all'; onCountsCha
           <ResultCount shown={rows.length} noun={rows.length === 1 ? 'request' : 'requests'} />
         </Toolbar>
         <div className="px-3 sm:px-4 py-2.5 border-b border-line grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-[13.5px] text-ink-muted col-span-1">
+          <label className="flex max-sm:flex-col sm:items-center gap-1 sm:gap-1.5 text-[13.5px] text-ink-muted col-span-1">
             <span className="shrink-0">From</span>
             <DateInput value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" className="w-full sm:w-36" />
           </label>
-          <label className="flex items-center gap-1.5 text-[13.5px] text-ink-muted col-span-1">
+          <label className="flex max-sm:flex-col sm:items-center gap-1 sm:gap-1.5 text-[13.5px] text-ink-muted col-span-1">
             <span className="shrink-0">To</span>
             <DateInput value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" className="w-full sm:w-36" />
           </label>

@@ -309,7 +309,7 @@ const WorkerTasks: React.FC<{ w: WorkerScore }> = ({ w }) => {
           <p className="px-4 py-6 text-center text-[14px] text-success">No missed tasks.</p>
         ) : (
           <div className="overflow-x-auto lg:max-h-[480px] lg:overflow-y-auto">
-            <table className="data-table">
+            <table className="data-table stack-sm">
               <thead>
                 <tr>
                   <th className="num">#</th>
@@ -349,7 +349,7 @@ const WorkerTasks: React.FC<{ w: WorkerScore }> = ({ w }) => {
           <p className="px-4 py-6 text-center text-[14px] text-ink-muted">No completed tasks.</p>
         ) : (
           <div className="overflow-x-auto lg:max-h-[560px] lg:overflow-y-auto">
-            <table className="data-table">
+            <table className="data-table stack-sm">
               <thead>
                 <tr>
                   <th className="num">#</th>

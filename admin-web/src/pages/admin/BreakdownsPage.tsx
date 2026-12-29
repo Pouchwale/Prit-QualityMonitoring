@@ -356,7 +356,7 @@ const ReviewModal: React.FC<{ breakdown: MachineBreakdown; canApprove: boolean; 
 }
 
 /** Approve or reject, always with a reason: it is kept on the report and on every check it excuses. */
-const DecisionModal: React.FC<{ breakdown: MachineBreakdown; approve: boolean; onClose: () => void; onDone: () => void }> = ({ breakdown: b, approve, onClose, onDone }) => {
+export const DecisionModal: React.FC<{ breakdown: MachineBreakdown; approve: boolean; onClose: () => void; onDone: () => void }> = ({ breakdown: b, approve, onClose, onDone }) => {
   const notify = useToast()
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)

@@ -21,7 +21,7 @@ function labelTable(table: HTMLTableElement) {
     for (let i = 0; i < th.colSpan; i++) labels.push(text)
   }
 
-  for (const body of Array.from(table.tBodies)) {
+  for (const body of [...Array.from(table.tBodies), ...(table.tFoot ? [table.tFoot] : [])]) {
     for (const row of Array.from(body.rows)) {
       let column = 0
       for (const cell of Array.from(row.cells)) {

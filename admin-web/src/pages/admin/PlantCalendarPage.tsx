@@ -77,9 +77,8 @@ const MenuButton: React.FC<{
   }, [open])
   return (
     <div ref={box} className="relative">
-      <Button size="sm" variant={variant} onClick={() => setOpen((o) => !o)} icon={icon} aria-haspopup="menu" aria-expanded={open}>
+      <Button size="sm" variant={variant} onClick={() => setOpen((o) => !o)} icon={icon} iconRight={<ChevronDown className="w-3.5 h-3.5" aria-hidden />} aria-haspopup="menu" aria-expanded={open}>
         {label}
-        <ChevronDown className="w-3.5 h-3.5 ml-1" aria-hidden />
       </Button>
       {open && (
         <div role="menu" className="absolute right-0 z-30 mt-1.5 w-60 rounded-md border-2 border-line-strong bg-surface text-ink shadow-[var(--shadow-card)] p-1 text-left">

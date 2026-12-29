@@ -134,7 +134,7 @@ export const NetworkLogPage: React.FC = () => {
         />
         <DataState loading={loading && !data} error={error} onRetry={reload} empty={!!data && data.workers.length === 0} emptyText="No workers.">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-[14px]">
+            <table className="stack-sm w-full md:min-w-[640px] text-[14px]">
               <thead>
                 <tr className="text-[12px] font-extrabold uppercase tracking-[0.04em] text-ink-muted border-b-2 border-line">
                   <th className="px-4 py-2 text-left">Worker</th>

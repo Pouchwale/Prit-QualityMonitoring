@@ -255,7 +255,7 @@ export const ApiKeysPage: React.FC = () => {
         </p>
         <pre className="bg-subtle rounded-lg p-3 text-[13px] font-mono overflow-x-auto whitespace-pre">{`curl -H "X-API-Key: qm_your_key" "${API_URL}/api/performance/overall"`}</pre>
         <div className="overflow-x-auto">
-          <table className="data-table">
+          <table className="data-table stack-sm">
             <thead>
               <tr>
                 <th>Module</th>

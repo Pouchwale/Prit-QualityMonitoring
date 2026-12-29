@@ -22,6 +22,7 @@ export const NAV_PATH: Record<NavTab, string> = {
   'exception-config': '/exception-configuration',
   shifts: '/shifts',
   breakdowns: '/machine-breakdowns',
+  'roll-check': '/roll-check',
   'leave-approval': '/leave/approval',
   'leave-requests': '/leave/requests',
   'leave-reports': '/leave/reports',
@@ -33,7 +34,10 @@ export const NAV_PATH: Record<NavTab, string> = {
   account: '/account'
 }
 
-export type ModuleId = 'today' | 'todo' | 'performance' | 'workers' | 'leave' | 'reports' | 'settings'
+/** The phone menu's last entry: a page with a tile for everything that is not in the bottom bar. */
+export const MORE_PATH = '/more'
+
+export type ModuleId = 'today' | 'todo' | 'performance' | 'rollCheck' | 'workers' | 'leave' | 'reports' | 'settings'
 
 export interface AppModule {
   label: string
@@ -69,6 +73,13 @@ export const MODULES: Record<ModuleId, AppModule> = {
     keepName: true,
     views: ['performance'],
     viewLabel: { performance: 'Performance' }
+  },
+  // Roll Check: its own menu entry, shown only to who the Super Admin gives it to.
+  rollCheck: {
+    label: 'Roll Check',
+    keepName: true,
+    views: ['roll-check'],
+    viewLabel: { 'roll-check': 'Roll Check' }
   },
   // Workers: the worker list, streaks and phones (the last two for Admins only).
   workers: {

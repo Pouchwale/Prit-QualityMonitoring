@@ -29,8 +29,8 @@ export const DownloadReportButton: React.FC<{ query: Query; from: string; to: st
     }
   }
   return (
-    <Button size="sm" variant="outline" onClick={run} loading={busy} icon={<FileDown className="w-3.5 h-3.5" />}>
-      Download Report
+    <Button size="sm" variant="outline" onClick={run} loading={busy} icon={<FileDown className="w-3.5 h-3.5" />} aria-label="Download Report" title="Download Report">
+      <span className="hidden lg:inline">Download Report</span>
     </Button>
   )
 }

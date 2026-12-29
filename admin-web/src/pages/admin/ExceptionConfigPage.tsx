@@ -179,13 +179,13 @@ export const ExceptionConfigPage: React.FC = () => {
             <EmptyState icon={<ListChecks className="w-5 h-5" />} title={departments.length ? 'No active exceptions yet' : 'No active departments yet'} compact />
           ) : (
             <div className="overflow-x-auto">
-              <table className="data-table pin-first">
+              <table className="data-table pin-first stack-sm">
                 <thead>
                   <tr>
                     <th className="min-w-[200px]">Exception</th>
                     {departments.map((d) => (
                       <th key={d.id} className="text-center min-w-[130px]">
-                        <span className="block">{d.name}</span>
+                        <span className="block">{d.name}</span>{' '}
                         <span className="block text-[11px] font-bold normal-case tracking-normal">
                           {d.workers} {d.workers === 1 ? 'worker' : 'workers'}
                         </span>

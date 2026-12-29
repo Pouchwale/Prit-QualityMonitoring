@@ -35,7 +35,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       <DialogHost />
       {/* A polite live region: new toasts are read out without moving focus. */}
       <div
-        className="fixed bottom-4 right-4 left-4 sm:left-auto z-[60] flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none"
+        className="fixed bottom-[calc(84px+env(safe-area-inset-bottom))] lg:bottom-4 right-4 left-4 sm:left-auto z-[60] flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none"
         role="status"
         aria-live="polite"
         aria-relevant="additions"

@@ -29,13 +29,14 @@ import { Button } from '../../components/common/Button'
 import { PhotosButton } from '../../components/common/Photos'
 import { PageHeader } from '../../components/common/PageHeader'
 import { DataState, TruncatedNotice } from '../../components/common/DataState'
-import { FilterBar, MoreFiltersButton, type MonitoringFilters } from '../../components/common/FilterBar'
+import { FilterBar, MoreFiltersButton, type FilterField, type MonitoringFilters } from '../../components/common/FilterBar'
 import { useToast } from '../../components/common/Toast'
 import { DateInput } from '../../components/common/DateTimeInputs'
 import { Card, CardHeader, EmptyState } from '../../components/ui/Card'
 import { StatCard } from '../../components/ui/StatCard'
 import { ChartLegend, DonutChart, ProgressBar, STATUS_SERIES, StackedBarChart, type StackedBarDatum } from '../../components/ui/charts'
-import { IconButton, Segmented } from '../../components/ui/Toolbar'
+import { Chips, IconButton, Segmented } from '../../components/ui/Toolbar'
+import { usePhone } from '../../lib/usePhone'
 import { DetailedRecords, TraceChanges, TraceGroupTable, TraceSummary, TraceWorkers } from './reports/TraceSections'
 import { ReportSharingSection } from './reports/ReportSharingSection'
 import { ScoreSummarySection } from './reports/ScoreSummarySection'
@@ -64,6 +65,8 @@ const PRESETS: { label: string; range: () => DateRange }[] = [
   { label: 'Last 7 Days', range: () => ({ from: addDaysKey(dateKey(), -6), to: dateKey() }) },
   { label: 'This Month', range: () => ({ from: `${dateKey().slice(0, 8)}01`, to: dateKey() }) }
 ]
+
+const REPORT_FIELDS: FilterField[] = ['itemCode', 'jobNo', 'worker', 'machine', 'shift', 'activity', 'department', 'status']
 
 /** Why a date range cannot be applied, or null when it is valid. */
 function rangeError(range: DateRange) {
@@ -452,6 +455,7 @@ export const ReportsPage: React.FC = () => {
     return filters.from === range.from && filters.to === range.to
   })?.label ?? ''
   const pct = completion(totals)
+  const phone = usePhone()
   const trendTitle = trend.unit === 'week' ? 'Checks per week' : 'Checks per day'
 
   return (
@@ -501,6 +505,7 @@ export const ReportsPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant="outline"
+                    className="max-lg:hidden"
                     onClick={openPrint}
                     disabled={checks.length === 0}
                     icon={<Printer className="w-3.5 h-3.5" />}
@@ -521,6 +526,7 @@ export const ReportsPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant="outline"
+                    className="max-lg:hidden"
                     onClick={downloadReport}
                     loading={downloading}
                     icon={<FileText className="w-3.5 h-3.5" />}
@@ -554,6 +560,31 @@ export const ReportsPage: React.FC = () => {
         <ReportSharingSection />
       ) : (
         <>
+          {phone ? (
+            <div className="space-y-2.5 no-print">
+              <Chips
+                label="Quick date ranges"
+                value={activePreset}
+                onChange={(label) => {
+                  const preset = PRESETS.find((p) => p.label === label)
+                  if (preset) applyRange(preset.range())
+                }}
+                options={PRESETS.map((p) => ({ value: p.label, label: p.label }))}
+              />
+              <FilterBar
+                value={filters}
+                onChange={setFilters}
+                onReset={resetAll}
+                fields={activeTab === 'score' ? [] : REPORT_FIELDS}
+                statusOptions={RESULT_OPTIONS}
+                statusLabel="Result"
+              >
+                <span className="text-[14px] text-ink-secondary">
+                  Showing <span className="font-semibold text-ink">{period}</span>
+                </span>
+              </FilterBar>
+            </div>
+          ) : (
           <section className="card px-3 py-2.5 no-print" aria-label="Report date range">
             {/* Phones: range summary, then From/To, Apply/Reset and the quick ranges as two-column rows. From sm up: one row. */}
             <form
@@ -614,20 +645,21 @@ export const ReportsPage: React.FC = () => {
               draftChanged && <p className="mt-2 text-[13px] text-ink-muted">Click Apply Filter to update the report for these dates.</p>
             )}
           </section>
+          )}
 
           {activeTab === 'score' ? (
             <ScoreSummarySection from={filters.from} to={filters.to} period={period} canExport={canExport} />
           ) : (
           <>
-          <div className="no-print flex flex-wrap items-center gap-2.5">
+          <div className="no-print hidden lg:flex flex-wrap items-center gap-2.5">
             <MoreFiltersButton open={showFilters} active={showFilters ? 0 : otherFiltersOn} onToggle={() => setShowFilters((s) => !s)} />
             <span className="text-[13px] text-ink-muted">Check type, worker, machine and more</span>
           </div>
-          {showFilters && <FilterBar
+          {showFilters && !phone && <FilterBar
             value={filters}
             onChange={setFilters}
             onReset={resetAll}
-            fields={['itemCode', 'jobNo', 'worker', 'machine', 'shift', 'activity', 'department', 'status']}
+            fields={REPORT_FIELDS}
             statusOptions={RESULT_OPTIONS}
             statusLabel="Result"
             showDates={false}
@@ -838,7 +870,7 @@ const BreakdownTable: React.FC<{ icon: React.ReactNode; title: string; nameHeade
       <EmptyState title="No records." compact />
     ) : (
       <div className="overflow-x-auto lg:max-h-[420px] lg:overflow-y-auto print:max-h-none print:overflow-visible">
-        <table className="data-table pin-first">
+        <table className="data-table pin-first stack-sm stack-grid">
           <thead>
             <tr>
               <th>{nameHeader}</th>

@@ -1,10 +1,9 @@
-import React, { useEffect } from 'react'
-import { CalendarCheck, Factory, FileSpreadsheet, LayoutDashboard, ListTodo, SlidersHorizontal, TrendingUp, Users, X } from 'lucide-react'
+import React from 'react'
+import { CalendarCheck, Factory, FileSpreadsheet, LayoutDashboard, ListTodo, Repeat, SlidersHorizontal, TrendingUp, Users } from 'lucide-react'
 import type { ModuleKey } from '../../types'
 import { portalLabel, useAuth } from '../../lib/auth'
 import { Link } from 'react-router-dom'
 import { MODULES, NAV_PATH, type ModuleId } from '../../lib/routes'
-import { useDialogFocus } from '../../lib/useDialogFocus'
 
 export type NavTab =
   | 'score'
@@ -27,6 +26,7 @@ export type NavTab =
   | 'workers'
   | 'shifts'
   | 'breakdowns'
+  | 'roll-check'
   | 'leave-approval'
   | 'leave-requests'
   | 'leave-reports'
@@ -37,7 +37,7 @@ export type NavTab =
   | 'api-keys'
   | 'account'
 
-/** Page names, also shown as the title in the compact mobile header. */
+/** Page names. */
 export const NAV_LABEL: Record<NavTab, string> = {
   score: 'Dashboard',
   todo: 'To do',
@@ -59,6 +59,7 @@ export const NAV_LABEL: Record<NavTab, string> = {
   'exception-config': 'Exception Configuration',
   shifts: 'Shifts',
   breakdowns: 'Machine Breakdowns',
+  'roll-check': 'Roll Check',
   'leave-approval': 'Approvals',
   'leave-requests': 'All Leave Requests',
   'leave-reports': 'Leave Reports',
@@ -97,6 +98,8 @@ export const NAV_MODULE: Partial<Record<NavTab, ModuleKey>> = {
   'audit-logs': 'audit_logs',
   // Breakdown reports from the worker app: view to see them, approve to decide (Managers: their department).
   breakdowns: 'breakdowns',
+  // Production sheet roll changes against Printing checks: only who the Super Admin gives it to.
+  'roll-check': 'roll_check',
   // Leave Management: requests, approvals, calendar and reports; its settings have their own module.
   'leave-approval': 'leave',
   'leave-requests': 'leave',
@@ -106,7 +109,7 @@ export const NAV_MODULE: Partial<Record<NavTab, ModuleKey>> = {
 
 /** Pages in menu order, used to find where to land when the current page is not allowed. */
 export const NAV_ORDER: NavTab[] = [
-  'score', 'todo', 'performance', 'streaks', 'network', 'checks', 'jobs', 'exceptions', 'breakdowns', 'reports', 'leave-approval', 'leave-requests', 'leave-reports', 'leave-settings', 'parameters', 'activities', 'machines', 'schedules', 'calendar',
+  'score', 'todo', 'performance', 'streaks', 'network', 'checks', 'jobs', 'exceptions', 'breakdowns', 'roll-check', 'reports', 'leave-approval', 'leave-requests', 'leave-reports', 'leave-settings', 'parameters', 'activities', 'machines', 'schedules', 'calendar',
   'workers', 'department-config', 'exception-config', 'shifts', 'audit-logs', 'access', 'backup', 'api-keys', 'account'
 ]
 
@@ -143,8 +146,6 @@ export function useCanOpen() {
 interface SidebarProps {
   /** The page being shown; null for an unknown address. */
   currentTab: NavTab | null
-  /** A menu item was chosen (the link itself changes the page). */
-  onSelectTab: (tab: NavTab) => void
   missedCount: number
   exceptionCount: number
   /** Leave and shift change requests waiting for a decision. */
@@ -152,9 +153,6 @@ interface SidebarProps {
   /** Machine breakdown reports waiting for a decision. */
   breakdownPending?: number
   plantName: string
-  /** Below the `lg` breakpoint the sidebar is a slide-in panel opened from the header. */
-  mobileOpen: boolean
-  onMobileClose: () => void
 }
 
 interface NavBadge {
@@ -174,30 +172,17 @@ interface NavItem {
   matches?: NavTab[]
 }
 
+/** The desktop menu. Below `lg` the bottom bar and the More page take its place (PhoneMenu.tsx). */
 export const Sidebar: React.FC<SidebarProps> = ({
   currentTab,
-  onSelectTab,
   missedCount,
   exceptionCount,
   leavePending,
   breakdownPending,
-  plantName,
-  mobileOpen,
-  onMobileClose
+  plantName
 }) => {
   const canOpen = useCanOpen()
   const { user } = useAuth()
-  // Focus moves into the panel and stays there; Escape closes it; focus returns to the menu button.
-  const panelRef = useDialogFocus<HTMLDivElement>(mobileOpen, onMobileClose)
-
-  useEffect(() => {
-    if (!mobileOpen) return
-    // The panel is only ever open on small screens; close it if the window grows to desktop width.
-    const desktop = window.matchMedia('(min-width: 1024px)')
-    const onResize = () => desktop.matches && onMobileClose()
-    desktop.addEventListener('change', onResize)
-    return () => desktop.removeEventListener('change', onResize)
-  }, [mobileOpen, onMobileClose])
 
   // One entry per module, opening the first view this account may see; the page offers the others
   // as tabs. An account with only one view sees that page's own name (unless the module keeps its name).
@@ -225,6 +210,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ...moduleItem('today', <LayoutDashboard className="w-4 h-4" />, { count: (seesMissed ? missedCount : 0) + (canOpen('exceptions') ? exceptionCount : 0), label: 'missed checks and exceptions today', color: 'bg-missed-bg text-missed ring-missed-line' }),
         ...moduleItem('todo', <ListTodo className="w-4 h-4" />, { count: todoCount, label: 'waiting on you', color: 'bg-due-bg text-due ring-due-line' }),
         ...moduleItem('performance', <TrendingUp className="w-4 h-4" />),
+        ...moduleItem('rollCheck', <Repeat className="w-4 h-4" />),
         ...moduleItem('workers', <Users className="w-4 h-4" />),
         ...moduleItem('leave', <CalendarCheck className="w-4 h-4" />, { count: pendingLeave, label: 'leave and shift change requests pending', color: 'bg-due-bg text-due ring-due-line' }),
         ...moduleItem('reports', <FileSpreadsheet className="w-4 h-4" />),
@@ -260,7 +246,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <Link
                   key={item.id}
                   to={NAV_PATH[item.id]}
-                  onClick={() => onSelectTab(item.id)}
                   aria-current={isActive ? 'page' : undefined}
                   className={`group relative w-full flex items-center justify-between gap-2 h-11 lg:h-10 px-3.5 rounded-full border text-[15.5px] lg:text-[14.5px] font-extrabold transition-[background-color,box-shadow,transform] duration-[140ms] ${
                     isActive
@@ -299,35 +284,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   )
 
   return (
-    <>
-      {/* Desktop: fixed sidebar */}
-      <aside className="hidden lg:flex w-[264px] bg-sidebar border-r border-sidebar-line flex-col shrink-0 select-none no-print">
-        <div className="h-16 px-4 border-b border-sidebar-line flex items-center">{brand}</div>
-        {nav}
-        {footer}
-      </aside>
-
-      {/* Phone and tablet: slide-in panel over a dimmed backdrop */}
-      {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-40 no-print outline-none" role="dialog" aria-modal="true" aria-label="Navigation" ref={panelRef} tabIndex={-1}>
-          <div className="absolute inset-0 bg-scrim/60" onClick={onMobileClose} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-sidebar border-r border-sidebar-line flex flex-col shadow-[var(--shadow-pop)] select-none">
-            <div className="h-16 pl-4 pr-2 border-b border-sidebar-line flex items-center justify-between">
-              {brand}
-              <button
-                data-autofocus
-                onClick={onMobileClose}
-                className="w-[40px] h-[40px] rounded-full border border-sidebar-line bg-sidebar-hover flex items-center justify-center text-sidebar-ink hover:bg-pw-pink hover:text-pw-ink"
-                aria-label="Close navigation menu"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            {nav}
-            {footer}
-          </aside>
-        </div>
-      )}
-    </>
+    <aside className="hidden lg:flex w-[264px] bg-sidebar border-r border-sidebar-line flex-col shrink-0 select-none no-print">
+      <div className="h-16 px-4 border-b border-sidebar-line flex items-center">{brand}</div>
+      {nav}
+      {footer}
+    </aside>
   )
 }

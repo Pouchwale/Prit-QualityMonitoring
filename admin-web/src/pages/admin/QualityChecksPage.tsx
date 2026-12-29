@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Clock, Download, Layers, Eye, FlaskConical, Pencil, RefreshCw, SearchX, SlidersHorizontal, Trash2, Undo2, XCircle } from 'lucide-react'
 import type { CheckResult, QualityCheck } from '../../types'
 import { useApi } from '../../lib/useApi'
+import { usePhone } from '../../lib/usePhone'
 import { splitList, usePersistentState, usePersistentString } from '../../lib/usePersistentState'
 import { useAuth, useCan } from '../../lib/auth'
 import { CreateTestCheckModal } from './CreateTestCheckModal'
@@ -17,7 +18,7 @@ import { CheckStatusBadge } from '../../components/common/StatusBadge'
 import { Card, EmptyState, InfoTip } from '../../components/ui/Card'
 import { StatCard, type StatTone } from '../../components/ui/StatCard'
 import { MoreMenu } from '../../components/ui/MoreMenu'
-import { ResultCount, SearchInput, Toolbar, ToolbarSpacer } from '../../components/ui/Toolbar'
+import { Chips, ResultCount, SearchInput, Toolbar, ToolbarSpacer } from '../../components/ui/Toolbar'
 import { Pagination, usePagination } from '../../components/ui/Pagination'
 import { FilterBar, matchesValueFilter, type MonitoringFilters } from '../../components/common/FilterBar'
 import { DeleteRecordsModal } from '../../components/common/DeleteRecordsModal'
@@ -91,6 +92,7 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
 
   // Status is applied client-side so the summary chips can show counts for every status.
   // Loaded with the total too: the server caps the list and says so (X-Truncated).
+  const phone = usePhone()
   const { data, error, loading, reload } = useApi<Page<QualityCheck>>('/api/quality-checks', {
     from: filters.from,
     to: filters.to,
@@ -141,7 +143,9 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
   // page can be selected, so nothing out of sight is ever deleted.
   const notify = useToast()
   const canDeleteChecks = useDeletePermissions().DELETE_CHECKS
-  const selection = useSelection(useMemo(() => (canDeleteChecks ? paging.visible.map((c) => c.id) : []), [paging.visible, canDeleteChecks]))
+  // Selecting many at once is for the desktop; a phone deletes one check from its menu.
+  const canSelect = canDeleteChecks && !phone
+  const selection = useSelection(useMemo(() => (canSelect ? paging.visible.map((c) => c.id) : []), [paging.visible, canSelect]))
   const [deleting, setDeleting] = useState<{ ids: string[]; bulk: boolean } | null>(null)
 
   const exportCsv = () => {
@@ -235,7 +239,7 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
       {/* KPI tiles: the counts of the period; a click shows only those checks (All shows every one). */}
       {data !== null && (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3" role="group" aria-label="Filter by status">
+          <div className="hidden lg:grid lg:grid-cols-3 xl:grid-cols-5 gap-3" role="group" aria-label="Filter by status">
             {kpis.map((k) => {
               const on = filters.status === k.value
               return (
@@ -254,7 +258,7 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
               )
             })}
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="hidden lg:flex flex-wrap items-center gap-2.5">
             <InfoTip text={RESULT_HINT} />
             <Button size="field" variant="outline" onClick={() => setMoreFilters((v) => !v)} aria-expanded={moreFilters} icon={<SlidersHorizontal className="w-3.5 h-3.5" />}>
               {moreFilters ? 'Fewer filters' : 'More filters'}
@@ -271,17 +275,34 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
           setFilters(defaultFilters())
           setSearch('')
         }}
-        fields={moreFilters ? ['module', 'worker', 'activity', 'value', 'shift', 'machine'] : []}
+        fields={phone ? ['worker', 'machine', 'activity', 'value', 'shift', 'module'] : moreFilters ? ['module', 'worker', 'activity', 'value', 'shift', 'machine'] : []}
+        doneLabel={`Show ${rows.length.toLocaleString('en-IN')} ${rows.length === 1 ? 'check' : 'checks'}`}
       >
-        <div className="w-full sm:w-72">
-          <span className="block text-[12.5px] font-medium text-ink-muted mb-1">PO No. / Item Code</span>
-          <SearchInput value={search} onChange={setSearch} label="Search by PO No. or Item Code" placeholder="Search PO No. or Item Code…" className="sm:w-72" />
+        <div className="w-full lg:w-72">
+          <span className="hidden lg:block text-[12.5px] font-medium text-ink-muted mb-1">PO No. / Item Code</span>
+          <SearchInput value={search} onChange={setSearch} label="Search by PO No. or Item Code" placeholder={phone ? 'PO No. or Item Code' : 'Search PO No. or Item Code…'} className="sm:w-full" />
         </div>
       </FilterBar>
 
+      {/* Phones: the same status filter as the tiles above, as one row of chips. */}
+      {data !== null && (
+        <Chips
+          label="Filter by status"
+          value={filters.status}
+          onChange={(status) => setFilters({ ...filters, status })}
+          options={[
+            { value: '', label: 'All', count: all.length },
+            { value: 'MISSED', label: 'Missed', count: missedCount },
+            { value: 'EXCEPTION', label: 'Exception', count: exceptionCount },
+            { value: 'COMPLETED', label: 'Done', count: completedCount },
+            { value: OPEN, label: 'Open', count: openCount }
+          ]}
+        />
+      )}
+
       {data?.truncated && <TruncatedNotice shown={all.length} total={data.total} />}
 
-      {canDeleteChecks && (
+      {canSelect && (
         <BulkDeleteBar
           count={selection.selected.length}
           noun={selection.selected.length === 1 ? 'check' : 'checks'}
@@ -291,9 +312,9 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
       )}
 
       <DataState loading={loading} error={error} onRetry={reload} empty={data === null ? undefined : false}>
-        <Card className="overflow-hidden">
-          <Toolbar>
-            {canDeleteChecks && paging.visible.length > 0 && (
+        <Card className="overflow-hidden phone-plain">
+          <Toolbar className="max-lg:hidden">
+            {canSelect && paging.visible.length > 0 && (
               <label className="inline-flex items-center gap-2 text-[13px] text-ink-muted">
                 <RowCheckbox checked={selection.allChecked} indeterminate={selection.partial} onChange={selection.toggleAll} label="Select all checks shown" />
                 Select all shown
@@ -318,27 +339,34 @@ export const QualityChecksPage: React.FC<{ onViewCheck: (id: string) => void; ta
               }
             />
           ) : (
-            <ul>
+            <ul className="max-lg:space-y-2.5">
               {paging.visible.map((c) => (
                 // A plain click opens the check; everything else (department, evidence, reasons) is on its page.
                 <li
                   key={c.id}
                   onClick={() => onViewCheck(c.id)}
-                  className="flex items-center gap-3 px-3 py-2.5 border-b-2 border-line last:border-b-0 cursor-pointer hover:bg-subtle"
+                  className="flex items-center gap-3 px-3 py-2.5 cursor-pointer max-lg:min-h-[68px] max-lg:rounded-[14px] max-lg:border-2 max-lg:border-line-strong max-lg:bg-surface lg:border-b-2 lg:border-line lg:last:border-b-0 lg:hover:bg-subtle"
                 >
-                  {canDeleteChecks && (
+                  {canSelect && (
                     <span className="shrink-0 flex" onClick={(e) => e.stopPropagation()}>
                       <RowCheckbox checked={selection.isSelected(c.id)} onChange={() => selection.toggle(c.id)} label={`Select check ${c.code}`} />
                     </span>
                   )}
-                  <span className={`w-3 h-3 rounded-full shrink-0 border border-line-strong ${STATUS_DOT[c.status] ?? 'bg-surface'}`} aria-hidden />
+                  <span className={`max-lg:hidden w-3 h-3 rounded-full shrink-0 border border-line-strong ${STATUS_DOT[c.status] ?? 'bg-surface'}`} aria-hidden />
                   <div className="min-w-0 flex-1">
-                    <button type="button" aria-label={`View check ${c.code}`} className="block max-w-full text-left font-semibold text-ink truncate">
-                      {c.activityName} · <span className={c.submittedByName || c.workerName ? '' : 'italic text-ink-muted'}>{workerLabel(c)}</span>
+                    <button type="button" aria-label={`View check ${c.code}`} className="block max-w-full text-left font-semibold text-ink max-lg:line-clamp-2 lg:truncate">
+                      {phone ? (
+                        [c.activityName, c.machineName].filter(Boolean).join(' · ')
+                      ) : (
+                        <>
+                          {c.activityName} · <span className={c.submittedByName || c.workerName ? '' : 'italic text-ink-muted'}>{workerLabel(c)}</span>
+                        </>
+                      )}
                     </button>
-                    <div className="text-[13px] text-ink-muted tabular-nums truncate">
+                    <div className="text-[13px] text-ink-muted tabular-nums max-lg:line-clamp-2 lg:truncate">
+                      {phone && `${workerLabel(c)} · `}
                       {multiDay ? formatDateTime(c.scheduledAt) : formatTime(c.scheduledAt)}
-                      {(c.jobNo || c.itemCode) && <span className="font-mono"> · {[c.jobNo, c.itemCode].filter(Boolean).join(' / ')}</span>}
+                      {(c.jobNo || c.itemCode) && <span className="font-mono max-lg:font-sans"> · {[c.jobNo, c.itemCode].filter(Boolean).join(' / ')}</span>}
                     </div>
                   </div>
                   <CheckStatusBadge status={c.status} size="sm" className="shrink-0" />

@@ -30,22 +30,22 @@ interface CardHeaderProps {
 
 /** Card title row: optional icon tile, title, one-line subtitle and actions on the right. */
 export const CardHeader: React.FC<CardHeaderProps> = ({ title, subtitle, info, icon, actions, className = '' }) => (
-  <div className={`flex items-center justify-between gap-3 px-4 pt-3.5 pb-3 border-b border-line-strong ${className}`}>
-    <div className="flex items-center gap-2.5 min-w-0">
+  <div className={`flex max-lg:flex-wrap items-center justify-between gap-3 px-4 pt-3.5 pb-3 border-b border-line-strong ${className}`}>
+    <div className="flex items-center gap-2.5 min-w-0 max-lg:flex-1 max-lg:basis-[210px]">
       {icon && (
         <span className="w-8 h-8 shrink-0 rounded-full border border-line-strong bg-subtle text-ink flex items-center justify-center" aria-hidden>
           {icon}
         </span>
       )}
       <div className="min-w-0">
-        <h2 className="flex items-center gap-1.5 text-[16px] text-ink leading-tight truncate">
+        <h2 className="flex items-center gap-1.5 text-[16px] text-ink leading-tight lg:truncate">
           {title}
           {info && <InfoTip text={info} />}
         </h2>
         {subtitle && <p className="text-[13.5px] text-ink-muted leading-snug line-clamp-2 mt-0.5">{subtitle}</p>}
       </div>
     </div>
-    {actions && <div className="flex items-center gap-1.5 shrink-0">{actions}</div>}
+    {actions && <div className="flex max-lg:flex-wrap items-center gap-1.5 lg:shrink-0">{actions}</div>}
   </div>
 )
 

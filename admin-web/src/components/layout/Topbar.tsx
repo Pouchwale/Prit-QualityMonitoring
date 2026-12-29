@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Bell, Building2, ChevronDown, LogOut, Menu, UserRound } from 'lucide-react'
+import { Bell, Building2, ChevronDown, LogOut, UserRound } from 'lucide-react'
 import type { CurrentUser } from '../../types'
 import { ROLE_LABEL } from '../../lib/auth'
 import { formatDate, formatTime } from '../../lib/format'
@@ -7,21 +7,23 @@ import { formatDate, formatTime } from '../../lib/format'
 interface TopbarProps {
   user: CurrentUser
   plantName: string
-  /** Current page name, shown in place of the system name on small screens. */
+  /** The current module's name. */
   pageTitle: string
+  /** The current page's name, the only title a phone shows. */
+  phoneTitle: string
   missedCount: number
   exceptionCount: number
   onOpenAlerts: () => void
-  onOpenMenu: () => void
   onOpenAccount: () => void
   onLogout: () => void
 }
 
 /**
  * The header (design-system/MASTER.md "Navigation"): the plant on the left (the page title on small
- * screens), then the plant clock, alerts with today's count and the account menu.
+ * screens), then the plant clock, alerts with today's count and the account menu. On phones the
+ * account is under More.
  */
-export const Topbar: React.FC<TopbarProps> = ({ user, plantName, pageTitle, missedCount, exceptionCount, onOpenAlerts, onOpenMenu, onOpenAccount, onLogout }) => {
+export const Topbar: React.FC<TopbarProps> = ({ user, plantName, pageTitle, phoneTitle, missedCount, exceptionCount, onOpenAlerts, onOpenAccount, onLogout }) => {
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -40,22 +42,12 @@ export const Topbar: React.FC<TopbarProps> = ({ user, plantName, pageTitle, miss
   const alerts = missedCount + exceptionCount
 
   // The header has its own layer above the page (relative z-30), so the account menu (z-50 inside it)
-  // never draws under positioned page content such as a date field. It stays below the phone navigation drawer (z-40), dialogs and toasts.
+  // never draws under positioned page content such as a date field. It stays below dialogs and toasts.
   return (
-    <header className="relative z-30 h-16 bg-chrome border-b border-line-strong pl-1.5 pr-2 sm:px-5 flex items-center justify-between gap-2 shrink-0 no-print select-none">
-      {/* Phone and tablet: menu button and the current page */}
-      <div className="flex lg:hidden items-center gap-1 min-w-0">
-        <button
-          onClick={onOpenMenu}
-          className="w-[40px] h-[40px] shrink-0 rounded-full flex items-center justify-center text-ink hover:bg-subtle"
-          aria-label="Open navigation menu"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
-        <div className="min-w-0">
-          <div className="font-display uppercase text-[19px] text-ink leading-tight truncate">{pageTitle}</div>
-          {plantName && <div className="text-[13px] text-ink-muted leading-tight truncate">{plantName}</div>}
-        </div>
+    <header className="relative z-30 h-14 lg:h-16 bg-chrome border-b-2 lg:border-b border-line-strong px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 no-print select-none">
+      {/* Phone and tablet: the current page */}
+      <div className="lg:hidden min-w-0 font-display uppercase text-[24px] text-ink leading-none truncate">
+        {phoneTitle}
       </div>
 
       {/* Desktop: where you are */}
@@ -78,7 +70,7 @@ export const Topbar: React.FC<TopbarProps> = ({ user, plantName, pageTitle, miss
 
         <button
           onClick={onOpenAlerts}
-          className="relative w-[40px] h-[40px] lg:w-9 lg:h-9 rounded-full border border-line-strong bg-surface flex items-center justify-center text-ink hover:bg-subtle transition-colors"
+          className="relative w-[44px] h-[44px] lg:w-9 lg:h-9 rounded-full border border-line-strong bg-surface flex items-center justify-center text-ink hover:bg-subtle transition-colors"
           title={`${missedCount} missed today, ${exceptionCount} exceptions today`}
           aria-label={`Alerts: ${missedCount} missed, ${exceptionCount} exceptions today`}
         >
@@ -90,7 +82,7 @@ export const Topbar: React.FC<TopbarProps> = ({ user, plantName, pageTitle, miss
           )}
         </button>
 
-        <span className="hidden sm:block w-0.5 h-7 bg-line-strong" aria-hidden />
+        <span className="hidden lg:block w-0.5 h-7 bg-line-strong" aria-hidden />
         <UserMenu user={user} initials={initials} onOpenAccount={onOpenAccount} onLogout={onLogout} />
       </div>
     </header>
@@ -138,7 +130,7 @@ const UserMenu: React.FC<{ user: CurrentUser; initials: string; onOpenAccount: (
   }
 
   return (
-    <div className="relative" ref={root}>
+    <div className="relative hidden lg:block" ref={root}>
       <button
         ref={button}
         type="button"

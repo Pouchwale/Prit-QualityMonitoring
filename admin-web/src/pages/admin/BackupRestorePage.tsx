@@ -1101,7 +1101,7 @@ const RestoreDialog: React.FC<{ backups: BackupFile[]; initialFile?: string; res
               <details className="mt-1.5">
                 <summary className="cursor-pointer text-[14px] text-accent">Details by table and folder</summary>
                 <div className="mt-2 overflow-x-auto">
-                  <table className="data-table">
+                  <table className="data-table stack-sm stack-grid">
                     <thead>
                       <tr>
                         <th>Data</th>
@@ -1268,7 +1268,7 @@ const RestoreResult: React.FC<{ job: Job }> = ({ job }) => {
       <JobProgress job={job} only={job.mode ? APPLY_STEPS : CHECK_STEPS} />
       {tables.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="data-table">
+          <table className="data-table stack-sm stack-grid">
             <thead>
               <tr>
                 <th>Data</th>

@@ -28,6 +28,7 @@ export type ModuleKey =
   | 'leave'
   | 'leave_settings'
   | 'breakdowns'
+  | 'roll_check'
   // Worker app features (Worker role)
   | 'app_jobs'
   | 'app_performance'

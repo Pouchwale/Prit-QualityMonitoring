@@ -29,7 +29,7 @@ export const SearchInput: React.FC<{
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
       aria-label={label}
-      className="w-full h-[40px] lg:h-8 pl-8 pr-8 text-[17px] lg:text-[14.5px] rounded-md border border-line-strong bg-surface text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent [&::-webkit-search-cancel-button]:hidden"
+      className="w-full h-12 lg:h-8 pl-8 pr-8 text-[17px] lg:text-[14.5px] rounded-xl lg:rounded-md border-2 lg:border border-line-strong bg-surface text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent [&::-webkit-search-cancel-button]:hidden"
     />
     {value && (
       <button
@@ -78,7 +78,7 @@ export function Segmented<T extends string>({
             type="button"
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            className={`inline-flex items-center gap-1.5 h-[36px] lg:h-7 px-3 rounded-full text-[13px] font-extrabold whitespace-nowrap select-none transition-colors ${
+            className={`inline-flex items-center gap-1.5 h-[40px] lg:h-7 px-3 rounded-full text-[14px] lg:text-[13px] font-extrabold whitespace-nowrap select-none transition-colors ${
               on ? 'bg-ink text-canvas' : 'text-ink-secondary hover:text-ink hover:bg-subtle'
             }`}
           >
@@ -86,6 +86,29 @@ export function Segmented<T extends string>({
             {o.count !== undefined && (
               <span className={`min-w-5 px-1 rounded text-[12.5px] tabular-nums ${on ? 'bg-pw-yellow text-pw-ink' : 'bg-subtle text-ink-muted'}`}>{o.count}</span>
             )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Filter chips for phones: one row of large pills that scrolls sideways, each with its count. */
+export function Chips<T extends string>({ options, value, onChange, label }: { options: SegmentOption<T>[]; value: T; onChange: (value: T) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="scroll-hint lg:hidden no-print flex gap-2 overflow-x-auto -mx-3 px-3 sm:-mx-5 sm:px-5">
+      {options.map((o) => {
+        const on = o.value === value
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(o.value)}
+            className={`shrink-0 h-11 px-4 rounded-full border-2 border-line-strong text-[14.5px] font-extrabold tabular-nums whitespace-nowrap select-none ${on ? 'bg-ink text-canvas' : 'bg-surface text-ink active:bg-subtle'}`}
+          >
+            {o.label}
+            {o.count !== undefined && ` ${o.count.toLocaleString('en-IN')}`}
           </button>
         )
       })}

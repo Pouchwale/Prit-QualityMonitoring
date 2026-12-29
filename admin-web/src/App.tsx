@@ -8,9 +8,10 @@ import { ToastProvider } from './components/common/Toast'
 import { Button } from './components/common/Button'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Sidebar, NAV_LABEL, NAV_ORDER, useCanOpen, type NavTab } from './components/layout/Sidebar'
-import { LOGIN_PATH, NAV_PATH, checkPath, moduleOf, safeNext, signOutIntent, tabFromPath } from './lib/routes'
+import { LOGIN_PATH, MODULES, MORE_PATH, NAV_PATH, checkPath, moduleOf, safeNext, signOutIntent, tabFromPath } from './lib/routes'
 import { ModuleTabs, ModuleTabsSlot, type ViewCounts } from './components/layout/ModuleTabs'
 import { Topbar } from './components/layout/Topbar'
+import { MorePage, PhoneMenuBar } from './components/layout/PhoneMenu'
 import { ReportEmailFailurePopup } from './components/layout/ReportEmailFailurePopup'
 import { LoginPage } from './pages/LoginPage'
 
@@ -41,6 +42,7 @@ import { ScoreDashboard } from './pages/admin/ScoreDashboard'
 import { WeekPerformancePage } from './pages/admin/WeekPerformancePage'
 import { StreakAwardsPage } from './pages/admin/StreakSection'
 import { NetworkLogPage } from './pages/admin/NetworkLogPage'
+import { RollCheckPage } from './pages/admin/RollCheckPage'
 import { TodoPage } from './pages/admin/TodoPage'
 
 /** Redirects to the first page this user may open (e.g. "/" or a page whose access was removed). */
@@ -87,8 +89,6 @@ const Shell: React.FC = () => {
   const location = useLocation()
   const [plantName, setPlantName] = useState('')
   const [counts, setCounts] = useState({ missed: 0, exceptions: 0 })
-  const [menuOpen, setMenuOpen] = useState(false)
-  const closeMenu = useCallback(() => setMenuOpen(false), [])
 
   // The header's missed/exception counts come from the dashboard summary.
   const seesCounts = can('dashboard') || can('checks') || can('exceptions')
@@ -160,10 +160,17 @@ const Shell: React.FC = () => {
   // tabs can still be told apart.
   const currentModule = isDetail ? undefined : moduleOf(current)
   const showModuleName = !!currentModule && (currentModule.keepName || currentModule.views.filter(canOpen).length > 1)
-  const title = isDetail ? 'Check Details' : showModuleName ? currentModule.label : current ? NAV_LABEL[current] : 'Page not found'
+  const isMore = location.pathname === MORE_PATH
+  const title = isMore ? 'More' : isDetail ? 'Check Details' : showModuleName ? currentModule.label : current ? NAV_LABEL[current] : 'Page not found'
   const browserTitle = (current && currentModule?.viewLabel[current]) || title
 
-  // Every page starts at the top (the menu closes from its own link), and the browser tab names the page.
+  // A phone shows one title, so it names the view; a module's first page there carries the module's name.
+  const namedByModule = current === MODULES.today.views[0] || current === MODULES.todo.views[0]
+  // Leave's Reports and Settings would read like the main ones.
+  const leavePage = current === 'leave-reports' || current === 'leave-settings'
+  const phoneTitle = namedByModule ? title : leavePage ? `Leave ${browserTitle}` : browserTitle
+
+  // Every page starts at the top, and the browser tab names the page.
   // After moving to another page (not on the first load) focus goes to the page content, so keyboard
   // and screen-reader users start there instead of back at the menu.
   const firstPage = useRef(true)
@@ -185,12 +192,17 @@ const Shell: React.FC = () => {
   const navigate = (next: NavTab) => {
     if (canOpen(next)) navigateTo(NAV_PATH[next])
   }
+  const signOut = () => {
+    signOutIntent.active = true
+    return logout()
+  }
   const viewCounts: ViewCounts = {
     checks: counts.missed,
     exceptions: counts.exceptions,
     breakdowns: breakdownPending,
     'leave-approval': (leavePending?.leave ?? 0) + (leavePending?.shiftChanges ?? 0)
   }
+  const todoCount = (canOpen('breakdowns') ? (viewCounts.breakdowns ?? 0) : 0) + (canOpen('leave-approval') ? (viewCounts['leave-approval'] ?? 0) : 0)
   const tabsFor = (tab: NavTab, className?: string) => <ModuleTabs current={tab} counts={viewCounts} className={className} />
   /**
    * A page with its module's tabs above it. No wrapper element: the page's root stays a direct
@@ -204,7 +216,7 @@ const Shell: React.FC = () => {
   const viewCheck = (id: string) => navigateTo(checkPath(id), { state: { from: current ?? 'checks' } })
 
   return (
-    <div className="app-shell flex h-screen bg-canvas text-ink font-sans antialiased overflow-hidden">
+    <div className="app-shell flex h-screen supports-[height:100dvh]:h-dvh bg-canvas text-ink font-sans antialiased overflow-hidden">
       {/* First stop for keyboard users: jump past the menu and header. */}
       <a
         href="#main-content"
@@ -218,20 +230,18 @@ const Shell: React.FC = () => {
       </a>
       <Sidebar
         currentTab={current}
-        onSelectTab={closeMenu}
         missedCount={counts.missed}
         exceptionCount={counts.exceptions}
         leavePending={leavePending}
         breakdownPending={breakdownPending}
         plantName={plantName}
-        mobileOpen={menuOpen}
-        onMobileClose={closeMenu}
       />
       <div className="app-shell flex-1 flex flex-col min-w-0 overflow-hidden">
         <Topbar
           user={user}
           plantName={plantName}
           pageTitle={title}
+          phoneTitle={phoneTitle}
           missedCount={counts.missed}
           exceptionCount={counts.exceptions}
           onOpenAlerts={() => {
@@ -239,12 +249,8 @@ const Shell: React.FC = () => {
             const allowed = target.find(canOpen)
             if (allowed) navigate(allowed)
           }}
-          onOpenMenu={() => setMenuOpen(true)}
           onOpenAccount={() => navigate('account')}
-          onLogout={() => {
-            signOutIntent.active = true
-            return logout()
-          }}
+          onLogout={signOut}
         />
         {/* overflow-x-hidden: a wide table scrolls inside its own container, never the whole page */}
         <main id="main-content" tabIndex={-1} className="app-shell relative flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 outline-none">
@@ -257,7 +263,18 @@ const Shell: React.FC = () => {
             <Route path="/photos" element={<FirstAllowed />} />
             {/* Quality Monitoring: its views show the tabs inside their page header. */}
             <Route path={NAV_PATH.score} element={moduleView('score', <ScoreDashboard onViewCheck={viewCheck} />)} />
-            <Route path={NAV_PATH.todo} element={moduleView('todo', <TodoPage />)} />
+            <Route
+              path={NAV_PATH.todo}
+              element={moduleView(
+                'todo',
+                <TodoPage
+                  onCountsChange={() => {
+                    refreshLeave()
+                    refreshBreakdowns()
+                  }}
+                />
+              )}
+            />
             {/* The Overview is part of the Dashboard now; old links and bookmarks open it. */}
             <Route path={NAV_PATH.dashboard} element={<Navigate to={NAV_PATH.score} replace />} />
             <Route path={NAV_PATH.checks} element={<Guard tab="checks"><QualityChecksPage onViewCheck={viewCheck} tabs={tabsFor('checks')} /></Guard>} />
@@ -271,6 +288,7 @@ const Shell: React.FC = () => {
             <Route path={NAV_PATH.performance} element={moduleView('performance', <WeekPerformancePage />)} />
             {/* Network Log: when each worker's phone could reach the server. */}
             <Route path={NAV_PATH.streaks} element={moduleView('streaks', <StreakAwardsPage />)} />
+            <Route path={NAV_PATH['roll-check']} element={moduleView('roll-check', <RollCheckPage />)} />
             <Route path={NAV_PATH.network} element={moduleView('network', <NetworkLogPage />)} />
             <Route path={NAV_PATH.workers} element={moduleView('workers', <WorkersPage />)} />
             {/* Departments was merged into Department Configuration. */}
@@ -296,10 +314,12 @@ const Shell: React.FC = () => {
             <Route path={NAV_PATH.backup} element={moduleView('backup', <BackupRestorePage />)} />
             <Route path={NAV_PATH['api-keys']} element={moduleView('api-keys', <ApiKeysPage />)} />
             <Route path={NAV_PATH.account} element={<AccountPage />} />
+            <Route path={MORE_PATH} element={<MorePage counts={viewCounts} onLogout={signOut} />} />
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
           </div>
         </main>
+        <PhoneMenuBar current={current} todoCount={todoCount} />
       </div>
       {/* Failed automated report emails: the Super Admin only (the server refuses everyone else). */}
       {user.role === 'SUPER_ADMIN' && <ReportEmailFailurePopup />}

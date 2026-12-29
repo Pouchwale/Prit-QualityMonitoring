@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { AlertTriangle, Camera, CheckCircle2, ChevronDown, RefreshCw, Video } from 'lucide-react'
 import type { ExceptionRecord } from '../../types'
 import { useApi } from '../../lib/useApi'
+import { usePhone } from '../../lib/usePhone'
 import { splitList, usePersistentState } from '../../lib/usePersistentState'
 import { mediaUrl } from '../../lib/api'
 import { addDaysKey, dateKey, formatDateTime } from '../../lib/format'
@@ -33,6 +34,7 @@ export const ExceptionsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?
   const rows = useMemo(() => [...all].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [all])
   const paging = usePagination(rows, 25, JSON.stringify(filters))
 
+  const phone = usePhone()
   const showMore = moreOpen || otherSet
 
   return (
@@ -59,15 +61,16 @@ export const ExceptionsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?
         value={filters}
         onChange={setFilters}
         onReset={() => setFilters(defaultFilters())}
-        fields={showMore ? ['machine'] : []}
+        fields={showMore || phone ? ['machine'] : []}
+        doneLabel={`Show ${rows.length.toLocaleString('en-IN')} ${rows.length === 1 ? 'exception' : 'exceptions'}`}
       >
-        <Button type="button" size="field" variant="outline" aria-expanded={showMore} onClick={() => setMoreOpen(!showMore)} icon={<ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMore ? 'rotate-180' : ''}`} />}>
+        {!phone && <Button type="button" size="field" variant="outline" aria-expanded={showMore} onClick={() => setMoreOpen(!showMore)} icon={<ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMore ? 'rotate-180' : ''}`} />}>
           {showMore ? 'Fewer filters' : 'More filters'}
-        </Button>
+        </Button>}
       </FilterBar>
 
       <DataState loading={loading} error={error} onRetry={reload} empty={data === null ? undefined : false}>
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden phone-plain">
           {rows.length === 0 ? (
             <EmptyState
               icon={<CheckCircle2 className="w-5 h-5" />}
@@ -75,7 +78,7 @@ export const ExceptionsPage: React.FC<{ onViewCheck: (id: string) => void; tabs?
               hint="Checks workers could not perform show up here."
             />
           ) : (
-            <ul className="divide-y divide-line-strong">
+            <ul className="max-lg:space-y-2.5 lg:divide-y lg:divide-line-strong">
               {paging.visible.map((e) => (
                 <ExceptionCard key={e.id} e={e} onOpen={() => onViewCheck(e.checkId)} />
               ))}
@@ -93,7 +96,7 @@ const ExceptionCard: React.FC<{ e: ExceptionRecord; onOpen: () => void }> = ({ e
 
   return (
     // The whole card opens the check; the button is the keyboard route to the same place.
-    <li className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 cursor-pointer hover:bg-subtle/60" onClick={onOpen}>
+    <li className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4 cursor-pointer max-lg:rounded-[14px] max-lg:border-2 max-lg:border-line-strong max-lg:bg-surface lg:hover:bg-subtle/60" onClick={onOpen}>
       <div className="relative w-[84px] h-[84px] sm:w-[104px] sm:h-[104px] shrink-0 rounded-lg overflow-hidden border border-line-strong bg-subtle grid place-items-center text-ink-faint">
         {photo ? (
           <img src={`${mediaUrl(photo.url)}&thumb=1`} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
@@ -119,8 +122,10 @@ const ExceptionCard: React.FC<{ e: ExceptionRecord; onOpen: () => void }> = ({ e
         )}
       </div>
 
+      {/* On phones the card itself is the button. */}
       <Button
         variant="outline"
+        className="max-lg:sr-only"
         aria-label={`Open check ${e.checkCode}`}
         onClick={(ev) => {
           ev.stopPropagation()

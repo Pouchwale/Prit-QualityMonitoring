@@ -102,14 +102,14 @@ export const StreakSection: React.FC = () => {
         </span>
       </div>
 
-      <div className="mx-3 mt-3 grid grid-cols-2 sm:grid-cols-4 border-2 border-line-strong rounded-xl overflow-hidden divide-x-2 divide-line-strong">
+      <div className="mx-3 mt-3 grid grid-cols-2 sm:grid-cols-4 gap-0.5 bg-line-strong border-2 border-line-strong rounded-xl overflow-hidden">
         {[
           { label: '🔥 Going', value: count('on') + count('risk'), cls: 'text-success' },
           { label: '⚠️ At risk today', value: count('risk'), cls: 'text-exception' },
           { label: '💔 Broken today', value: count('broken'), cls: 'text-missed' },
           { label: '🏅 Awards this week', value: weekAwards, cls: 'text-ink' }
         ].map((k) => (
-          <div key={k.label} className="px-3 py-2">
+          <div key={k.label} className="px-3 py-2 bg-surface">
             <div className="text-[11px] font-extrabold uppercase tracking-[0.04em] text-ink-muted">{k.label}</div>
             <div className={`font-display text-[24px] leading-tight tabular-nums ${k.cls}`}>{k.value}</div>
           </div>
@@ -117,8 +117,8 @@ export const StreakSection: React.FC = () => {
       </div>
 
       <DataState loading={data.loading && !data.data} error={data.error} onRetry={data.reload} empty={!data.loading && !workers.length} emptyText="No workers yet" flush>
-        <div className="overflow-x-auto px-3 pt-2">
-          <table className="w-full text-[13.5px]">
+        <div className="overflow-x-auto md:px-3 pt-2">
+          <table className="stack-sm stack-grid w-full text-[13.5px]">
             <thead>
               <tr className="text-left text-[11px] font-extrabold uppercase tracking-[0.04em] text-ink-muted border-b-2 border-line-strong">
                 <th className="py-2 pr-2">Worker</th>
@@ -153,7 +153,7 @@ export const StreakSection: React.FC = () => {
                         <b className={`ml-1 tabular-nums ${w.today.broken ? 'text-missed' : ''}`}>{w.today.missed}</b>
                       </span>
                     </td>
-                    <td className="py-2 px-2">
+                    <td className="wide py-2 px-2">
                       <span className="inline-flex gap-1">
                         {w.week.map((d) => {
                           const look = DAY_LOOK[d.state]
@@ -166,7 +166,7 @@ export const StreakSection: React.FC = () => {
                         })}
                       </span>
                     </td>
-                    <td className="py-2 px-2">
+                    <td className="wide py-2 px-2">
                       <span className="inline-flex flex-wrap gap-1">
                         {w.thisWeek.length ? w.thisWeek.map((a) => <MiniBadge key={a.key} shape={a.shape} color={a.color} text={a.text} title={a.label} icon={a.icon} />) : <span className="text-ink-faint">—</span>}
                       </span>
