@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { Access, Action, CurrentUser, ModuleKey, Role } from '../types'
-import { ApiError, api, clearTokens, errorText, hasSession, isSessionChange, login as apiLogin, logout as apiLogout, onUnauthorized } from './api'
+import { ApiError, api, clearTokens, errorText, hasSession, login as apiLogin, logout as apiLogout, onUnauthorized } from './api'
 import { sessionEnded, signOutIntent } from './routes'
 
 interface AuthContextValue {
@@ -54,11 +54,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<CurrentUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [connectionError, setConnectionError] = useState<string | null>(null)
-  // Who is signed in, for the cross-tab check below (which is set up once).
-  const userId = useRef<string | null>(null)
-  useEffect(() => {
-    userId.current = user?.id ?? null
-  }, [user])
 
   const refresh = useCallback(async () => {
     try {
@@ -89,33 +84,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     refresh().finally(() => setLoading(false))
   }, [refresh])
-
-  /*
-   * Keeps tabs in step: signing out in another tab signs out here too, and when another tab signs
-   * in (or someone else signs in there) this tab re-reads who is signed in. A different account
-   * reloads the page so nothing loaded for the previous account stays on screen.
-   */
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (!isSessionChange(e)) return
-      if (!hasSession()) {
-        setUser(null)
-        return
-      }
-      const before = userId.current
-      api
-        .get<CurrentUser>('/api/auth/me')
-        .then((me) => {
-          if (before && me.id !== before) window.location.reload()
-          else if (me.role !== 'WORKER') setUser(me)
-        })
-        .catch(() => {
-          /* a 401 signs out through onUnauthorized; other errors keep the current view */
-        })
-    }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
 
   const signedIn = !!user
   useEffect(() => {

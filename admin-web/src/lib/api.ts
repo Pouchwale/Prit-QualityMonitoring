@@ -24,28 +24,40 @@ export function onUnauthorized(handler: () => void) {
   unauthorizedHandler = handler
 }
 
+/**
+ * The sign-in is kept in this browser tab only (sessionStorage): a page refresh keeps it, closing the
+ * tab ends it, and a new tab asks for the ID and password.
+ */
 const storage = {
   get: (key: string) => {
     try {
-      return localStorage.getItem(key)
+      return sessionStorage.getItem(key)
     } catch {
       return null
     }
   },
   set: (key: string, value: string) => {
     try {
-      localStorage.setItem(key, value)
+      sessionStorage.setItem(key, value)
     } catch {
       /* storage unavailable */
     }
   },
   remove: (key: string) => {
     try {
-      localStorage.removeItem(key)
+      sessionStorage.removeItem(key)
     } catch {
       /* storage unavailable */
     }
   }
+}
+
+// Sign-ins saved by older versions, which outlived the tab.
+try {
+  localStorage.removeItem(ACCESS_KEY)
+  localStorage.removeItem(REFRESH_KEY)
+} catch {
+  /* storage unavailable */
 }
 
 function saveTokens(tokens: { accessToken: string; refreshToken: string }) {
@@ -59,13 +71,6 @@ export function clearTokens() {
 }
 
 export const hasSession = () => !!(storage.get(ACCESS_KEY) || storage.get(REFRESH_KEY))
-
-/**
- * True for a `storage` event that means the session changed in another tab: signed in, signed out
- * or refreshed. Both tokens are always written together and the refresh token last, so only that
- * key is watched (null is localStorage.clear()).
- */
-export const isSessionChange = (e: StorageEvent) => e.key === null || e.key === REFRESH_KEY
 
 async function send(path: string, init: RequestInit) {
   try {

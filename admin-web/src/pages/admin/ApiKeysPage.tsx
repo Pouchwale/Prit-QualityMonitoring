@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Check, Copy, KeyRound, Pencil, Plus, Power, Trash2 } from 'lucide-react'
+import { Check, Copy, Download, KeyRound, Pencil, Plus, Power, Trash2 } from 'lucide-react'
 import { API_URL, api, errorText } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
 import { formatDateTime } from '../../lib/format'
@@ -14,6 +14,7 @@ import { useToast } from '../../components/common/Toast'
 import { Card, CardHeader, EmptyState } from '../../components/ui/Card'
 import { CodeChip } from '../../components/ui/Chips'
 import { IconButton } from '../../components/ui/Toolbar'
+import scoreKit from '../../../../docs/score-api-kit/SCORE-API-KIT.md?raw'
 
 interface ApiKeyRow {
   id: string
@@ -55,6 +56,18 @@ const EXAMPLES: { module: string; path: string; what: string }[] = [
   { module: 'machines', path: '/api/machines', what: 'Machines' },
   { module: 'workers', path: '/api/users', what: 'Workers and staff' }
 ]
+
+/** Saves the score API guide for the developer (or AI agent) of the other app. It holds no key. */
+function downloadScoreKit() {
+  const url = URL.createObjectURL(new Blob([scoreKit], { type: 'text/markdown;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'SCORE-API-KIT.md'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 /**
  * API Keys (Super Admin only): keys for the company's other apps to read data from here. Each key
@@ -154,9 +167,14 @@ export const ApiKeysPage: React.FC = () => {
         description="Let the company’s other apps read data from here"
         info="Each key can only read (never change) the modules ticked on it, for the whole plant. Downloads (Excel / PDF) need Allow downloads as well. Only the Super Admin sees this page."
         actions={
-          <Button size="sm" variant="primary" onClick={openNew} icon={<Plus className="w-3.5 h-3.5" />}>
-            New API Key
-          </Button>
+          <>
+            <Button size="sm" variant="outline" onClick={downloadScoreKit} icon={<Download className="w-3.5 h-3.5" />}>
+              Developer Kit
+            </Button>
+            <Button size="sm" variant="primary" onClick={openNew} icon={<Plus className="w-3.5 h-3.5" />}>
+              New API Key
+            </Button>
+          </>
         }
       />
 
