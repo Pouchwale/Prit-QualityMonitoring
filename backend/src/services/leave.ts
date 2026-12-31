@@ -5,7 +5,7 @@ import type { Request } from 'express'
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db, type Transaction } from '../db/client'
-import { departments, leaveRequests, leaveTypes, machines, qualityChecks, settings, shiftChangeRequests, shifts, users, type LeaveKind, type RequestStatus } from '../db/schema'
+import { activities, departments, leaveRequests, leaveTypes, machines, qualityChecks, settings, shiftChangeRequests, shifts, users, type LeaveKind, type RequestStatus } from '../db/schema'
 import { config } from '../config'
 import { audit } from '../lib/audit'
 import { badRequest, conflict, forbidden, notFound } from '../lib/http'
@@ -1149,7 +1149,14 @@ export async function cancelRequest(req: Request, kind: RequestKind, id: string,
           await tx
             .update(qualityChecks)
             .set({ status: sql`case when ${qualityChecks.windowEndsAt} < now() then 'MISSED'::check_status else 'PENDING'::check_status end`, leaveRequestId: null })
-            .where(and(eq(qualityChecks.leaveRequestId, id), eq(qualityChecks.status, 'EXCUSED')))
+            .where(
+              and(
+                eq(qualityChecks.leaveRequestId, id),
+                eq(qualityChecks.status, 'EXCUSED'),
+                // A reminder-only check is never Missed and has its next one already: it stays excused.
+                sql`not exists (select 1 from ${activities} where ${activities.id} = ${qualityChecks.activityId} and ${activities.reminderOnly})`
+              )
+            )
             .returning({ id: qualityChecks.id })
         ).length
       }

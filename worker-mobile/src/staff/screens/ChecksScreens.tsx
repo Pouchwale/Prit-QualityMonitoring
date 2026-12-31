@@ -332,7 +332,7 @@ export const CheckDetailScreen: React.FC<{ params: { id: string } }> = ({ params
               <>
               <Notice
                 icon="construct-outline"
-                title={check.leaveExcuse ? `Excused – ${check.leaveExcuse.typeName} approved` : 'Excused – machine breakdown approved'}
+                title={check.leaveExcuse ? `Excused – ${check.leaveExcuse.typeName} approved` : check.notNeeded ? 'Not counted – White Viscosity not needed' : 'Excused – machine breakdown approved'}
                 message={
                   check.leaveExcuse
                     ? [

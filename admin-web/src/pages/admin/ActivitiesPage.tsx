@@ -77,6 +77,7 @@ interface ActivityForm {
   requirePhoto: boolean
   requireVideo: boolean
   allowManual: boolean
+  reminderOnly: boolean
   /** SHIFT: checks from shift schedules. JOB: per job, each parameter at its own frequency. */
   monitoring: 'SHIFT' | 'JOB'
   graceMinutes: string
@@ -96,6 +97,7 @@ interface ActivityBody {
   requireVideo: boolean
   requireJobNo: boolean
   allowManual: boolean
+  reminderOnly: boolean
   monitoring: 'SHIFT' | 'JOB'
   graceMinutes: number
   isActive: boolean
@@ -123,6 +125,7 @@ const emptyForm: ActivityForm = {
   requirePhoto: true,
   requireVideo: false,
   allowManual: true,
+  reminderOnly: false,
   monitoring: 'SHIFT',
   graceMinutes: '20',
   parameters: [],
@@ -140,6 +143,7 @@ const formFromActivity = (a: Activity): ActivityForm => ({
   requirePhoto: a.requirePhoto,
   requireVideo: a.requireVideo,
   allowManual: a.allowManual,
+  reminderOnly: a.reminderOnly,
   monitoring: a.monitoring ?? 'SHIFT',
   graceMinutes: String(a.graceMinutes ?? 20),
   parameters: a.parameters.map((p) => ({
@@ -489,6 +493,7 @@ export const ActivitiesPage: React.FC = () => {
       requireVideo: form.requireVideo,
       requireJobNo: form.requireJobNo,
       allowManual: form.allowManual,
+      reminderOnly: form.reminderOnly,
       monitoring: form.monitoring,
       graceMinutes: Number.isInteger(grace) && grace >= 5 ? grace : 20,
       isActive: form.isActive,
@@ -934,6 +939,12 @@ export const ActivitiesPage: React.FC = () => {
               onChange={(v) => update('allowManual', v)}
               label="Allow manual submission"
               description="Workers can start this check from the machine at any time, without waiting for a notification."
+            />
+            <Toggle
+              checked={form.reminderOnly}
+              onChange={(v) => update('reminderOnly', v)}
+              label="Any time, with a reminder"
+              description="Workers do this check whenever they want in the shift. The notification only reminds them, and it is never Missed."
             />
           </Section>
 

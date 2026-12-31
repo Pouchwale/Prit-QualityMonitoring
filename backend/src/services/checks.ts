@@ -14,6 +14,7 @@ import {
   media,
   qualityCheckValues,
   qualityChecks,
+  schedules,
   shifts,
   users
 } from '../db/schema'
@@ -250,6 +251,8 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
       departmentName: departments.name,
       activityName: activities.name,
       activityModule: activities.module,
+      reminderOnly: activities.reminderOnly,
+      reminderMinutes: schedules.intervalMinutes,
       workerName: worker.name,
       workerEmployeeId: worker.employeeId,
       shiftName: shifts.name,
@@ -290,6 +293,7 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
     .leftJoin(machines, eq(qualityChecks.machineId, machines.id))
     .leftJoin(departments, eq(qualityChecks.departmentId, departments.id))
     .innerJoin(activities, eq(qualityChecks.activityId, activities.id))
+    .leftJoin(schedules, eq(qualityChecks.scheduleId, schedules.id))
     .leftJoin(worker, eq(qualityChecks.workerId, worker.id))
     .leftJoin(shifts, eq(qualityChecks.shiftId, shifts.id))
     .leftJoin(submitter, eq(qualityChecks.submittedById, submitter.id))
@@ -344,6 +348,8 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
       shiftName: r.shiftName,
       scheduledAt: r.check.scheduledAt,
       windowEndsAt: r.check.windowEndsAt,
+      /** Done any time, the alert only reminds: when it opens (one interval before its reminder). Null: opens when due. */
+      reminderOpensAt: r.reminderOnly ? new Date(r.check.scheduledAt.getTime() - (r.reminderMinutes ?? 0) * 60_000) : null,
       status: r.check.status,
       /** Overall result: Completed, Missed, Exception or Excused (null while still open). */
       result: resultOf(r.check.status),
@@ -354,6 +360,8 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
           : null,
       /** Excused checks: the approved Late Entry / Early Exit, its time and who approved it (audit). */
       leaveExcuse: r.check.leaveRequestId && r.leaveExcuse?.id ? r.leaveExcuse : null,
+      /** Excused with neither: White Viscosity the machine or the item does not need (services/viscosityRule.ts). */
+      notNeeded: r.check.status === 'EXCUSED' && !r.check.breakdownId && !r.check.leaveRequestId,
       /** Submitted, then marked as missed by the Super Admin (services/markMissed.ts); null otherwise. */
       markedMissed: r.check.missedFromStatus
         ? { fromStatus: r.check.missedFromStatus, reason: r.check.missedReason, byName: r.check.missedByName, at: r.check.missedMarkedAt }

@@ -174,7 +174,9 @@ export const DetailedRecords: React.FC<{ checks: QualityCheck[]; onOpen: (id: st
               : c.result === 'EXCUSED'
                 ? c.leaveExcuse
                   ? `Excused: ${c.leaveExcuse.typeName} approved`
-                  : 'Excused: machine breakdown approved'
+                  : c.notNeeded
+                    ? 'Not counted: White Viscosity not needed for this item or machine'
+                    : 'Excused: machine breakdown approved'
                 : null
           return (
             <Row

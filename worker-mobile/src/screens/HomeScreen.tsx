@@ -312,7 +312,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                         onPress={() => onStartCheck?.(c.id)}
                         className="min-h-[72px] flex-row items-center py-3 pl-4 pr-3 active:bg-subtle"
                       >
-                        <View className="mr-3 h-3 w-3 rounded-full bg-due" />
+                        <View className={`mr-3 h-3 w-3 rounded-full ${c.reminderOnly && c.status === 'PENDING' ? 'bg-line-strong' : 'bg-due'}`} />
                         <View className="flex-1">
                           <View className="flex-row items-center gap-2">
                             <View
@@ -328,8 +328,12 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                               {c.activityName}{c.machineName ? ` · ${c.machineName}` : ''}
                             </Text>
                           </View>
-                          <Text className="mt-0.5 text-[14px] text-due" numberOfLines={1}>
-                            Due now · until {formatTime(c.windowEndsAt)}
+                          <Text className={`mt-0.5 text-[14px] ${c.reminderOnly && c.status === 'PENDING' ? 'text-ink-muted' : 'text-due'}`} numberOfLines={1}>
+                            {!c.reminderOnly
+                              ? `Due now · until ${formatTime(c.windowEndsAt)}`
+                              : c.status === 'PENDING'
+                                ? `Reminder ${formatTime(c.scheduledAt)} · any time`
+                                : 'Any time · do it now'}
                             {c.departmentName ? ` · ${c.departmentName}` : ''}
                           </Text>
                         </View>

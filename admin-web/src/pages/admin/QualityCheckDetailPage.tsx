@@ -43,6 +43,7 @@ function evidenceGroups(check: QualityCheck): { key: string; label?: string; med
 
 /** The one-line answer at the top of the page, and its colours. */
 function verdictOf(check: QualityCheck, failCount: number): { title: string; cls: string } {
+  if (check.notNeeded) return { title: 'Not applicable: not counted', cls: 'bg-subtle text-ink' }
   if (check.status === 'EXCUSED') return { title: 'Excused', cls: 'bg-subtle text-ink' }
   if (check.status === 'MISSED') return { title: 'Missed', cls: 'bg-pw-ink text-white' }
   if (failCount > 0) return { title: `${failCount} ${failCount === 1 ? 'reading' : 'readings'} outside limits`, cls: 'bg-pw-pink text-white' }

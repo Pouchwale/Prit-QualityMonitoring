@@ -209,19 +209,19 @@ export const spokenMachineName = (name: string) =>
  * check's own window (due until it is missed), so it follows the configured grace period.
  */
 export function voiceMessage(
-  check: { module?: 'IPQC' | 'QC'; activityName?: string; parameterNames?: string[]; itemCode?: string | null; machineName?: string | null; minutes: number },
+  check: { module?: 'IPQC' | 'QC'; activityName?: string; parameterNames?: string[]; itemCode?: string | null; machineName?: string | null; /** Null: a reminder, with no time limit. */ minutes: number | null },
   language: VoiceLanguage = 'en'
 ) {
   const mod = check.module ?? 'IPQC'
-  const minutes = Math.max(1, Math.round(check.minutes))
+  const minutes = check.minutes === null ? null : Math.max(1, Math.round(check.minutes))
   const act = check.activityName ? check.activityName : `${mod} Check`
   if (language === 'hi') {
-    return `${mod} चेक का समय हो गया है (${act})। क्वालिटी चेक पूरा करें। इसे पूरा करने के लिए आपके पास ${minutes} मिनट हैं।`
+    return `${mod} चेक का समय हो गया है (${act})। क्वालिटी चेक पूरा करें।${minutes === null ? '' : ` इसे पूरा करने के लिए आपके पास ${minutes} मिनट हैं।`}`
   }
   if (language === 'gu') {
-    return `${mod} ચેકનો સમય થઈ ગયો છે (${act}). ક્વોલિટી ચેક પૂરો કરો. આ તપાસ પૂરી કરવા માટે તમારી પાસે ${minutes} મિનિટ છે.`
+    return `${mod} ચેકનો સમય થઈ ગયો છે (${act}). ક્વોલિટી ચેક પૂરો કરો.${minutes === null ? '' : ` આ તપાસ પૂરી કરવા માટે તમારી પાસે ${minutes} મિનિટ છે.`}`
   }
-  return `${mod} Check is due. Please complete the quality check. You have ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} to complete this check.`
+  return `${mod} Check is due. Please complete the quality check.${minutes === null ? '' : ` You have ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} to complete this check.`}`
 }
 
 /** What the phone says for a round (services/rounds.ts): one alert for all its machines. */
@@ -280,6 +280,7 @@ export async function notifyDueChecks() {
       machineName: machines.name,
       activityName: activities.name,
       activityModule: activities.module,
+      reminderOnly: activities.reminderOnly,
       checkModule: qualityChecks.module,
       kind: qualityChecks.kind,
       parameterIds: qualityChecks.parameterIds,
@@ -385,17 +386,18 @@ export async function notifyDueChecks() {
   // phone say each check once, however often the notification is delivered or handled.
   const voiceData = (check: (typeof due)[number], language: VoiceLanguage) => {
     const mod = (check.checkModule ?? check.activityModule ?? 'IPQC') as 'IPQC' | 'QC'
+    const minutes = (check.windowEndsAt.getTime() - check.scheduledAt.getTime()) / 60_000
     const facts = {
       module: mod,
       activityName: check.activityName,
       parameterNames: (check.parameterIds ?? []).map((id) => names.get(id) ?? ''),
       itemCode: check.itemCode,
       machineName: check.machineName,
-      minutes: (check.windowEndsAt.getTime() - check.scheduledAt.getTime()) / 60_000
+      minutes: check.reminderOnly ? null : minutes
     }
     const round = roundText(check)
     if (round) {
-      const said = { ...round, minutes: facts.minutes }
+      const said = { ...round, minutes }
       return { ...voicePayload(roundVoiceMessage(said, 'en'), roundVoiceMessage(said, language), language), voiceId: `${roundOf(check)}` }
     }
     // English first: it is what a phone without a Hindi/Gujarati voice speaks instead.

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Quality Monitoring",
     "slug": "quality-worker",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -22,7 +22,7 @@
         "android.permission.CAMERA"
       ],
       "package": "com.pouchwale.qualityworker",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#7F3D40"

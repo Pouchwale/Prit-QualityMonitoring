@@ -1,4 +1,5 @@
-export type StorageCategory = 'quality-checks' | 'exceptions'
+/** 'registration': the Registration check's photos and videos (every 10 minutes), a folder that can be on another drive. */
+export type StorageCategory = 'quality-checks' | 'exceptions' | 'registration'
 
 export interface StoredFile {
   /** Storage-relative path saved in the database. */

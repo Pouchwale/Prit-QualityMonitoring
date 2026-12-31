@@ -72,6 +72,8 @@ export interface CheckSummary {
   module?: 'IPQC' | 'QC'
   scheduledAt: string
   windowEndsAt: string
+  /** Done any time in the shift; scheduledAt is only the next reminder (never Missed). */
+  reminderOnly?: boolean
   status: QualityCheckStatus
   /** Overall result: Completed, Missed, Exception or Excused; null while the check is still open. */
   result: 'COMPLETED' | 'MISSED' | 'EXCEPTION' | 'EXCUSED' | null
@@ -100,6 +102,8 @@ export interface CheckSummary {
   breakdown?: CheckBreakdown | null
   /** EXCUSED checks: the approved Late Entry / Early Exit that excused it. */
   leaveExcuse?: CheckLeaveExcuse | null
+  /** EXCUSED because White Viscosity is not needed on that machine or item: counted nowhere. */
+  notNeeded?: boolean
 }
 
 /** The approved Late Entry / Early Exit that excused a check. */
@@ -303,12 +307,10 @@ export interface FormParameter {
   naItemCodes?: string[] | null
   /** The parameter's photo is still required when it is marked Not Applicable. */
   naNeedsPhoto?: boolean
-  /** Left out of the form once every Item Code starts with one of these (IPQC Viscosity: FGLA, FGSL); the server records it as Not Applicable. */
+  /** Not applicable on the form once every Item Code starts with one of these (IPQC Viscosity: FGLA, FGSL); the server records it as Not Applicable. */
   skipItemCodes?: string[] | null
-  /** When skipped, its photo is still asked (it is the check's only reading). */
-  skipKeepsPhoto?: boolean
-  /** Set on the phone: skipped by the Item Code, only its photo is taken (no reading). */
-  photoOnly?: boolean
+  /** Not needed on these machines (White Viscosity switched off there); the server records it as Not Applicable. */
+  skipMachineIds?: string[] | null
   appliesWhen: AppliesWhen
   /** False when the parameter only counts during a job and no job is running: it is auto N/A. */
   applicable: boolean

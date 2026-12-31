@@ -17,10 +17,13 @@ import {
 import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from '../lib/loginLimiter'
 import { chosenShiftWindow, offShiftMessage, recordShiftLogin, recordShiftLogout, shiftChoices, signInWindow, type SignInWindow } from '../services/workerShifts'
 import { applyShiftChoice } from '../services/shiftChoice'
+import { machinePrompt, saveMachinePick } from '../services/machineLock'
+import { prepareChecks } from '../services/checkGenerator'
 import { HttpError, notFound } from '../lib/http'
 import { audit } from '../lib/audit'
 import { loadAccess } from '../lib/permissions'
 import { masterLinkForLogin, verifyMasterLogin } from '../services/masterLogin'
+import { AIRPLANE_MODE_OFF, getAirplaneRule } from '../services/airplaneRule'
 
 export const authRouter = Router()
 
@@ -66,6 +69,11 @@ export async function loadProfile(userId: string) {
   return { ...row, ...(await loadAccess(row.id, row.role)) }
 }
 
+/** What the phone app must know before anyone signs in: whether workers need airplane mode on. */
+authRouter.get('/app-rules', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ airplaneMode: (await getAirplaneRule()).enabled })
+})
 
 authRouter.post('/login', async (req, res) => {
   const body = z
@@ -77,7 +85,13 @@ authRouter.post('/login', async (req, res) => {
       /** This app can show the shift picker. Older apps leave it out and sign in on the worker's shift. */
       askShift: z.boolean().optional(),
       /** The shift the worker chose from the picker. */
-      shiftId: z.string().uuid().optional()
+      shiftId: z.string().uuid().optional(),
+      /** This app can show the machine picker (IPQC). Older apps leave it out: the first check decides the machine. */
+      askMachine: z.boolean().optional(),
+      /** The printing machine the IPQC worker chose for this shift. */
+      machineId: z.string().uuid().optional(),
+      /** The phone's airplane mode; left out by phones and browsers that cannot read it. */
+      airplaneMode: z.boolean().optional()
     })
     .parse(req.body)
 
@@ -121,6 +135,10 @@ authRouter.post('/login', async (req, res) => {
     throw new HttpError(403, 'This account cannot use the admin panel')
   }
 
+  if (user.role === 'WORKER' && body.airplaneMode === false && (await getAirplaneRule()).enabled) {
+    throw new HttpError(403, 'Turn on Airplane mode to sign in. Keep Wi-Fi on.', AIRPLANE_MODE_OFF)
+  }
+
   const app: ClientApp = body.app === 'admin' ? 'web' : 'mobile'
 
   const now = new Date()
@@ -143,7 +161,6 @@ authRouter.post('/login', async (req, res) => {
     if (choices && body.shiftId) {
       chosenWindow = choices.shifts.some((s) => s.id === body.shiftId) ? await chosenShiftWindow(user.id, body.shiftId, now) : null
       if (!chosenWindow) throw new HttpError(409, 'That shift cannot be chosen now. Please choose another.', 'SHIFT_NOT_OPEN')
-      await applyShiftChoice(req, user, body.shiftId)
     }
   }
 
@@ -153,11 +170,30 @@ authRouter.post('/login', async (req, res) => {
   if (shiftWindow.kind === 'off') throw new HttpError(403, offShiftMessage(shiftWindow), 'SHIFT_NOT_STARTED')
   const shiftBlock = shiftWindow.kind === 'on' ? shiftWindow.block : null
 
+  // An IPQC worker then chooses the printing machine of this shift (services/machineLock.ts), before
+  // anything is saved, so going back to the shift list changes nothing.
+  let machine: { id: string; name: string } | null = null
+  if (user.role === 'WORKER' && app === 'mobile' && shiftBlock && (body.askMachine || body.machineId)) {
+    const prompt = await machinePrompt(user.id, shiftBlock.start, now)
+    if (prompt && !body.machineId) return res.json({ needsMachine: true, ...prompt })
+    if (prompt) {
+      machine = prompt.machines.find((m) => m.id === body.machineId) ?? null
+      if (!machine) throw new HttpError(409, 'That machine cannot be chosen now. Please choose another.', 'MACHINE_NOT_OPEN')
+    }
+  }
+  if (chosenWindow) await applyShiftChoice(req, user, body.shiftId!)
+
   await db.update(users).set({ lastLoginAt: now }).where(eq(users.id, user.id))
   const shiftLogin = shiftBlock ? await recordShiftLogin(user.id, shiftBlock, now) : null
+  if (shiftBlock && machine) {
+    await saveMachinePick(user.id, shiftBlock.start, machine.id, now)
+    // The tasks follow the machine at once, so the first list the worker sees is right.
+    await prepareChecks().catch((err) => console.error('Preparing the checks after a machine choice failed; the scheduler will retry.', err))
+  }
   await audit(req, 'LOGIN', 'User', user.id, {
     newValue: {
       app: body.app,
+      ...(machine ? { machine: machine.name } : {}),
       ...(shiftBlock ? { shift: shiftBlock.shiftName, shiftStart: shiftBlock.start, autoLogoutAt: shiftBlock.end } : {})
     }
   })

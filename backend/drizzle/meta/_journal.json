@@ -540,6 +540,20 @@
       "when": 1798372020472,
       "tag": "0076_roll_check",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0077_ipqc_machine_at_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798686400000,
+      "tag": "0078_print_check_reminder_registration",
+      "breakpoints": true
     }
   ]
 }

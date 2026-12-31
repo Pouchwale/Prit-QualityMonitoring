@@ -190,18 +190,22 @@ try {
   const mixed = await submit(fourth.id, 'FGLA1, FGPO2', colorReg)
   check('FGLA + FGPO together: refused (different departments or viscosity needed)', mixed.status === 400, mixed.json)
 
-  // The separate White Viscosity check: on FGLA / FGSL no reading, but its one photo is still asked.
+  // The separate White Viscosity check: on FGLA / FGSL no reading and no photo, and it is counted nowhere.
   const wv = await newCheck(whiteCheck.id)
   const wvForm = await call('GET', `/checks/${wv.id}`)
-  check('White Viscosity check: the form keeps the photo when skipped', wvForm.json?.parameters?.[0]?.skipKeepsPhoto === true, wvForm.json?.parameters?.[0])
-  check('Printing check: the photo is not kept (other readings have photos)', byName['White Viscosity']?.skipKeepsPhoto === false)
+  check('White Viscosity check: no photo when skipped', wvForm.json?.parameters?.[0]?.skipKeepsPhoto === false, wvForm.json?.parameters?.[0])
+  const pouch1 = await submit(wv.id, 'FGPO321', [{ parameterId: viscosity.id, value: '20' }])
+  check('White Viscosity check, FGPO without the photo: refused', pouch1.status === 400 && /White Viscosity photo/.test(pouch1.json?.error ?? pouch1.json?.message ?? ''), pouch1.json)
   const noPhoto = await submit(wv.id, 'FGLA321', [])
-  check('White Viscosity check, FGLA without the photo: refused', noPhoto.status === 400 && /White Viscosity photo/.test(noPhoto.json?.error ?? noPhoto.json?.message ?? ''), noPhoto.json)
-  const withPhoto = await submit(wv.id, 'FGLA321', [], viscosity.id)
   const d = await saved(wv.id)
-  check('White Viscosity check, FGLA with the photo: Completed, reading Not Applicable', (withPhoto.status === 200 || withPhoto.status === 201) && d['White Viscosity']?.notApplicable === true, withPhoto.json)
+  check('White Viscosity check, FGLA without a photo: saved Not Applicable', noPhoto.status === 200 && d['White Viscosity']?.notApplicable === true, noPhoto.json)
   const [row] = await db.select().from(qualityChecks).where(eq(qualityChecks.id, wv.id))
-  check('White Viscosity check: status Completed', row.status === 'COMPLETED', row.status)
+  check('White Viscosity check: Excused, counted nowhere', row.status === 'EXCUSED', row.status)
+  // An older app still sends the photo.
+  const old = await newCheck(whiteCheck.id)
+  await db.update(qualityChecks).set({ status: 'IN_PROGRESS' }).where(eq(qualityChecks.id, old.id))
+  const withPhoto = await submit(old.id, 'FGLA321', [], viscosity.id)
+  check('White Viscosity check, FGLA with a photo (older app): accepted', withPhoto.status === 200, withPhoto.json)
 } finally {
   server.close()
   await pool.end()

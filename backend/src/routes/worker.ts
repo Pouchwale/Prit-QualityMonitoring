@@ -25,7 +25,7 @@ import {
   users,
 } from '../db/schema'
 import { byShiftName } from '../lib/shiftOrder'
-import { exceptionDetailsError, idParam, itemCodesMatch, readingText, validItemCode, validReading, VISCOSITY_NA_ITEM_CODES, VISCOSITY_SKIPPED_REASON, viscosityNaRule } from '../lib/validate'
+import { exceptionDetailsError, idParam, itemCodesMatch, readingText, validItemCode, validReading, VISCOSITY_MACHINE_REASON, VISCOSITY_NA_ITEM_CODES, VISCOSITY_SKIPPED_REASON, viscosityNaRule } from '../lib/validate'
 import { badRequest, conflict, forbidden, notFound } from '../lib/http'
 import { requireModule } from '../lib/permissions'
 import { audit } from '../lib/audit'
@@ -90,6 +90,7 @@ import { shiftAt } from '../services/shiftTime'
 import { loadProfile } from './auth'
 import { webPushPublicKey } from '../services/webPush'
 import { lockedMachine } from '../services/machineLock'
+import { clearUnneededViscosity, viscosityOffMachines } from '../services/viscosityRule'
 import { machineClosureOn, machineClosuresOn, type MachineClosure } from '../services/machineDays'
 import { onDutyDays, ownWeeklyOffWorkers } from '../services/dayOffs'
 import { workerDayPlans } from '../services/leave'
@@ -206,14 +207,18 @@ export async function workableMachineIds(userId: string): Promise<string[]> {
   return rows.map((r) => r.id)
 }
 
-function openState(check: { status: CheckDto['status']; scheduledAt: Date; leaveExcuse?: CheckDto['leaveExcuse']; markedMissed?: CheckDto['markedMissed'] }): { canSubmit: boolean; message: string | null } {
+/** The Registration check: its photos and videos have their own folder, which the plant keeps on the D: drive. */
+const REGISTRATION_CODE = 'POUCH-REGISTRATION-IPQC'
+
+function openState(check: { status: CheckDto['status']; scheduledAt: Date; leaveExcuse?: CheckDto['leaveExcuse']; markedMissed?: CheckDto['markedMissed']; notNeeded?: boolean; reminderOpensAt?: Date | null }): { canSubmit: boolean; message: string | null } {
   switch (check.status) {
     case 'DUE':
     case 'IN_PROGRESS':
       return { canSubmit: true, message: null }
     case 'PENDING': {
       // Time lock (services/checkLock.ts): a check opens at its scheduled time, never before.
-      const opensAt = new Date(check.scheduledAt)
+      // A reminder-only check opens one interval earlier: any time, the alert only reminds.
+      const opensAt = check.reminderOpensAt ?? new Date(check.scheduledAt)
       return Date.now() >= opensAt.getTime()
         ? { canSubmit: true, message: null }
         : { canSubmit: false, message: checkLockedMessage(opensAt) }
@@ -228,6 +233,7 @@ function openState(check: { status: CheckDto['status']; scheduledAt: Date; leave
         message: check.markedMissed ? `Marked as missed by the Super Admin: ${check.markedMissed.reason}` : 'This check was missed. The time window is over.'
       }
     case 'EXCUSED':
+      if (check.notNeeded) return { canSubmit: false, message: 'White Viscosity is not needed here, so this check is not counted.' }
       return { canSubmit: false, message: check.leaveExcuse ? `This check was excused: your ${check.leaveExcuse.typeName} was approved.` : 'This check was excused: the machine breakdown was approved.' }
   }
 }
@@ -247,6 +253,8 @@ function summary(check: CheckDto) {
     module: check.module ?? 'IPQC',
     scheduledAt: check.scheduledAt,
     windowEndsAt: check.windowEndsAt,
+    /** Done any time in the shift; scheduledAt is only the next reminder. */
+    reminderOnly: !!check.reminderOpensAt,
     status: check.status,
     result: check.result,
     itemCode: check.itemCode,
@@ -259,6 +267,8 @@ function summary(check: CheckDto) {
     submittedAt: check.submittedAt,
     /** Submitted, then marked as missed by the Super Admin: why (null otherwise). */
     missedReason: check.markedMissed?.reason ?? null,
+    /** White Viscosity the machine or the item did not need: counted nowhere. */
+    notNeeded: check.notNeeded,
     ...openState(check)
   }
 }
@@ -1178,7 +1188,8 @@ workerRouter.get('/checks/today', async (req, res) => {
   const today = startOfDay(new Date())
   await prepareChecksForRead()
   // Tasks excused by an approved Late Entry / Early Exit are removed from the worker's list (kept for the record).
-  const scope = and(await workerScope(req.user!.id), isNull(qualityChecks.leaveRequestId))!
+  // White Viscosity that was not needed is no task of theirs either (excused without a breakdown).
+  const scope = and(await workerScope(req.user!.id), isNull(qualityChecks.leaveRequestId), or(ne(qualityChecks.status, 'EXCUSED'), isNotNull(qualityChecks.breakdownId)))!
   // A night shift belongs to the day it started, the same as the score (checkDayAt): its checks after
   // midnight stay on that day. While that night run is still going (or one of its checks is still
   // open), "today" is the day it started, so the worker sees the whole night.
@@ -1400,6 +1411,10 @@ workerRouter.get('/checks/:id', async (req, res) => {
   // IPQC: the machine this worker is on this shift; it is the only one offered (services/machineLock.ts).
   const own = !check.machineId && check.module === 'IPQC' ? await lockedMachine(req.user!.id) : null
   const onMachine = own && machineRows.some((m) => m.id === own.id) ? own : null
+  // White Viscosity on a machine that has none: not on the form; saved as Not Applicable on submit.
+  const offMachines = await viscosityOffMachines()
+  const formMachineId = check.machineId ?? onMachine?.id
+  const viscosityOff = !!formMachineId && offMachines.has(formMachineId)
   res.json({
     check: summary(check),
     machines: onMachine ? [onMachine] : machineRows,
@@ -1419,7 +1434,7 @@ workerRouter.get('/checks/:id', async (req, res) => {
       requireJobNo: activity.requireJobNo,
       allowManual: activity.allowManual
     },
-    parameters: params.map((p) => ({
+    parameters: params.filter((p) => !(viscosityOff && viscosityNaRule(p.name, check.module))).map((p) => ({
       ...p,
       rule: ruleText(p),
       /** False for a "only while a job is running" parameter when no job runs: it is auto N/A. */
@@ -1431,8 +1446,10 @@ workerRouter.get('/checks/:id', async (req, res) => {
       naNeedsPhoto: p.allowNa && viscosityNaRule(p.name, check.module),
       /** Left out of the form when every Item Code starts with one of these (IPQC Viscosity: FGLA, FGSL); null: never. */
       skipItemCodes: viscosityNaRule(p.name, check.module) ? VISCOSITY_NA_ITEM_CODES : null,
-      /** When skipped, its photo is still asked: it is the check's only reading (the White Viscosity check). */
-      skipKeepsPhoto: viscosityNaRule(p.name, check.module) && params.length === 1
+      /** Shown as Not Applicable on these machines (White Viscosity switched off there), when the machine is chosen on the form. */
+      skipMachineIds: viscosityNaRule(p.name, check.module) ? [...offMachines] : null,
+      /** Older apps: whether a skipped parameter's photo is still asked. It never is. */
+      skipKeepsPhoto: false
     })),
     naReasons,
     job,
@@ -1668,6 +1685,16 @@ workerRouter.post('/checks/:id/submit', submitUpload, withStagedFiles, async (re
     // A check the worker started manually (Manual Start, Click Image) does not ask for the PO No.
     if (activity.requireJobNo && check.submissionType !== 'MANUAL' && !jobNo) missing.push('PO No.')
 
+    // White Viscosity is not needed on a Label / Sleeve item (FGLA, FGSL) nor on a machine where it is off.
+    const isViscosity = (name: string) => viscosityNaRule(name, check.module ?? activity.module)
+    const viscositySkipped = itemCodesMatch(itemCode, VISCOSITY_NA_ITEM_CODES)
+      ? VISCOSITY_SKIPPED_REASON
+      : machineId && (await viscosityOffMachines()).has(machineId)
+        ? VISCOSITY_MACHINE_REASON
+        : null
+    // A check that asks for nothing else (the White Viscosity check) is then not needed: counted nowhere.
+    const notNeeded = !!viscositySkipped && check.kind === 'SCHEDULED' && params.length > 0 && params.every((p) => isViscosity(p.name))
+
     const submitted = new Map(body.values.map((v) => [v.parameterId, v]))
     const valueRows: (typeof qualityCheckValues.$inferInsert)[] = []
     const evidence: EvidenceInput[] = []
@@ -1693,15 +1720,11 @@ workerRouter.post('/checks/:id/submit', submitUpload, withStagedFiles, async (re
         continue
       }
 
-      if (viscosityNaRule(p.name, check.module ?? activity.module) && itemCodesMatch(itemCode, VISCOSITY_NA_ITEM_CODES)) {
-        // Label / Sleeve item: no White Viscosity. Not Applicable (an older app's reading is ignored); its
-        // photo is still asked when it is the check's only reading (the White Viscosity check).
-        if (params.length === 1) {
-          const photo = evidenceFor(`photo:${p.id}`, `${p.name} photo`)
-          if (photo) evidence.push(photo)
-          else if (p.requirePhoto) missingMedia.push(`${p.name} photo`)
-        }
-        valueRows.push({ ...base, ...notApplicableValue(VISCOSITY_SKIPPED_REASON, null) })
+      if (viscositySkipped && isViscosity(p.name)) {
+        // Not Applicable without a photo; an older app's reading is ignored, a photo it sends is kept.
+        const photo = evidenceFor(`photo:${p.id}`, `${p.name} photo`)
+        if (photo) evidence.push(photo)
+        valueRows.push({ ...base, ...notApplicableValue(viscositySkipped, null) })
         continue
       }
 
@@ -1756,17 +1779,17 @@ workerRouter.post('/checks/:id/submit', submitUpload, withStagedFiles, async (re
     // Overall check evidence (the legacy `photo` / `video` fields).
     const overallPhoto = evidenceFor('photo', 'Photo')
     const overallVideo = evidenceFor('video', 'Video')
-    if (activity.requirePhoto && !overallPhoto) throw badRequest('Please take a photo')
-    if (activity.requireVideo && !overallVideo) throw badRequest('Please record a video')
+    if (activity.requirePhoto && !overallPhoto && !notNeeded) throw badRequest('Please take a photo')
+    if (activity.requireVideo && !overallVideo && !notNeeded) throw badRequest('Please record a video')
     if (overallPhoto) evidence.push(overallPhoto)
     if (overallVideo) evidence.push(overallVideo)
 
-    stored = await storeEvidence(evidence, 'quality-checks')
+    stored = await storeEvidence(evidence, activity.code === REGISTRATION_CODE ? 'registration' : 'quality-checks')
 
     // A submitted check is Completed. Readings outside limits stay recorded as FAIL on the
     // reading; a Not Applicable parameter is never a failure.
     const failed = valueRows.some((v) => v.result === 'FAIL')
-    const status = 'COMPLETED'
+    const status = notNeeded ? 'EXCUSED' : 'COMPLETED'
     const submittedAt = new Date()
     const submissionType = check.submissionType ?? 'NOTIFICATION'
     let nextDueAt: Date | null = null
@@ -1779,12 +1802,13 @@ workerRouter.post('/checks/:id/submit', submitUpload, withStagedFiles, async (re
         .set({
           machineId,
           status,
-          overallResult: failed ? 'FAIL' : 'PASS',
+          overallResult: notNeeded ? null : failed ? 'FAIL' : 'PASS',
           itemCode: itemCode || null,
           jobNo: jobNo || null,
           jobId: job?.id ?? check.jobId ?? null,
           ...(itemDepartment ? { departmentId: itemDepartment.id } : {}),
           submissionType,
+          ...(check.scheduledAt > submittedAt ? { scheduledAt: submittedAt } : {}),
           submittedAt,
           submittedById: req.user!.id,
           workerId: check.workerId ?? req.user!.id,
@@ -1849,6 +1873,8 @@ workerRouter.post('/checks/:id/submit', submitUpload, withStagedFiles, async (re
       if (jobCompleted) await audit(req, 'END_JOB', 'Job', check.jobId!, { newValue: { jobNo: job?.jobNo, completedBy: 'Job End check' } })
     }
 
+    // This Item Code may end the need for White Viscosity: its waiting task goes at once.
+    if (check.module === 'IPQC') await clearUnneededViscosity().catch((err) => console.error('Clearing unneeded viscosity checks failed; the scheduler will retry.', err))
     // Create the next check straight away and record when it is really due.
     const settled = await settleNextDue({ id: checkId, scheduleId: check.scheduleId, machineId: check.machineId, activityId: check.activityId })
 
@@ -1941,6 +1967,18 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
       ? 'PO No. / Item Code is required for an Exception.'
       : null
     if (missingDetails) throw badRequest(missingDetails)
+    // White Viscosity is not needed for this item or machine: never an exception. The White Viscosity
+    // check is counted nowhere; any other check is done without the reading.
+    const viscositySkipped = itemCodesMatch(itemCode, VISCOSITY_NA_ITEM_CODES)
+      ? VISCOSITY_SKIPPED_REASON
+      : machineId && (await viscosityOffMachines()).has(machineId)
+        ? VISCOSITY_MACHINE_REASON
+        : null
+    const params = check.module === 'IPQC' && viscositySkipped ? await formParameters(check.activityId, check.parameterIds) : []
+    const notNeeded = check.kind === 'SCHEDULED' && params.length > 0 && params.every((p) => viscosityNaRule(p.name, check.module))
+    if (viscositySkipped && !notNeeded && viscosityNaRule(body.reason, check.module)) {
+      throw badRequest('White Viscosity is not needed for this item or machine. Do the check without it.')
+    }
     // A stopped or under-maintenance machine is often the reason for the exception, so only a
     // machine switched off in Machines is refused, never one whose status is Maintenance or Idle.
     if (machineId) {
@@ -1958,11 +1996,11 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
     const sent = filesByField(files)
     const photo = sent.get('photo')
     const video = sent.get('video')
-    if (reason.photoEvidence === 'REQUIRED' && !photo) throw badRequest('Please take a photo')
-    if (reason.videoEvidence === 'REQUIRED' && !video) throw badRequest('Please record a video')
+    if (reason.photoEvidence === 'REQUIRED' && !photo && !notNeeded) throw badRequest('Please take a photo')
+    if (reason.videoEvidence === 'REQUIRED' && !video && !notNeeded) throw badRequest('Please record a video')
 
     stored = await storeEvidence(
-      [
+      notNeeded ? [] : [
         ...(photo ? [{ file: photo, kind: 'PHOTO' as const, capturedAt: body.photoCapturedAt }] : []),
         ...(video ? [{ file: video, kind: 'VIDEO' as const, capturedAt: body.videoCapturedAt, durationSeconds: body.videoDurationSeconds }] : [])
       ],
@@ -1973,7 +2011,9 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
       const updated = await tx
         .update(qualityChecks)
         .set({
-          status: 'EXCEPTION',
+          status: notNeeded ? 'EXCUSED' : 'EXCEPTION',
+          // Sent before its reminder: the time it was done.
+          ...(check.scheduledAt > new Date() ? { scheduledAt: new Date() } : {}),
           overallResult: null,
           submittedAt: new Date(),
           submittedById: req.user!.id,
@@ -1987,6 +2027,13 @@ workerRouter.post('/checks/:id/exception', evidenceUpload, withStagedFiles, asyn
         .where(and(eq(qualityChecks.id, checkId), inArray(qualityChecks.status, ['PENDING', 'DUE', 'IN_PROGRESS'])))
         .returning({ id: qualityChecks.id })
       if (!updated.length) throw conflict('This check was already submitted')
+      if (notNeeded) {
+        await tx.insert(qualityCheckValues).values(
+          params.map((p, i) => ({ checkId, parameterId: p.id, parameterName: p.name, parameterType: p.type, unit: p.unit, rule: ruleText(p), appliesWhen: p.appliesWhen, sortOrder: i, ...notApplicableValue(viscositySkipped!, null) }))
+        )
+        await audit(req, 'SUBMIT_CHECK', 'QualityCheck', check.code, { oldValue: { status: check.status }, newValue: { status: 'EXCUSED', itemCode, jobNo, notNeeded: viscositySkipped, triedReason: body.reason } }, tx)
+        return
+      }
 
       const [exception] = await tx
         .insert(checkExceptions)

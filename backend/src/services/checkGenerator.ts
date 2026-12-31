@@ -14,6 +14,7 @@ import { applyApprovedBreakdowns } from './breakdownWindow'
 import { nextDueAfter } from './checkLock'
 import { nextRoundAt, roundKeyOf, roundSlot } from './rounds'
 import { hasAccess, removeBlockedChecks } from './workerAccess'
+import { clearUnneededViscosity, loadViscosityStates, viscosityCheckTypes } from './viscosityRule'
 
 /**
  * The rolling scheduler: every schedule (machine + check type + shift) has **one open check at a
@@ -173,7 +174,7 @@ export async function planNextChecks(now = new Date()) {
   return planChecks(now, { ignoreOpen: true })
 }
 
-export async function planChecks(now: Date, options: { ignoreOpen?: boolean; markGenerated?: boolean } = {}) {
+export async function planChecks(now: Date, options: { ignoreOpen?: boolean; markGenerated?: boolean; scheduleIds?: string[] } = {}) {
   const rows = await db
     .select({
       schedule: schedules,
@@ -183,7 +184,8 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       activityGraceMinutes: activities.graceMinutes,
       activityScheduleGraceMinutes: activities.scheduleGraceMinutes,
       roundGroup: activities.roundGroup,
-      roundsFrom: activities.roundsFrom
+      roundsFrom: activities.roundsFrom,
+      reminderOnly: activities.reminderOnly
     })
     .from(schedules)
     .innerJoin(activities, eq(schedules.activityId, activities.id))
@@ -192,6 +194,7 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
     .leftJoin(users, eq(schedules.workerId, users.id))
     .where(
       and(
+        options.scheduleIds ? inArray(schedules.id, options.scheduleIds) : undefined,
         eq(schedules.isActive, true),
         eq(activities.isActive, true),
         or(isNull(schedules.shiftId), eq(shifts.isActive, true)),
@@ -278,9 +281,12 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
   const timeCuts = await approvedTimeCuts(null, addDays(startOfDay(now), -2), addDays(startOfDay(now), 10))
   // Workers whose department has its own weekly day off work on the plant's weekly off (services/dayOffs.ts).
   const ownWeekly = await ownWeeklyOffWorkers()
+  // White Viscosity: no task while the worker's machine or item does not need it (services/viscosityRule.ts).
+  const viscosityTypes = await viscosityCheckTypes()
+  const viscosityOf = await loadViscosityStates(rows.flatMap((r) => (r.schedule.workerId && viscosityTypes.has(r.schedule.activityId) ? [r.schedule.workerId] : [])), now)
 
   const inserts: (typeof qualityChecks.$inferInsert)[] = []
-  for (const { schedule, shift, activityDepartmentId, activityModule, activityGraceMinutes, activityScheduleGraceMinutes, roundGroup, roundsFrom } of rows) {
+  for (const { schedule, shift, activityDepartmentId, activityModule, activityGraceMinutes, activityScheduleGraceMinutes, roundGroup, roundsFrom, reminderOnly } of rows) {
     if (open.has(schedule.id)) continue
 
     const isWorkerSchedule = !!schedule.workerId
@@ -407,6 +413,13 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       // is created (so nothing is Missed) for the time it was off.
       if (nextDue.getTime() < accessSince) nextDue = new Date(accessSince)
 
+      // White Viscosity not needed now: no task, also not the next shift's, until it is needed again.
+      if (isWorkerSchedule && viscosityTypes.has(schedule.activityId)) {
+        const viscosity = viscosityOf(targetWorkerId!, occurrence.roundsStart, occurrence.end)
+        if (viscosity.off) break
+        if (viscosity.neededSince) nextDue = new Date(Math.max(nextDue.getTime(), Math.floor(viscosity.neededSince.getTime() / MINUTE) * MINUTE))
+      }
+
       // Back onto the round times after a late start (approved leave, access turned on), so this machine
       // joins the others' round and never makes one of its own.
       if (inRounds) nextDue = roundSlot(gridStart, interval, nextDue.getTime())
@@ -429,7 +442,8 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
         // Moved past a break into the shift's last minutes: no task.
         if (nextDue.getTime() > lastDue) break
         const missed = windowEndsAt < now
-        inserts.push({
+        // A reminder that is over is not a Missed check: on to the next one.
+        if (!(missed && reminderOnly)) inserts.push({
           code: makeCheckCode(nextDue),
           scheduleId: schedule.id,
           machineId: nextMachine(!missed),
@@ -468,11 +482,36 @@ export async function ensureChecksForDay(_day: Date) {
   await generateNextChecks()
 }
 
+/**
+ * Reminder-only check types (activities.reminderOnly) are never Missed: when a reminder's time is over,
+ * the same open check moves on to its next reminder, so a form the worker is filling in stays valid.
+ * The next time is the scheduler's own (breaks, leave, closed days, shift end). Returns how many moved.
+ */
+async function moveReminders(now: Date): Promise<number> {
+  const over = await db
+    .select({ id: qualityChecks.id, scheduleId: qualityChecks.scheduleId })
+    .from(qualityChecks)
+    .innerJoin(activities, eq(activities.id, qualityChecks.activityId))
+    .where(and(eq(activities.reminderOnly, true), inArray(qualityChecks.status, ['PENDING', 'DUE']), eq(qualityChecks.kind, 'SCHEDULED'), lt(qualityChecks.windowEndsAt, now)))
+  if (!over.length) return 0
+  const ids = over.flatMap((c) => (c.scheduleId ? [c.scheduleId] : []))
+  const next = new Map(ids.length ? (await planChecks(now, { ignoreOpen: true, scheduleIds: ids })).map((c) => [c.scheduleId, c]) : [])
+  for (const c of over) {
+    const stillOver = and(eq(qualityChecks.id, c.id), inArray(qualityChecks.status, ['PENDING', 'DUE']), lt(qualityChecks.windowEndsAt, now))
+    const plan = c.scheduleId ? next.get(c.scheduleId) : undefined
+    // No next reminder (schedule off, access off, long leave): the check goes; nothing is Missed.
+    if (plan) await db.update(qualityChecks).set({ ...plan, submissionType: null, notifiedAt: null }).where(stillOver)
+    else await db.delete(qualityChecks).where(stillOver)
+  }
+  return over.length
+}
+
 /** Moves open checks to DUE or MISSED based on the current time. Returns how many were missed. */
 async function updateStatuses(): Promise<number> {
   const now = new Date()
   // A worker's break first: their checks due or ending in it move to its end, so none is missed in it.
   await keepChecksOutOfBreaks(now)
+  await moveReminders(now)
   const missed = await db
     .update(qualityChecks)
     .set({ status: 'MISSED' })
@@ -534,6 +573,8 @@ async function runRefresh() {
   }
   // Checks in an approved machine breakdown period are excused before they could become Due or Missed.
   if (await applyApprovedBreakdowns()) invalidateCheckGeneration()
+  // White Viscosity tasks a worker's machine or item does not need, before they could become Due or Missed.
+  if (await clearUnneededViscosity()) invalidateCheckGeneration()
   // A check that has just been missed frees its schedule for the next one.
   if (await updateStatuses()) invalidateCheckGeneration()
 }

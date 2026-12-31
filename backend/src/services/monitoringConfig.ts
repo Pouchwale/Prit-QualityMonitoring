@@ -340,6 +340,7 @@ export interface OverviewCheckType {
   activityCode: string
   isActive: boolean
   allowManual: boolean
+  reminderOnly: boolean
   requireJobNo: boolean
   requirePhoto: boolean
   requireVideo: boolean
@@ -469,6 +470,7 @@ export async function monitoringOverview(): Promise<OverviewMachine[]> {
             activityCode: activity.code,
             isActive: activity.isActive,
             allowManual: activity.allowManual,
+            reminderOnly: activity.reminderOnly,
             requireJobNo: activity.requireJobNo,
             /** "Overall check photo/video", next to the per-parameter evidence rules below. */
             requirePhoto: activity.requirePhoto,

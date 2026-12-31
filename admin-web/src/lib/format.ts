@@ -145,8 +145,8 @@ export const RESULT_LABEL: Record<CheckResult, string> = {
   COMPLETED: 'Completed',
   MISSED: 'Missed',
   EXCEPTION: 'Exception',
-  // Approved machine breakdown: shown for audit, never counted (it is also a filter option).
-  EXCUSED: 'Excused (breakdown)'
+  // Approved breakdown or time off, or White Viscosity not needed: shown for audit, never counted (also a filter option).
+  EXCUSED: 'Excused'
 }
 
 export const RESULT_OPTIONS = (Object.keys(RESULT_LABEL) as CheckResult[]).map((r) => ({ value: r, label: RESULT_LABEL[r] }))

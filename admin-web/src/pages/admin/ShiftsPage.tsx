@@ -20,6 +20,8 @@ import { CodeChip, matchesStatus, type StatusTab } from '../../components/ui/Chi
 import { ShiftLoginSettingsCard } from './ShiftSignIn'
 import { WorkerBreaksCard } from './WorkerBreaks'
 import { WifiRuleCard } from './WifiRule'
+import { AirplaneRuleCard } from './AirplaneRule'
+import { MachineViscosityCard } from './MachineViscosity'
 
 interface FormState {
   name: string
@@ -454,6 +456,10 @@ export const ShiftsPage: React.FC = () => {
 
       {/* Shift Sign-In and Company Wi-Fi have their own permissions (Roles & Permissions). */}
       {can('shift_signin') && <ShiftLoginSettingsCard canEdit={can('shift_signin', 'edit')} />}
+
+      {can('shift_signin') && <AirplaneRuleCard canEdit={can('shift_signin', 'edit')} />}
+
+      {can('shift_signin') && <MachineViscosityCard canEdit={can('shift_signin', 'edit')} />}
 
       <WorkerBreaksCard />
 

@@ -13,6 +13,9 @@ import { denyActivation, isSuperAdmin } from '../lib/activation'
 import { invalidateCheckGeneration, removeUpcomingChecks } from '../services/checkGenerator'
 import { getShiftLoginSettings, saveShiftLoginSettings } from '../services/workerShifts'
 import { getWifiRule, saveWifiRule } from '../services/wifiRule'
+import { ipqcMachines } from '../services/machineLock'
+import { VISCOSITY_OFF_KEY, saveViscosityOffMachines, viscosityOffMachines } from '../services/viscosityRule'
+import { AIRPLANE_RULE_KEY, getAirplaneRule, saveAirplaneRule } from '../services/airplaneRule'
 
 export const shiftsRouter = Router()
 
@@ -137,6 +140,43 @@ shiftAccessRouter.put('/wifi-rule', requireModule('wifi_rule', 'edit'), async (r
   await saveWifiRule(next)
   await audit(req, 'UPDATE_WIFI_ALERT_RULE', 'Settings', 'wifiAlertRule', { oldValue: before, newValue: next })
   res.json(next)
+})
+
+/** Airplane mode rule for the workers' phones (services/airplaneRule.ts): part of Shift Sign-In. */
+shiftAccessRouter.get('/airplane-rule', requireModule('shift_signin', 'view'), async (_req, res) => {
+  res.json(await getAirplaneRule())
+})
+
+shiftAccessRouter.put('/airplane-rule', requireModule('shift_signin', 'edit'), async (req, res) => {
+  const next = z.object({ enabled: z.boolean() }).parse(req.body)
+  const before = await getAirplaneRule()
+  await saveAirplaneRule(next)
+  await audit(req, 'UPDATE_AIRPLANE_RULE', 'Settings', AIRPLANE_RULE_KEY, { oldValue: before, newValue: next })
+  res.json(next)
+})
+
+/** White Viscosity per printing machine (services/viscosityRule.ts): part of Shift Sign-In, like the machine choice. */
+async function viscosityMachines() {
+  const [list, off] = await Promise.all([ipqcMachines(), viscosityOffMachines()])
+  return list.map((m) => ({ id: m.id, name: m.name, viscosity: !off.has(m.id) }))
+}
+
+shiftAccessRouter.get('/viscosity-machines', requireModule('shift_signin', 'view'), async (_req, res) => {
+  res.json(await viscosityMachines())
+})
+
+shiftAccessRouter.put('/viscosity-machines', requireModule('shift_signin', 'edit'), async (req, res) => {
+  const { machineId, viscosity } = z.object({ machineId: z.uuid(), viscosity: z.boolean() }).parse(req.body)
+  const machine = (await ipqcMachines()).find((m) => m.id === machineId)
+  if (!machine) throw notFound('Machine')
+  const off = await viscosityOffMachines()
+  const before = !off.has(machineId)
+  if (viscosity) off.delete(machineId)
+  else off.add(machineId)
+  await saveViscosityOffMachines([...off])
+  await audit(req, 'UPDATE_MACHINE_VISCOSITY', 'Settings', VISCOSITY_OFF_KEY, { oldValue: { machine: machine.name, viscosity: before }, newValue: { machine: machine.name, viscosity } })
+  invalidateCheckGeneration()
+  res.json(await viscosityMachines())
 })
 
 shiftsRouter.get('/', async (_req, res) => {

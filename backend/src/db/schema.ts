@@ -294,6 +294,11 @@ export const activities = pgTable('activities', {
   requireJobNo: boolean('require_job_no').notNull().default(true),
   /** The worker may start this check from the machine screen without waiting for a notification. */
   allowManual: boolean('allow_manual').notNull().default(true),
+  /**
+   * The worker does this check any time in the shift; the alert only reminds them. It is never Missed:
+   * when a reminder's time is over, the same open check moves on to the next one (checkGenerator.ts).
+   */
+  reminderOnly: boolean('reminder_only').notNull().default(false),
   /** SHIFT: shift schedules create the checks. JOB: each job's start, interval and end checks. */
   monitoring: activityMonitoringEnum('monitoring').notNull().default('SHIFT'),
   /** Job interval checks stay open this long after they are due, then count as Missed. */
@@ -1082,6 +1087,10 @@ export const workerShiftLogins = pgTable(
     remindersSent: integer('reminders_sent').notNull().default(0),
     firstReminderAt: timestamp('first_reminder_at', { withTimezone: true }),
     lastReminderAt: timestamp('last_reminder_at', { withTimezone: true }),
+    /** IPQC: the printing machine picked at sign-in (services/machineLock.ts); null: none picked. */
+    machineId: uuid('machine_id').references((): AnyPgColumn => machines.id, { onDelete: 'set null' }),
+    /** When another machine was picked at a later sign-in of the same shift; null: picked once. */
+    machineSince: timestamp('machine_since', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
   },
   (t) => [

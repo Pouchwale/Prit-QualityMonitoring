@@ -201,7 +201,7 @@ export const HistoryDetailScreen: React.FC<Props> = ({ checkId, onClose }) => {
             {record.status === 'EXCUSED' ? (
               <View className="flex-row rounded-2xl bg-surface stamp-card px-4 py-3.5" accessibilityRole="summary">
                 <Icon name="construct-outline" size={20} color="muted" />
-                <Text className="ml-3 flex-1 text-[15px] leading-[21px] text-ink-secondary">{excusedNote(record.breakdown)}</Text>
+                <Text className="ml-3 flex-1 text-[15px] leading-[21px] text-ink-secondary">{record.notNeeded ? 'Not counted: White Viscosity is not needed for this item or machine.' : excusedNote(record.breakdown)}</Text>
               </View>
             ) : null}
 

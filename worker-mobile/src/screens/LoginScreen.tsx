@@ -3,7 +3,7 @@ import { View, Image, Pressable, TextInput } from 'react-native'
 import { Text } from '../components/ui/Text'
 import { KeyboardAwareScrollView } from '../utils/keyboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { canChangeServer, getApiUrl, ApiError, login, type ShiftPrompt } from '../services/api'
+import { AIRPLANE_MODE_OFF, canChangeServer, getApiUrl, ApiError, login, type MachinePrompt, type ShiftPrompt } from '../services/api'
 import { Profile } from '../types'
 import { Button } from '../components/ui/Button'
 import { FieldLabel } from '../components/ui/FieldLabel'
@@ -18,9 +18,11 @@ interface Props {
   onSignedIn: (profile: Profile) => void
   /** Why the worker is here, e.g. their shift ended (App.tsx). */
   notice?: string | null
+  /** The server refused a worker because the phone is not in airplane mode (App.tsx shows how to turn it on). */
+  onAirplaneModeOff: () => void
 }
 
-export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice }) => {
+export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice, onAirplaneModeOff }) => {
   const insets = useSafeAreaInsets()
   const [employeeId, setEmployeeId] = useState('')
   const [password, setPassword] = useState('')
@@ -39,9 +41,19 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
   const [shiftPrompt, setShiftPrompt] = useState<ShiftPrompt | null>(null)
   const [shiftId, setShiftId] = useState<string | null>(null)
 
-  /** Signed in, or the shift picker with the worker's last shift already chosen if it is open. */
-  const finish = (result: Profile | ShiftPrompt) => {
+  /** The shift is picked: an IPQC worker picks the printing machine they work on. */
+  const [machinePrompt, setMachinePrompt] = useState<MachinePrompt | null>(null)
+  const [machineId, setMachineId] = useState<string | null>(null)
+
+  /** Signed in, or the next picker (shift, machine) with the worker's last choice already chosen if it is open. */
+  const finish = (result: Profile | ShiftPrompt | MachinePrompt) => {
+    if ('needsMachine' in result) {
+      setMachinePrompt(result)
+      setMachineId(result.machines.some((m) => m.id === result.lastMachineId) ? result.lastMachineId : null)
+      return
+    }
     if (!('needsShift' in result)) return onSignedIn(result)
+    setMachinePrompt(null)
     setShiftPrompt(result)
     setShiftId(result.shifts.some((s) => s.id === result.currentShiftId && s.isOpen) ? result.currentShiftId : null)
   }
@@ -51,15 +63,32 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
       setError('Select the shift you are working.')
       return
     }
+    await pick(shiftId)
+  }
+
+  const submitMachine = async () => {
+    if (!machineId) {
+      setError('Select the machine you are working on.')
+      return
+    }
+    await pick(shiftPrompt ? (shiftId ?? undefined) : undefined, machineId)
+  }
+
+  const pick = async (shift?: string, machine?: string) => {
     setLoading(true)
     setError(null)
     try {
-      finish(await login(employeeId.trim(), password, shiftId))
+      finish(await login(employeeId.trim(), password, shift, machine))
     } catch (err) {
+      if (err instanceof ApiError && err.code === AIRPLANE_MODE_OFF) return onAirplaneModeOff()
       setError(err instanceof ApiError ? err.message : 'Could not sign in. Please try again.')
       // The shift closed while the picker was open: show the shifts open now.
       if (err instanceof ApiError && err.code === 'SHIFT_NOT_OPEN') {
         await login(employeeId.trim(), password).then(finish).catch(() => undefined)
+      }
+      // The machine was switched off meanwhile: show the machines open now.
+      if (err instanceof ApiError && err.code === 'MACHINE_NOT_OPEN') {
+        await login(employeeId.trim(), password, shift).then(finish).catch(() => undefined)
       }
     } finally {
       setLoading(false)
@@ -80,10 +109,78 @@ export const LoginScreen: React.FC<Props> = ({ onSignedIn, notice: sessionNotice
     } catch (err) {
       // Outside the worker's shift: the server says when they can sign in.
       if (err instanceof ApiError && err.code === 'SHIFT_NOT_STARTED') setInfo(err.message)
+      else if (err instanceof ApiError && err.code === AIRPLANE_MODE_OFF) onAirplaneModeOff()
       else setError(err instanceof ApiError ? err.message : 'Could not sign in. Please try again.')
     } finally {
       setLoading(false)
     }
+  }
+
+  if (machinePrompt) {
+    return (
+      <View className="flex-1 bg-pw-yellow">
+        <KeyboardAwareScrollView className="flex-1" contentContainerClassName="flex-grow justify-center px-6">
+          <View className="w-full max-w-[440px] self-center" style={{ paddingTop: insets.top + 32, paddingBottom: insets.bottom + 24 }}>
+            <Text className="font-display text-[44px] uppercase leading-[44px] text-ink" accessibilityRole="header">
+              Select your machine
+            </Text>
+            <Text className="mt-2 text-[17px] font-semibold leading-[22px] text-ink">Your checks will follow the machine you choose.</Text>
+
+            <View className="mt-7" accessibilityRole="radiogroup" accessibilityLabel="Machine">
+              <ListGroup>
+                {machinePrompt.machines.map((m) => {
+                  const selected = m.id === machineId
+                  const last = m.id === machinePrompt.lastMachineId
+                  return (
+                    <Pressable
+                      key={m.id}
+                      onPress={() => {
+                        setMachineId(m.id)
+                        setError(null)
+                      }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: selected }}
+                      accessibilityLabel={`${m.name}${m.noViscosity ? ', no viscosity' : ''}${last ? ', your last machine' : ''}`}
+                      className="min-h-[64px] flex-row items-center px-4 py-3 active:bg-subtle"
+                    >
+                      <RadioMark selected={selected} />
+                      <View className="ml-3 flex-1">
+                        <Text className={`text-[17px] text-ink ${selected ? 'font-semibold' : ''}`}>{m.name}</Text>
+                        {m.noViscosity ? <Text className="mt-0.5 text-[14px] text-ink-muted">No viscosity</Text> : null}
+                      </View>
+                      {last ? (
+                        <View className="rounded-full border-2 border-ink bg-pw-yellow px-2.5 py-0.5">
+                          <Text className="text-[12px] font-extrabold text-ink">Last machine</Text>
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  )
+                })}
+              </ListGroup>
+            </View>
+
+            {error ? (
+              <View className="mt-5 flex-row items-start rounded-xl border-2 border-ink bg-missed-bg px-3 py-2.5" accessibilityLiveRegion="polite">
+                <Icon name="alert-circle" size={18} color="missed" />
+                <Text className="ml-2 flex-1 text-[15px] leading-[20px] text-missed">{error}</Text>
+              </View>
+            ) : null}
+
+            <Button label="Start shift" onPress={submitMachine} loading={loading} className="mt-7" />
+            <Button
+              label="Back"
+              variant="secondary"
+              disabled={loading}
+              onPress={() => {
+                setMachinePrompt(null)
+                setError(null)
+              }}
+              className="mt-3"
+            />
+          </View>
+        </KeyboardAwareScrollView>
+      </View>
+    )
   }
 
   if (shiftPrompt) {

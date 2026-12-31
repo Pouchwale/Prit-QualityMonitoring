@@ -33,6 +33,7 @@ import {
 } from '../types'
 import { tokenStorage } from './storage'
 import { normalizeServerUrl } from './serverUrl'
+import { readAirplaneMode } from './airplane'
 import { chunkUploadAvailable, openChunks, sendChunk, type ChunkSource } from './chunks'
 
 export { normalizeServerUrl }
@@ -130,6 +131,20 @@ export class ApiError extends Error {
     public code?: string
   ) {
     super(message)
+  }
+}
+
+/** A worker's sign-in was refused because the phone is not in airplane mode (backend services/airplaneRule.ts). */
+export const AIRPLANE_MODE_OFF = 'AIRPLANE_MODE_OFF'
+
+/** Whether workers need airplane mode on (asked without a sign-in); null when the server does not say. */
+export async function getAirplaneRule(): Promise<boolean | null> {
+  try {
+    const res = await fetch(`${apiUrl}/api/auth/app-rules`, { headers: { Accept: 'application/json' }, cache: 'no-store' })
+    const body = res.ok ? await res.json() : null
+    return typeof body?.airplaneMode === 'boolean' ? body.airplaneMode : null
+  } catch {
+    return null
   }
 }
 
@@ -375,15 +390,23 @@ export interface ShiftPrompt {
   shifts: { id: string; name: string; startTime: string; endTime: string; isOpen: boolean; opensAt: string }[]
 }
 
-export async function login(employeeId: string, password: string, shiftId?: string): Promise<Profile | ShiftPrompt> {
+/** The shift is known and an IPQC worker now chooses the printing machine of this shift (no sign-in yet). */
+export interface MachinePrompt {
+  needsMachine: true
+  lastMachineId: string | null
+  machines: { id: string; name: string; noViscosity: boolean }[]
+}
+
+export async function login(employeeId: string, password: string, shiftId?: string, machineId?: string): Promise<Profile | ShiftPrompt | MachinePrompt> {
   // An earlier sign-out that could not reach the server is finished first, so it can never remove
   // this sign-in's alert registration afterwards.
   await finishPendingSignOut()
+  const airplaneMode = await readAirplaneMode()
   const res = await send('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     // One app for every role: the backend decides what this account may use.
-    body: JSON.stringify({ employeeId, password, app: 'mobile', askShift: true, ...(shiftId ? { shiftId } : {}) })
+    body: JSON.stringify({ employeeId, password, app: 'mobile', askShift: true, askMachine: true, ...(shiftId ? { shiftId } : {}), ...(machineId ? { machineId } : {}), ...(airplaneMode === null ? {} : { airplaneMode }) })
   })
   if (res.status === 429) {
     // Too many wrong passwords: the server's message says to wait.
@@ -394,6 +417,7 @@ export async function login(employeeId: string, password: string, shiftId?: stri
   if (!res.ok) throw await errorFrom(res)
   const data = await res.json()
   if (data.needsShift) return data as ShiftPrompt
+  if (data.needsMachine) return data as MachinePrompt
   await saveTokens(data)
   setRecentOwner(data.user)
   return data.user

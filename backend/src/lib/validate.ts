@@ -59,6 +59,8 @@ export const viscosityNaRule = (parameterName: string, module: string | null | u
  * Not Applicable with this reason, whatever an older app sends. Pouch items (FGPO) need the reading.
  */
 export const VISCOSITY_SKIPPED_REASON = 'Not needed for FGLA / FGSL items'
+/** The same on a machine whose White Viscosity is switched off (services/viscosityRule.ts). */
+export const VISCOSITY_MACHINE_REASON = 'Not used on this machine'
 
 /** Whether every Item Code starts with one of the prefixes (no Item Code: no). */
 export const itemCodesMatch = (itemCode: string | null | undefined, prefixes: string[]) => {

@@ -24,6 +24,8 @@ const input = z.object({
   requireJobNo: z.boolean().default(true),
   /** The worker may start this check from the machine screen. Left as it is when not sent. */
   allowManual: z.boolean().optional(),
+  /** Done any time, the alert only reminds, never Missed. Left as it is when not sent. */
+  reminderOnly: z.boolean().optional(),
   /** SHIFT: shift schedules create the checks. JOB: checked per job (start, intervals, end). Kept when not sent. */
   monitoring: z.enum(['SHIFT', 'JOB']).optional(),
   /** Job interval checks stay open this long after they are due. Kept when not sent. */

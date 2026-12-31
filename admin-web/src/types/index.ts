@@ -345,6 +345,8 @@ export interface Activity {
   requireJobNo: boolean
   /** Workers may start this check themselves, without waiting for a notification. */
   allowManual: boolean
+  /** Done any time in the shift: the alert only reminds, never Missed. */
+  reminderOnly: boolean
   /** SHIFT: shift schedules. JOB: checked per job (start, intervals, end). */
   monitoring: 'SHIFT' | 'JOB'
   /** Job interval checks count as Missed this long after they are due. */
@@ -523,6 +525,8 @@ export interface QualityCheck {
   breakdown?: CheckBreakdown | null
   /** EXCUSED checks: the approved Late Entry / Early Exit that covered them. */
   leaveExcuse?: CheckLeaveExcuse | null
+  /** EXCUSED because White Viscosity is not needed on that machine or item. */
+  notNeeded?: boolean
   /** Submitted, then marked as missed by the Super Admin: its earlier status, why, who and when. */
   markedMissed?: { fromStatus: 'COMPLETED' | 'EXCEPTION'; reason: string; byName: string | null; at: string } | null
   /** SCHEDULED (shift schedule) or a job check (older servers leave it out). */

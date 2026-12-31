@@ -87,30 +87,10 @@ const Card: React.FC<Props> = ({
       </View>
 
       {!p.applicable ? (
-        // "Only while a job is running" and no job: nothing to fill in, recorded as Not Applicable.
+        // Nothing to fill in, recorded as Not Applicable: no job running, or White Viscosity not needed.
         <View className="mt-3 flex-row items-center">
           <Icon name="remove-circle-outline" size={18} color="muted" />
           <Text className="ml-2 flex-1 text-[15px] text-ink-muted">Not applicable: {p.notApplicableReason ?? 'No job running'}</Text>
-        </View>
-      ) : p.photoOnly ? (
-        // Skipped by the Item Code (White Viscosity on FGLA / FGSL): no reading, only its photo.
-        <View className="mt-3 gap-2.5">
-          <View className="flex-row items-center">
-            <Icon name="remove-circle-outline" size={18} color="muted" />
-            <Text className="ml-2 flex-1 text-[15px] text-ink-muted">No reading for FGLA / FGSL items. Take the photo only.</Text>
-          </View>
-          {needsPhoto(p) ? (
-            <EvidenceButton
-              kind="photo"
-              capture={photo}
-              required
-              forName={p.name}
-              missing={missing.includes('Photo')}
-              highlight={highlight === 'photo'}
-              onOpenCamera={() => onCapture('photo')}
-            />
-          ) : null}
-          {hasMissing ? <Text className="text-[14px] font-medium text-missed">Still needed: {missing.join(', ')}</Text> : null}
         </View>
       ) : na ? (
         <View className="mt-3 gap-2.5">

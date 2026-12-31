@@ -47,7 +47,7 @@ export const SubmitSuccess: React.FC<Props> = ({ result, activityName, outOfRang
           </Animated.View>
           <Animated.View entering={FadeIn.duration(250).delay(120)} style={{ alignItems: 'center' }}>
             <Text className="mt-5 text-[28px] font-bold leading-[34px] tracking-[-0.5px] text-ink" accessibilityRole="header">
-              {result.jobCompleted ? 'Job completed' : 'Check submitted'}
+              {result.jobCompleted ? 'Job completed' : result.notNeeded ? 'Not applicable' : 'Check submitted'}
             </Text>
             <Text className="mt-1 text-center text-[17px] text-ink-secondary">
               {[result.machineName, activityName].filter(Boolean).join(' · ')}
@@ -56,6 +56,9 @@ export const SubmitSuccess: React.FC<Props> = ({ result, activityName, outOfRang
         </View>
 
         <Animated.View entering={FadeIn.duration(250).delay(200)} style={{ gap: 28 }}>
+          {result.notNeeded ? (
+            <Text className="text-center text-[15px] text-ink-secondary">White Viscosity is not needed for this item or machine. This check is not counted.</Text>
+          ) : null}
           {result.jobActivated ? (
             <View className="flex-row items-start rounded-2xl bg-success-bg px-4 py-3.5">
               <Icon name="play-circle-outline" size={20} color="success" />

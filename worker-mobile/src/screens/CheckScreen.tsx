@@ -51,10 +51,11 @@ type CameraTarget = { mode: 'photo' | 'video'; field: string; label: string }
 const naAllowedFor = (p: FormParameter, itemCode: string) =>
   p.allowNa && (!p.naItemCodes?.length || (splitItemCodes(itemCode).length > 0 && splitItemCodes(itemCode).every((c) => p.naItemCodes!.some((x) => c.startsWith(x)))))
 
-/** Whether the Item Code takes this parameter off the form (White Viscosity on FGLA / FGSL items, as the server does). */
-const skippedFor = (p: FormParameter, itemCode: string) => {
+/** Why this parameter is not needed (White Viscosity on FGLA / FGSL items or on a machine without it, as the server decides); null: needed. */
+const notNeededFor = (p: FormParameter, itemCode: string, machineId: string): string | null => {
   const codes = splitItemCodes(itemCode)
-  return !!p.skipItemCodes?.length && codes.length > 0 && codes.every((c) => p.skipItemCodes!.some((x) => c.startsWith(x)))
+  if (p.skipItemCodes?.length && codes.length > 0 && codes.every((c) => p.skipItemCodes!.some((x) => c.startsWith(x)))) return `${p.skipItemCodes.join(' / ')} item`
+  return p.skipMachineIds?.includes(machineId) ? 'not used on this machine' : null
 }
 
 const photoField = (parameterId: string) => `photo:${parameterId}`
@@ -63,7 +64,6 @@ const videoField = (parameterId: string) => `video:${parameterId}`
 /** Everything a parameter still needs, empty when it is complete. */
 function whatIsMissing(p: FormParameter, value: string, na: NaChoice | null, media: Record<string, Capture>): string[] {
   if (!p.applicable) return []
-  if (p.photoOnly) return needsPhoto(p) && !media[photoField(p.id)] ? ['Photo'] : []
   // Not Applicable still needs its photo for some parameters (IPQC Viscosity).
   if (na) return p.naNeedsPhoto && needsPhoto(p) && !media[photoField(p.id)] ? ['Photo'] : []
   const missing: string[] = []
@@ -89,7 +89,6 @@ function whatIsMissing(p: FormParameter, value: string, na: NaChoice | null, med
  */
 function isDone(p: FormParameter, value: string, na: NaChoice | null, media: Record<string, Capture>): boolean {
   if (!p.applicable) return true
-  if (p.photoOnly) return !!media[photoField(p.id)] || !needsPhoto(p)
   if (na) return whatIsMissing(p, value, na, media).length === 0
   const answered = !!value.trim() || !!media[photoField(p.id)] || !!media[videoField(p.id)]
   return answered && whatIsMissing(p, value, na, media).length === 0
@@ -328,16 +327,20 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     if (err instanceof ApiError && err.status === 409) load()
   }
 
-  // The form follows the Item Code as it is typed: a Label / Sleeve item (FGLA, FGSL) has no White Viscosity.
-  // The White Viscosity check (its only reading) keeps the photo, with no reading.
+  // The form follows the Item Code as it is typed: on a Label / Sleeve item (FGLA, FGSL) White Viscosity
+  // shows as Not applicable, with no reading and no photo; its optional remark leaves the form.
+  const checkMachineId = form?.check.machineId ?? selectedMachineId
   const parameters = useMemo(
     () =>
-      (form?.parameters ?? []).flatMap((p) =>
-        !skippedFor(p, checkItemCode) ? [p] : p.skipKeepsPhoto ? [{ ...p, photoOnly: true }] : []
-      ),
-    [form, checkItemCode]
+      (form?.parameters ?? []).flatMap((p) => {
+        const reason = notNeededFor(p, checkItemCode, checkMachineId)
+        if (!reason) return [p]
+        return p.isRequired || form!.parameters.length === 1 ? [{ ...p, applicable: false, notApplicableReason: reason }] : []
+      }),
+    [form, checkItemCode, checkMachineId]
   )
-  const skippedNames = (form?.parameters ?? []).filter((p) => skippedFor(p, checkItemCode) && !p.skipKeepsPhoto).map((p) => p.name)
+  /** The White Viscosity check on such an item or machine: nothing to do, and it is not counted. */
+  const nothingNeeded = !!form?.parameters.length && form.parameters.every((p) => notNeededFor(p, checkItemCode, checkMachineId))
   const doneCount = useMemo(
     () => parameters.filter((p) => isDone(p, values[p.id] ?? '', na[p.id] ?? null, media)).length,
     [parameters, values, na, media]
@@ -362,7 +365,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     if (!(err instanceof ApiError && err.status === 409)) return null
     try {
       const record = await getCheckRecord(checkId)
-      return record.result === result || record.status === result ? record : null
+      return record.result === result || record.status === result || record.notNeeded ? record : null
     } catch {
       return null
     }
@@ -381,8 +384,8 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
     if (form.machineRequired !== false && !form.check.machineId && !selectedMachineId) overall.push('Machine')
     // A typed Item Code must have the standard format (a job's own Item Code is not typed here).
     if (asksItemCode && !form.job && !(form.check.jobId && form.check.jobNo) && itemCodeError(itemCode)) overall.push('Item Code')
-    if (form.activity.requirePhoto && !media.photo) overall.push('Check photo')
-    if (form.activity.requireVideo && !media.video) overall.push('Check video')
+    if (form.activity.requirePhoto && !media.photo && !nothingNeeded) overall.push('Check photo')
+    if (form.activity.requireVideo && !media.video && !nothingNeeded) overall.push('Check video')
 
     setMissing(perParameter)
     setMissingOverall(overall)
@@ -395,7 +398,7 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
 
     const submitValues: SubmitValue[] = []
     for (const p of parameters) {
-      if (!p.applicable || p.photoOnly) continue
+      if (!p.applicable) continue
       const choice = na[p.id]
       if (choice) {
         submitValues.push({
@@ -726,8 +729,8 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
 
   // Uploading with a percentage; once every byte is sent, the server is saving the check.
   const sendingLabel = progress >= 1 ? 'Saving…' : progress > 0 ? `Uploading… ${Math.round(progress * 100)}%` : 'Sending…'
-  const startedBy = check.submissionType === 'MANUAL' ? 'Started by you' : `Due ${formatTime(check.scheduledAt)}`
-  const showOverallEvidence = activity.requirePhoto || activity.requireVideo
+  const startedBy = check.submissionType === 'MANUAL' ? 'Started by you' : check.reminderOnly ? 'Any time this shift' : `Due ${formatTime(check.scheduledAt)}`
+  const showOverallEvidence = !nothingNeeded && (activity.requirePhoto || activity.requireVideo)
 
   // The next photo/video to take, in form order: drawn in the accent tint so the next step is obvious.
   let nextStep: { parameterId: string; kind: 'photo' | 'video' } | null = null
@@ -937,9 +940,9 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
                     <SectionHeader title="Check details" />
                     {detailsGroup}
                     <Text className="mt-2 px-4 text-[13px] text-ink-muted">{detailsHelp}</Text>
-                    {skippedNames.length ? (
-                      <Text className="mt-1 px-4 text-[13px] text-ink-muted" accessibilityLiveRegion="polite">
-                        {`${skippedNames.join(', ')} is not needed for FGLA / FGSL items.`}
+                    {nothingNeeded ? (
+                      <Text className="mt-1 px-4 text-[13px] font-semibold text-ink" accessibilityLiveRegion="polite">
+                        No reading and no photo needed. This check is not counted.
                       </Text>
                     ) : null}
                   </View>

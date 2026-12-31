@@ -72,7 +72,7 @@ const TO = types.find((t) => t.kind === 'TIME_OFF')!
 const MC = types.find((t) => t.kind === 'MACHINE_CHANGE')!
 check('the migration added Time Off and Machine Change', TO?.name === 'Time Off' && MC?.name === 'Machine Change')
 
-const [ipqc] = await db.select().from(activities).where(and(eq(activities.module, 'IPQC'), eq(activities.isActive, true), eq(activities.monitoring, 'SHIFT')))
+const [ipqc] = await db.select().from(activities).where(and(eq(activities.module, 'IPQC'), eq(activities.isActive, true), eq(activities.monitoring, 'SHIFT'), eq(activities.code, 'POUCH-REGISTRATION-IPQC')))
 const linked = await db
   .select({ id: machines.id, name: machines.name })
   .from(machineActivities)

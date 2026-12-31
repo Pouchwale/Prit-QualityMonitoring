@@ -354,6 +354,8 @@ export interface QualityCheck {
   breakdown?: CheckBreakdown | null
   /** EXCUSED checks: the approved Late Entry / Early Exit that excused it (audit). */
   leaveExcuse?: { kind: 'LEAVE' | 'LATE_ENTRY' | 'EARLY_EXIT'; typeName: string; date: string; requestedTime: string | null; decidedByName: string | null; decisionComment: string | null } | null
+  /** EXCUSED because White Viscosity is not needed on that machine or item. */
+  notNeeded?: boolean
 }
 
 export interface ExceptionRecord extends CheckException {

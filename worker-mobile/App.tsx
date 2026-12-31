@@ -25,6 +25,8 @@ import { Button } from './src/components/ui/Button'
 import { ServerSettingsSheet } from './src/components/ServerSettingsSheet'
 import { DialogHost } from './src/components/ui/AppDialog'
 import { UpdatePrompt } from './src/components/UpdatePrompt'
+import { AirplaneGate, AirplaneScreen } from './src/components/AirplaneScreen'
+import { useAirplaneRule } from './src/hooks/useAirplaneRule'
 import { LoginScreen } from './src/screens/LoginScreen'
 import { WorkerApp } from './src/worker/WorkerApp'
 import { StaffApp } from './src/staff/StaffApp'
@@ -48,6 +50,10 @@ export default function App() {
   const [signInNotice, setSignInNotice] = useState<string | null>(null)
   /** The shift has ended but the server could not be reached yet to confirm it (offline). */
   const [awaitingShiftEnd, setAwaitingShiftEnd] = useState(false)
+  /** Workers use the app only in airplane mode (when the Super Admin turned that rule on). */
+  const airplane = useAirplaneRule()
+  /** A Manager or Admin asked for the sign-in page; the rule is for workers only. */
+  const [staffSignIn, setStaffSignIn] = useState(false)
   const profileRef = useRef<Profile | null>(null)
   profileRef.current = profile
 
@@ -246,13 +252,20 @@ export default function App() {
         ) : null}
       </View>
     )
+  } else if (!profile && airplane.blocked && !staffSignIn) {
+    screen = <AirplaneScreen onStaffSignIn={() => setStaffSignIn(true)} />
   } else if (!profile) {
     screen = (
       <LoginScreen
         notice={signInNotice}
         onSignedIn={(p) => {
           setSignInNotice(null)
+          setStaffSignIn(false)
           setProfile(p)
+        }}
+        onAirplaneModeOff={() => {
+          setStaffSignIn(false)
+          airplane.require()
         }}
       />
     )
@@ -274,6 +287,8 @@ export default function App() {
       </View>
       {/* Messages, questions and error popups from any screen. */}
       <DialogHost />
+      {/* A signed-in worker turned airplane mode off. Their screen stays open underneath, so nothing being sent is lost. */}
+      <AirplaneGate visible={isWorker && airplane.blocked} />
       {/* A new app update: one UPDATE button, over everything (phones only). */}
       <UpdatePrompt />
     </SafeAreaProvider>
