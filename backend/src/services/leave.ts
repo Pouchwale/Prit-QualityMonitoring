@@ -8,7 +8,7 @@ import { db, type Transaction } from '../db/client'
 import { activities, departments, leaveRequests, leaveTypes, machines, qualityChecks, settings, shiftChangeRequests, shifts, users, type LeaveKind, type RequestStatus } from '../db/schema'
 import { config } from '../config'
 import { audit } from '../lib/audit'
-import { badRequest, conflict, forbidden, notFound } from '../lib/http'
+import { HttpError, badRequest, conflict, forbidden, notFound } from '../lib/http'
 import { addDays, atTime, dateKey, formatDateKey, parseDateKey, startOfDay } from '../lib/time'
 import { loadActions, loadRoleMatrix } from '../lib/permissions'
 import { dayStates } from './plantCalendar'
@@ -989,7 +989,7 @@ export async function checkLeave(workerId: string, input: LeaveInput, _hasAttach
   return { type, days, skipped, settings: s, span: null as { from: Date; to: Date } | null }
 }
 
-export async function applyForLeave(req: Request, worker: Actor, input: LeaveInput, file?: Express.Multer.File) {
+export async function applyForLeave(req: Request, worker: Actor, input: LeaveInput, file?: Express.Multer.File, tellApprover = true) {
   const stored = await storeAttachment(file)
   try {
     const people = await chosenPeople(worker.id, input)
@@ -1042,7 +1042,7 @@ export async function applyForLeave(req: Request, worker: Actor, input: LeaveInp
       return row
     })
     const [dto] = await listLeaveRequests({ ids: [row.id] })
-    void notifySubmitted('leave', dto)
+    if (tellApprover) void notifySubmitted('leave', dto)
     return dto
   } catch (err) {
     if (stored) await fs.rm(attachmentFile(stored.attachmentPath), { force: true }).catch(() => {})
@@ -1206,6 +1206,31 @@ export async function decideRequest(req: Request, kind: RequestKind, id: string,
   const dto = kind === 'leave' ? (await listLeaveRequests({ ids: [id] }))[0] : (await listShiftChanges({ ids: [id] }))[0]
   void notifyDecided(kind, dto)
   return dto
+}
+
+/**
+ * Leave the Super Admin enters for a worker who called and is not at the plant: approved at once, so the
+ * worker has no tasks on those days and the ones already missed in them are excused. `days` are calendar
+ * days from the first one. Nobody is asked to approve it; the worker is told.
+ */
+export async function addLeaveFor(req: Request, workerId: string, input: { startDate: string; days: number; reason: string }) {
+  const [worker] = await db
+    .select({ id: users.id, name: users.name, employeeId: users.employeeId })
+    .from(users)
+    .where(and(eq(users.id, workerId), eq(users.role, 'WORKER'), eq(users.isActive, true)))
+  if (!worker) throw notFound('Worker')
+  const types = await db.select().from(leaveTypes).where(and(eq(leaveTypes.kind, 'LEAVE'), eq(leaveTypes.isActive, true)))
+  const type = types.find((t) => t.isCustom) ?? types[0]
+  if (!type) throw badRequest('No leave type is active. Turn one on in Leave Settings first.')
+  const endDate = dateKey(addDays(parseDateKey(input.startDate), input.days - 1))
+  try {
+    const leave = await applyForLeave(req, worker, { leaveTypeId: type.id, customType: 'Urgent Leave', dayPart: 'FULL', startDate: input.startDate, endDate, reason: input.reason }, undefined, false)
+    return await decideRequest(req, 'leave', leave.id, true, null)
+  } catch (err) {
+    // The leave rules speak to the worker.
+    if (err instanceof HttpError) throw new HttpError(err.status, err.message.replace('You already have', `${worker.name} already has`))
+    throw err
+  }
 }
 
 /**

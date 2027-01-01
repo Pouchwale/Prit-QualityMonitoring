@@ -17,6 +17,7 @@ import { Card, EmptyState } from '../../../components/ui/Card'
 import { Pill } from '../../../components/ui/Chips'
 import { StatCard } from '../../../components/ui/StatCard'
 import { IconButton, ResultCount, SearchInput, Segmented, Toolbar, ToolbarSpacer } from '../../../components/ui/Toolbar'
+import { AddLeaveButton } from './AddLeave'
 import {
   type AnyRequest,
   type RequestKind,
@@ -43,7 +44,7 @@ const kindOf = (r: AnyRequest): RequestKind => (isLeave(r) ? 'leave' : 'shift')
  * filters. Approvals opens on Pending; All Requests on everything, with CSV export.
  */
 export const LeaveRequestsPage: React.FC<{ mode: 'approval' | 'all'; onCountsChange?: () => void }> = ({ mode, onCountsChange }) => {
-  const { can } = useAuth()
+  const { can, isSuperAdmin } = useAuth()
   const notify = useToast()
   const canApprove = can('leave', 'approve')
   const canCancel = can('leave', 'edit')
@@ -158,10 +159,15 @@ export const LeaveRequestsPage: React.FC<{ mode: 'approval' | 'all'; onCountsCha
         description={mode === 'approval' ? 'Approve or reject leave and shift change requests from the worker app' : 'Every leave and shift change request, with its decision'}
         info="Approved leave removes the worker’s checks for those days (half a day: that half of the shift). An approved shift change moves the worker’s checks and sign-in to the requested shift on those dates. The worker gets an email (when their account has one) and a notification in the app."
         actions={
-          mode === 'all' && canExport ? (
-            <Button size="sm" variant="outline" icon={<Download className="w-3.5 h-3.5" />} onClick={exportCsv} disabled={!rows.length}>
-              Export CSV
-            </Button>
+          isSuperAdmin || (mode === 'all' && canExport) ? (
+            <>
+              {isSuperAdmin && <AddLeaveButton onAdded={refreshAll} />}
+              {mode === 'all' && canExport && (
+                <Button size="sm" variant="outline" icon={<Download className="w-3.5 h-3.5" />} onClick={exportCsv} disabled={!rows.length}>
+                  Export CSV
+                </Button>
+              )}
+            </>
           ) : undefined
         }
       />

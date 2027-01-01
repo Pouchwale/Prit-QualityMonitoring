@@ -27,6 +27,7 @@ import { runReportJobs } from './microservices/report/jobs'
 import { purgeExpiredRevokedTokens } from './routes/auth'
 import { syncRollSheetIfDue } from './services/rollCheck'
 import { runShiftLoginTick } from './services/workerShifts'
+import { changeFridayShifts } from './services/fridayShiftChange'
 import { cleanLeftovers, isMaintenance } from './services/backup'
 import { cleanUploadSessions } from './microservices/upload/app'
 import { onShutdown } from './microservices/shared/lifecycle'
@@ -62,6 +63,9 @@ async function tick() {
   if (ticking || isMaintenance()) return
   ticking = true
   try {
+    // Friday: QC workers go from Shift A to B and back, before the day's checks are made.
+    const shiftChanges = await changeFridayShifts().catch((err) => console.error('Friday shift change failed', err))
+    if (shiftChanges) console.log(`Friday shift change: ${shiftChanges} worker(s) moved to the other shift`)
     await prepareChecks([new Date()])
     const sent = await notifyDueChecks()
     if (sent.messages) console.log(`Notified ${sent.messages} device(s) about ${sent.checks} due check(s)`)

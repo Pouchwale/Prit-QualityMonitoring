@@ -35,6 +35,7 @@ import { assertCheckInScope, assertWorkInScope, assertWorkerInScope, checkScopeW
 import { notTestAccount } from '../services/testAccounts'
 import { buildQualityReport } from '../services/reportData'
 import { buildTraceReport } from '../services/traceReport'
+import { ownerDepartments, ownerReport, renderOwnerReportPdf } from '../services/ownerScoreReport'
 import { renderScoreReportPdf, scoreReport } from '../services/scoreSummaryReport'
 import { getChecksForCrystalReport, renderCrystalReportPdf } from '../services/crystalReportPdf'
 import { inCheckDays, weeklyScores } from '../services/performance'
@@ -710,6 +711,31 @@ monitoringRouter.get('/reports/score-summary.pdf', requireModule('reports', 'exp
   const pdf = await renderScoreReportPdf(report, `${req.user!.name} (${req.user!.employeeId})`)
   const name = `Worker-Score-Report-${report.from.replace(/-/g, '')}${report.to !== report.from ? `-${report.to.replace(/-/g, '')}` : ''}${report.worker ? `-${report.worker.employeeId.replace(/[^\w-]+/g, '_')}` : ''}`
   await audit(req, 'EXPORT_REPORT', 'Report', name, { newValue: { report: 'Worker Score Report', from: report.from, to: report.to, worker: report.pickedWorkers?.map((w) => w.employeeId).join(', ') || 'All', departments: report.departments?.join(', ') ?? 'All', ...report.totals } })
+  res.setHeader('Content-Type', 'application/pdf')
+  res.setHeader('Content-Disposition', `attachment; filename="${name}.pdf"`)
+  res.setHeader('Content-Length', pdf.length)
+  res.end(pdf)
+})
+
+/**
+ * Owner Report (Dashboard → Owner Report, services/ownerScoreReport.ts): every department's score, and
+ * per department its managers and their team, for a period and optionally one department. No photos.
+ */
+const ownerOnly = requireSuperAdmin('Only the Super Admin can open the Owner Report')
+
+monitoringRouter.get('/reports/owner-score', ownerOnly, async (_req, res) => {
+  res.json({ departments: (await ownerDepartments()).map((d) => ({ id: d.id, name: d.name, workers: d.workerIds.length })) })
+})
+
+monitoringRouter.get('/reports/owner-score.pdf', ownerOnly, async (req, res) => {
+  const { from, to } = dateRange(req)
+  const { departmentId } = z.object({ departmentId: z.union([z.uuid(), z.literal('none')]).optional() }).parse(req.query)
+  await prepareRange(from, to)
+  const report = await ownerReport(from, to, departmentId)
+  const pdf = await renderOwnerReportPdf(report)
+  const only = departmentId ? `-${report.departments[0].name.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '')}` : ''
+  const name = `Owner-Report-${report.from.replace(/-/g, '')}${report.to !== report.from ? `-${report.to.replace(/-/g, '')}` : ''}${only}`
+  await audit(req, 'EXPORT_REPORT', 'Report', name, { newValue: { report: 'Owner Report', from: report.from, to: report.to, departments: report.departments.map((d) => d.name).join(', ') } })
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${name}.pdf"`)
   res.setHeader('Content-Length', pdf.length)

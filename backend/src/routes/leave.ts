@@ -3,14 +3,14 @@ import path from 'node:path'
 import { Router, type RequestHandler, type Response } from 'express'
 import multer from 'multer'
 import { z } from 'zod'
-import { asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { db } from '../db/client'
-import { leaveRequests, leaveTypes, rolePermissions, shiftChangeRequests } from '../db/schema'
+import { departments, leaveRequests, leaveTypes, rolePermissions, shiftChangeRequests, users } from '../db/schema'
 import { config } from '../config'
 import { HttpError, badRequest, conflict, notFound } from '../lib/http'
 import { audit, snapshot } from '../lib/audit'
 import { idParam } from '../lib/validate'
-import { can, loadRoleMatrix, normalize, requireModule, saveRoleModules } from '../lib/permissions'
+import { can, loadRoleMatrix, normalize, requireModule, requireSuperAdmin, saveRoleModules } from '../lib/permissions'
 import { assertActivation, isSuperAdmin } from '../lib/activation'
 import { assertRequestWorker, assertWorkerInScope, departmentScope, requestWorkerIds, scopedWorkerIds } from '../services/departmentScope'
 import { deleteOrDisable } from '../lib/crud'
@@ -18,6 +18,7 @@ import {
   ATTACHMENT_ERROR,
   ATTACHMENT_MAX_BYTES,
   acceptsAttachment,
+  addLeaveFor,
   applyForLeave,
   attachmentFile,
   cancelRequest,
@@ -213,6 +214,37 @@ leaveRouter.get('/requests', view, async (req, res) => {
 leaveRouter.get('/shift-changes', view, async (req, res) => {
   const { leaveTypeId: _l, ...f } = filters.parse(req.query)
   res.json(await listShiftChanges({ ...f, workerIds: await myWorkers(req) }))
+})
+
+/** Leave the Super Admin enters for a worker who called (services/leave.ts addLeaveFor). */
+const superAdminOnly = requireSuperAdmin('Only the Super Admin can add leave for a worker')
+
+leaveRouter.get('/add/workers', superAdminOnly, async (_req, res) => {
+  res.json(
+    await db
+      .select({ id: users.id, name: users.name, employeeId: users.employeeId, department: departments.name })
+      .from(users)
+      .leftJoin(departments, eq(departments.id, users.departmentId))
+      .where(and(eq(users.role, 'WORKER'), eq(users.isActive, true), eq(users.isTestAccount, false)))
+      .orderBy(asc(users.name))
+  )
+})
+
+leaveRouter.post('/add', superAdminOnly, async (req, res) => {
+  const { workerId, ...input } = z
+    .object({
+      workerId: z.uuid('Choose the worker'),
+      startDate: dateKey,
+      days: z.number().int().min(1, 'Enter how many days').max(60, 'Enter at most 60 days'),
+      reason: z
+        .string()
+        .trim()
+        .max(1000)
+        .optional()
+        .transform((v) => v || 'Told by phone')
+    })
+    .parse(req.body)
+  res.status(201).json(await addLeaveFor(req, workerId, input))
 })
 
 const decision = z.object({ approve: z.boolean(), comment: z.string().trim().max(1000).optional() })

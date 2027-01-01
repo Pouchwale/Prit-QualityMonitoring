@@ -19,6 +19,7 @@ import { useToast } from '../../components/common/Toast'
 import { IconButton, Segmented } from '../../components/ui/Toolbar'
 import { RoundsCard, type RoundRow } from './RoundsCard'
 import { MyScoreCard, MyScoreSheet, MyScoreWorkers, averageScore, type ScoreLine } from './MyScoreCard'
+import { OwnerReportButton } from './OwnerReport'
 import { SCORE_INFO } from './scoreParts'
 import { ChecksDrawer, ClosureBanner, RESULT_NAME, SplitBar, SummaryTiles, type ChecksQuery, type ResultKey, type Totals } from './DashboardParts'
 import { useCanOpen } from '../../components/layout/Sidebar'
@@ -650,6 +651,7 @@ export const ScoreDashboard: React.FC<{
         info={`${manager ? 'My score is the average of your workers\' scores; a worker with no task counted in the dates is left out. ' : ''}Each card's ring and the figures on top follow the dates chosen above: nothing missed is On track, down to −20% is Watch, below −20% is Action needed. Open a worker to see this week day by day, photos and videos. ${SCORE_INFO}`}
         actions={
           <>
+            {user?.role === 'SUPER_ADMIN' && <OwnerReportButton compact={phone} />}
             <DownloadMenu query={query} compact={phone} />
             <IconButton label="Refresh" size="md" onClick={reload} className="border border-line-strong bg-surface">
               <RefreshCw className={`w-4 h-4 ${loading && period.data ? 'animate-spin' : ''}`} />
