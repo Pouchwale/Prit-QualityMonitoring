@@ -43,17 +43,24 @@ const DECIDED: BreakdownStatus[] = ['APPROVED', 'REJECTED', 'CANCELLED']
 
 /** "2:30 PM → 8:00 PM", with dates when it is not today or ends another day. */
 function period(b: Breakdown) {
+  if (b.kind === 'MAINTENANCE' && b.status !== 'APPROVED') return `Sent ${formatDate(new Date()) === formatDate(b.startedAt) ? formatTime(b.startedAt) : formatDateTime(b.startedAt)}`
   const sameDay = formatDate(b.startedAt) === formatDate(b.endsAt)
   const today = formatDate(new Date()) === formatDate(b.startedAt)
   const start = today ? formatTime(b.startedAt) : formatDateTime(b.startedAt)
   return `${start} → ${sameDay ? formatTime(b.endsAt) : formatDateTime(b.endsAt)}`
 }
 
+/** The times a manager can approve for maintenance: 3 hours at most, the same limit as the server. */
+const MAINTENANCE_MINUTES = [30, 60, 90, 120, 150, 180]
+const hoursText = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${minutes / 60} hour${minutes === 60 ? '' : 's'}`)
+/** When `minutes` from the report are over; never after the shift, or after the machine ran again. */
+const maintenanceEnd = (b: Breakdown, minutes: number) => new Date(Math.min(new Date(b.endsAt).getTime(), Math.floor(new Date(b.startedAt).getTime() / 60_000) * 60_000 + minutes * 60_000))
+
 /** What the report means for the worker's checks. */
 const checksLine = (b: Breakdown) =>
   b.status === 'APPROVED' ? `${plural(b.excusedCount, 'check')} excused` : b.status === 'PENDING' ? `${plural(b.affectedCount, 'check')} affected so far` : null
 
-/** Machine breakdowns: Pending (oldest first, waiting for a decision) and Decided (last 30 days). */
+/** Machine maintenance and breakdowns: Pending (oldest first, waiting for a decision) and Decided (last 30 days). */
 export const BreakdownsScreen: React.FC<{ params: { tab?: 'pending' | 'decided' } }> = ({ params }) => {
   const { can, push } = useStaff()
   const [tab, setTab] = useState<'pending' | 'decided'>(params?.tab ?? 'pending')
@@ -65,7 +72,7 @@ export const BreakdownsScreen: React.FC<{ params: { tab?: 'pending' | 'decided' 
 
   if (!allowed) {
     return (
-      <Screen title="Machine breakdowns">
+      <Screen title="Machine maintenance">
         <AccessDenied />
       </Screen>
     )
@@ -78,7 +85,7 @@ export const BreakdownsScreen: React.FC<{ params: { tab?: 'pending' | 'decided' 
   }
 
   return (
-    <Screen title="Machine breakdowns" onRefresh={reload} refreshing={current.loading && !!current.data}>
+    <Screen title="Machine maintenance" onRefresh={reload} refreshing={current.loading && !!current.data}>
       <View className="-mt-2 gap-3">
         <Segmented
           value={tab}
@@ -100,7 +107,7 @@ export const BreakdownsScreen: React.FC<{ params: { tab?: 'pending' | 'decided' 
         ) : null}
         <Text className="px-1 text-[13px] leading-[18px] text-staff-muted">
           {tab === 'pending'
-            ? 'Reports waiting for a decision, oldest first. Approving excuses the worker’s checks on that machine until the end of their shift.'
+            ? 'Waiting for you, oldest first. See the photo and set the time: the worker gets no tasks until it is over.'
             : 'Decided and withdrawn reports of the last 30 days.'}
         </Text>
       </View>
@@ -111,7 +118,7 @@ export const BreakdownsScreen: React.FC<{ params: { tab?: 'pending' | 'decided' 
         hasData={!!current.data}
         empty={!!current.data && rows.length === 0}
         emptyTitle={tab === 'pending' ? 'Nothing waiting' : undefined}
-        emptyText={tab === 'pending' ? 'No machine breakdown is waiting for a decision.' : 'No decided reports in the last 30 days.'}
+        emptyText={tab === 'pending' ? 'No machine is waiting for a decision.' : 'No decided reports in the last 30 days.'}
         emptyIcon="construct-outline"
       >
         <List>
@@ -147,17 +154,47 @@ export const BreakdownDetailScreen: React.FC<{ params: { id: string } }> = ({ pa
   const b = data?.breakdown ?? null
   const photo = b?.photoUrl ? fileUrl(b.photoUrl) : null
   const mayDecide = !!b && b.status === 'PENDING' && canApproveBreakdowns(profile)
+  const maintenance = b?.kind === 'MAINTENANCE'
+  const [minutes, setMinutes] = useState<number | null>(null)
+  const [saving, setSaving] = useState(false)
+  const end = b && minutes ? maintenanceEnd(b, minutes) : null
+
+  const decided = (result: { breakdown: Breakdown; excused: number }) => {
+    setDeciding(null)
+    const approved = result.breakdown.status === 'APPROVED'
+    notify(
+      'success',
+      !approved ? 'Rejected' : maintenance ? `Approved until ${formatTime(result.breakdown.endsAt)}` : `Approved – ${plural(result.excused, 'check')} excused`,
+      !approved ? 'Missed checks count as usual.' : maintenance ? `${result.breakdown.workerName} gets no tasks until then.` : `${result.breakdown.workerName}’s checks on ${result.breakdown.machineName} do not count.`
+    )
+    reload()
+  }
+  const approveTime = async () => {
+    setSaving(true)
+    try {
+      decided(await api.post<{ breakdown: Breakdown; excused: number }>(`/api/breakdowns/${params.id}/decision`, { approve: true, minutes }))
+    } catch (err) {
+      notify('error', 'Not approved', errorText(err))
+      reload()
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <Screen
-      title={b ? b.code : 'Machine breakdown'}
+      title={maintenance ? 'Maintenance' : b ? b.code : 'Machine maintenance'}
       subtitle={b ? `${b.workerName} · ${b.machineName}` : null}
       onRefresh={reload}
       refreshing={loading && !!data}
       footer={
         mayDecide ? (
           <View className="gap-2">
-            <PrimaryButton label="Approve" icon="checkmark-circle-outline" onPress={() => setDeciding('approve')} />
+            {maintenance ? (
+              <PrimaryButton label={minutes ? `Approve ${hoursText(minutes)}` : 'Choose the time'} icon="checkmark-circle-outline" disabled={!minutes} loading={saving} onPress={approveTime} />
+            ) : (
+              <PrimaryButton label="Approve" icon="checkmark-circle-outline" onPress={() => setDeciding('approve')} />
+            )}
             <SmallButton label="Reject" icon="close-circle-outline" tone="danger" onPress={() => setDeciding('reject')} />
           </View>
         ) : undefined
@@ -168,19 +205,11 @@ export const BreakdownDetailScreen: React.FC<{ params: { id: string } }> = ({ pa
           breakdown={b}
           approve={deciding === 'approve'}
           onClose={() => setDeciding(null)}
-          onDone={(result) => {
-            setDeciding(null)
-            notify(
-              'success',
-              result.breakdown.status === 'APPROVED' ? `Approved – ${plural(result.excused, 'check')} excused` : 'Rejected',
-              result.breakdown.status === 'APPROVED' ? `${b.workerName}’s checks on ${b.machineName} do not count.` : 'Missed checks count as usual.'
-            )
-            reload()
-          }}
+          onDone={decided}
           onStale={reload}
         />
       ) : null}
-      <PhotoViewer uri={zoom} label="Breakdown photo" onClose={() => setZoom(null)} />
+      <PhotoViewer uri={zoom} label="Machine photo" onClose={() => setZoom(null)} />
       <DataState loading={loading} error={error} onRetry={reload} hasData={!!data} empty={!!data && !b} emptyText="This report could not be found." emptyIcon="construct-outline">
         {b && data ? (
           <>
@@ -195,22 +224,57 @@ export const BreakdownDetailScreen: React.FC<{ params: { id: string } }> = ({ pa
                 <Badge label={STATUS[b.status].label} tone={STATUS[b.status].tone} />
               </View>
               <View className="rounded-xl bg-exception-bg px-3.5 py-3">
-                <Text className="text-[13px] font-medium leading-[18px] text-exception">Reason</Text>
+                <Text className="text-[13px] font-medium leading-[18px] text-exception">{maintenance ? 'What is being done' : 'Reason'}</Text>
                 <Text className="mt-0.5 text-[16px] font-semibold leading-[21px] text-staff-ink">{b.reason}</Text>
                 {b.remark ? <Text className="mt-1 text-[14px] leading-[19px] text-staff-ink2">{b.remark}</Text> : null}
               </View>
               {photo ? (
-                <Pressable onPress={() => setZoom(photo)} accessibilityRole="imagebutton" accessibilityLabel="Breakdown photo, tap to enlarge" className="active:opacity-80">
-                  <Image source={{ uri: photo }} resizeMode="contain" resizeMethod="resize" className="h-64 w-full rounded-xl bg-black" accessibilityLabel="Breakdown photo" />
+                <Pressable onPress={() => setZoom(photo)} accessibilityRole="imagebutton" accessibilityLabel="Machine photo, tap to enlarge" className="active:opacity-80">
+                  <Image source={{ uri: photo }} resizeMode="contain" resizeMethod="resize" className="h-64 w-full rounded-xl bg-black" accessibilityLabel="Machine photo" />
                 </Pressable>
               ) : null}
               <Text className="text-[13px] leading-[18px] text-staff-muted">
+                {maintenance ? (
+                  <>
+                    Sent {formatDateTime(b.startedAt)}
+                    {b.status === 'APPROVED' ? ` · no tasks until ${formatTime(b.endsAt)}` : ''}
+                    {b.finishedAt ? ` · machine ran again at ${formatTime(b.finishedAt)}` : ''}
+                  </>
+                ) : (
+                  <>
                 Reported {formatDateTime(b.startedAt)} · until {formatDate(b.startedAt) === formatDate(b.endsAt) ? formatTime(b.endsAt) : formatDateTime(b.endsAt)}
                 {b.shiftName ? ` (end of ${b.shiftName})` : ''}
+                  </>
+                )}
               </Text>
             </Card>
 
-            {b.status === 'PENDING' ? (
+            {mayDecide && maintenance ? (
+              <Section title="How long?" detail="3 hours at most">
+                <View className="flex-row flex-wrap gap-2">
+                  {MAINTENANCE_MINUTES.map((m) => (
+                    <Pressable
+                      key={m}
+                      onPress={() => setMinutes(m)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: m === minutes }}
+                      accessibilityLabel={hoursText(m)}
+                      className={`min-h-[52px] flex-grow basis-[30%] items-center justify-center rounded-xl border-2 border-staff-field ${m === minutes ? 'bg-staff-ink' : 'bg-staff-card active:bg-staff-fill'}`}
+                    >
+                      <Text className={`text-[16px] font-bold ${m === minutes ? 'text-white' : 'text-staff-ink'}`}>{hoursText(m)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {end ? (
+                  <Text className="mt-3 text-[15px] leading-[21px] text-staff-ink">
+                    No tasks from <Text className="font-bold">{formatTime(b.startedAt)}</Text> to <Text className="font-bold">{formatTime(end)}</Text>
+                    {end.getTime() <= Date.now() ? '. This time is already over, so tasks start again at once.' : ''}
+                  </Text>
+                ) : null}
+              </Section>
+            ) : b.status === 'PENDING' && maintenance ? (
+              <Notice tone="due" title="Waiting for the manager to set the time" />
+            ) : b.status === 'PENDING' ? (
               <Notice
                 tone="due"
                 title={`${plural(b.affectedCount, 'check')} would be excused now`}
@@ -223,7 +287,8 @@ export const BreakdownDetailScreen: React.FC<{ params: { id: string } }> = ({ pa
                 <List>
                   <KV label="Decision" value={<Badge label={STATUS[b.status].label} tone={STATUS[b.status].tone} />} detail={b.decidedAt ? formatDateTime(b.decidedAt) : null} />
                   <KV label="By" value={b.decidedByName} />
-                  <KV label="Reason" value={b.decisionComment} stacked />
+                  {b.approvedMinutes ? <KV label="Time" value={hoursText(b.approvedMinutes)} /> : null}
+                  {b.decisionComment || !maintenance ? <KV label="Reason" value={b.decisionComment} stacked /> : null}
                   {b.status === 'APPROVED' ? <KV label="Checks excused" value={String(b.excusedCount)} /> : null}
                 </List>
               </Section>
@@ -283,7 +348,7 @@ const DecisionSheet: React.FC<{
 
   return (
     <Sheet
-      title={approve ? 'Approve breakdown' : 'Reject breakdown'}
+      title={`${approve ? 'Approve' : 'Reject'} ${breakdown.kind === 'MAINTENANCE' ? 'maintenance' : 'breakdown'}`}
       onClose={saving ? () => undefined : onClose}
       closeLabel="Cancel"
       footer={

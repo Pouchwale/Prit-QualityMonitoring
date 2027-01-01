@@ -1082,4 +1082,6 @@ export const reportBreakdown = (data: { machineId: string; reason: string; photo
     appendFile(form, 'photo', data.photo)
     return form
   })
+/** Maintenance: the machine runs again, so the tasks start now. */
+export const finishMaintenance = (id: string) => request<Breakdown>('POST', `/api/worker/breakdowns/${id}/finish`)
 export const cancelBreakdown = (id: string) => request<Breakdown>('POST', `/api/worker/breakdowns/${id}/cancel`)

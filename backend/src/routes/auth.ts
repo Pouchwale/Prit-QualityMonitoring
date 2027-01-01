@@ -18,6 +18,7 @@ import { assertLoginAllowed, recordLoginFailure, recordLoginSuccess } from '../l
 import { chosenShiftWindow, offShiftMessage, recordShiftLogin, recordShiftLogout, shiftChoices, signInWindow, type SignInWindow } from '../services/workerShifts'
 import { applyShiftChoice } from '../services/shiftChoice'
 import { machinePrompt, saveMachinePick } from '../services/machineLock'
+import { endMaintenance } from '../services/breakdownWindow'
 import { prepareChecks } from '../services/checkGenerator'
 import { HttpError, notFound } from '../lib/http'
 import { audit } from '../lib/audit'
@@ -187,6 +188,7 @@ authRouter.post('/login', async (req, res) => {
   const shiftLogin = shiftBlock ? await recordShiftLogin(user.id, shiftBlock, now) : null
   if (shiftBlock && machine) {
     await saveMachinePick(user.id, shiftBlock.start, machine.id, now)
+    await endMaintenance(user.id, { exceptMachineId: machine.id }, now)
     // The tasks follow the machine at once, so the first list the worker sees is right.
     await prepareChecks().catch((err) => console.error('Preparing the checks after a machine choice failed; the scheduler will retry.', err))
   }

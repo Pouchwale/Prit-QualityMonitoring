@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Request } from 'express'
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db, type Transaction } from '../db/client'
 import { activities, departments, leaveRequests, leaveTypes, machines, qualityChecks, settings, shiftChangeRequests, shifts, users, type LeaveKind, type RequestStatus } from '../db/schema'
@@ -12,6 +12,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/http'
 import { addDays, atTime, dateKey, formatDateKey, parseDateKey, startOfDay } from '../lib/time'
 import { loadActions, loadRoleMatrix } from '../lib/permissions'
 import { dayStates } from './plantCalendar'
+import { endMaintenance } from './breakdownWindow'
 import { invalidateCheckGeneration } from './checkGenerator'
 import { sendToUser } from './notifications'
 import { sendLoggedEmail, smtpOf } from './reportDelivery'
@@ -242,6 +243,8 @@ export async function balancesFor(workerIds: string[], atKey = todayKey(), s?: L
  * off; no balance used). The two never overlap on one date.
  */
 const DAY_KINDS: LeaveKind[] = ['LEAVE', 'ON_DUTY']
+/** Kinds that keep the worker away from their tasks (On Duty and Machine Change do not). */
+const AWAY_KINDS: LeaveKind[] = ['LEAVE', 'LATE_ENTRY', 'EARLY_EXIT', 'TIME_OFF']
 
 export interface DayPlan {
   /** Approved leave on the date: the whole day, or one half of the shift. */
@@ -378,6 +381,88 @@ export async function approvedTimeCuts(workerIds: string[] | null, from: Date, t
     cuts.set(r.workerId, [...(cuts.get(r.workerId) ?? []), { from: r.from, to: r.to }])
   }
   return cuts
+}
+
+type AwayRequest = Pick<typeof leaveRequests.$inferSelect, 'id' | 'workerId' | 'startDate' | 'endDate' | 'dayPart' | 'affectsFrom' | 'affectsTo'> & { kind: LeaveKind }
+
+/** The stretch this request keeps the worker away for, in the shift a check at `at` belongs to; null when none. */
+function awayStretch(r: AwayRequest, at: Date, shift: { startTime: string; endTime: string } | null) {
+  if (isTimeKind(r.kind)) return r.affectsFrom && r.affectsTo ? { from: r.affectsFrom, to: r.affectsTo } : null
+  let day = startOfDay(at)
+  let start = day
+  let end = addDays(day, 1)
+  if (shift) {
+    // A night shift's early hours belong to the day it started.
+    if (shift.endTime <= shift.startTime && at < atTime(day, shift.endTime)) day = addDays(day, -1)
+    start = atTime(day, shift.startTime)
+    end = atTime(day, shift.endTime)
+    if (end <= start) end = addDays(end, 1)
+  }
+  if (dateKey(day) < r.startDate || dateKey(day) > r.endDate) return null
+  const middle = new Date(start.getTime() + (end.getTime() - start.getTime()) / 2)
+  return { from: r.dayPart === 'SECOND_HALF' ? middle : start, to: r.dayPart === 'FIRST_HALF' ? middle : end }
+}
+
+/**
+ * Nothing approved counts as Missed: tasks never done whose time is over are excused when the worker was
+ * away for any part of that time (leave, half a day, Late Entry, Early Exit, Time Off).
+ *  - `request`: one just approved, also for the tasks already Missed.
+ *  - without it: the scheduler, just before open tasks become Missed (checkGenerator.updateStatuses): a
+ *    task still open when the worker left.
+ * Returns the codes of the excused tasks.
+ */
+export async function excuseWhileAway(request?: AwayRequest, now = new Date(), tx: Transaction | typeof db = db) {
+  const checks = await tx
+    .select({ id: qualityChecks.id, code: qualityChecks.code, workerId: qualityChecks.workerId, scheduledAt: qualityChecks.scheduledAt, windowEndsAt: qualityChecks.windowEndsAt, startTime: shifts.startTime, endTime: shifts.endTime })
+    .from(qualityChecks)
+    .leftJoin(shifts, eq(shifts.id, qualityChecks.shiftId))
+    .where(
+      and(
+        isNull(qualityChecks.submittedAt),
+        lt(qualityChecks.windowEndsAt, now),
+        inArray(qualityChecks.status, request ? ['PENDING', 'DUE', 'MISSED'] : ['PENDING', 'DUE']),
+        request
+          ? and(
+              eq(qualityChecks.workerId, request.workerId),
+              gte(qualityChecks.scheduledAt, addDays(parseDateKey(request.startDate), -1)),
+              lt(qualityChecks.scheduledAt, addDays(parseDateKey(request.endDate), 2))
+            )
+          : isNotNull(qualityChecks.workerId)
+      )
+    )
+  if (!checks.length) return []
+  const times = checks.map((c) => c.scheduledAt.getTime())
+  const requests: AwayRequest[] = request
+    ? [request]
+    : await tx
+        .select({ id: leaveRequests.id, workerId: leaveRequests.workerId, startDate: leaveRequests.startDate, endDate: leaveRequests.endDate, dayPart: leaveRequests.dayPart, affectsFrom: leaveRequests.affectsFrom, affectsTo: leaveRequests.affectsTo, kind: leaveTypes.kind })
+        .from(leaveRequests)
+        .innerJoin(leaveTypes, eq(leaveTypes.id, leaveRequests.leaveTypeId))
+        .where(
+          and(
+            eq(leaveRequests.status, 'APPROVED'),
+            inArray(leaveTypes.kind, AWAY_KINDS),
+            inArray(leaveRequests.workerId, [...new Set(checks.map((c) => c.workerId!))]),
+            lte(leaveRequests.startDate, dateKey(addDays(new Date(Math.max(...times)), 1))),
+            gte(leaveRequests.endDate, dateKey(addDays(new Date(Math.min(...times)), -1)))
+          )
+        )
+  const excused: string[] = []
+  for (const r of requests) {
+    const mine = checks.filter((c) => {
+      if (c.workerId !== r.workerId) return false
+      const away = awayStretch(r, c.scheduledAt, c.startTime && c.endTime ? { startTime: c.startTime, endTime: c.endTime } : null)
+      return !!away && c.scheduledAt < away.to && c.windowEndsAt > away.from
+    })
+    if (!mine.length) continue
+    const rows = await tx
+      .update(qualityChecks)
+      .set({ status: 'EXCUSED', leaveRequestId: r.id })
+      .where(and(inArray(qualityChecks.id, mine.map((c) => c.id)), isNull(qualityChecks.submittedAt), inArray(qualityChecks.status, ['PENDING', 'DUE', 'MISSED'])))
+      .returning({ code: qualityChecks.code })
+    excused.push(...rows.map((c) => c.code))
+  }
+  return excused
 }
 
 /** Work windows less the cut stretches (a window may be shortened, split or dropped). */
@@ -1087,8 +1172,14 @@ export async function decideRequest(req: Request, kind: RequestKind, id: string,
                 .returning({ code: qualityChecks.code })
             ).map((c) => c.code)
           : []
+    }
+    // The ones already over: Missed before this was approved, or still open when the worker left.
+    if (approve && leaveRow && leaveType && AWAY_KINDS.includes(leaveType.kind)) removed = [...(removed ?? []), ...(await excuseWhileAway({ ...leaveRow, kind: leaveType.kind }, now, tx))]
+    if (approve && timed && removed) {
       await tx.update(leaveRequests).set({ tasksRemovedAt: now, tasksRemoved: removed.length }).where(eq(leaveRequests.id, id))
     }
+    // On another machine now: the old one's maintenance no longer keeps the worker's tasks away.
+    if (approve && leaveType?.kind === 'MACHINE_CHANGE' && leaveRow?.machineToId) await endMaintenance(leaveRow.workerId, { exceptMachineId: leaveRow.machineToId }, now, tx)
     await audit(
       req,
       `${approve ? 'APPROVE' : 'REJECT'}_${kind === 'leave' ? 'LEAVE' : 'SHIFT_CHANGE'}`,
@@ -1101,7 +1192,8 @@ export async function decideRequest(req: Request, kind: RequestKind, id: string,
           comment,
           decidedBy: `${actor.name} (${actor.employeeId})`,
           at: now.toISOString(),
-          ...(timed && leaveType ? { type: leaveType.name, date: leaveRow?.startDate, time: leaveRow?.requestedTime, ...(removed ? { excusedTasks: removed } : {}) } : {})
+          ...(timed && leaveType ? { type: leaveType.name, date: leaveRow?.startDate, time: leaveRow?.requestedTime } : {}),
+          ...(removed ? { excusedTasks: removed } : {})
         }
       },
       tx
@@ -1135,7 +1227,7 @@ export async function cancelRequest(req: Request, kind: RequestKind, id: string,
     }
     const now = new Date()
     await tx.update(table).set({ status: 'CANCELLED', cancelledById: actor.id, cancelledAt: now, updatedAt: now }).where(eq(table.id, id))
-    // An approved Late Entry / Early Exit cancelled by staff: the tasks it excused count again
+    // An approved request cancelled by staff: the tasks it excused count again
     // (Missed once their time is over, open otherwise).
     let restored = 0
     let timed = false
@@ -1144,7 +1236,7 @@ export async function cancelRequest(req: Request, kind: RequestKind, id: string,
       const [type] = await tx.select({ kind: leaveTypes.kind }).from(leaveTypes).where(eq(leaveTypes.id, (row as typeof leaveRequests.$inferSelect).leaveTypeId))
       timed = isTimeKind(type?.kind)
       todayOnly = isTodayKind(type?.kind)
-      if (timed && row.status === 'APPROVED') {
+      if (row.status === 'APPROVED') {
         restored = (
           await tx
             .update(qualityChecks)
@@ -1163,7 +1255,7 @@ export async function cancelRequest(req: Request, kind: RequestKind, id: string,
     }
     await audit(req, `CANCEL_${kind === 'leave' ? 'LEAVE' : 'SHIFT_CHANGE'}`, kind === 'leave' ? 'LeaveRequest' : 'ShiftChangeRequest', id, {
       oldValue: { status: row.status },
-      newValue: { status: 'CANCELLED', by: `${actor.name} (${actor.employeeId})`, ...(timed && row.status === 'APPROVED' ? { tasksRestored: restored } : {}) }
+      newValue: { status: 'CANCELLED', by: `${actor.name} (${actor.employeeId})`, ...((timed || restored) && row.status === 'APPROVED' ? { tasksRestored: restored } : {}) }
     }, tx)
     return { ...row, todayOnly }
   })

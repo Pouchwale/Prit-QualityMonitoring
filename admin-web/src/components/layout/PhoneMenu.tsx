@@ -63,7 +63,7 @@ export const MorePage: React.FC<{ counts: ViewCounts; onLogout: () => void }> = 
     { label: 'Checks', Icon: ClipboardCheck, tab: 'checks', daily: true },
     { label: 'Exceptions', Icon: AlertTriangle, tab: 'exceptions', daily: true },
     { label: 'Jobs', Icon: Factory, tab: 'jobs' },
-    { label: 'Breakdowns', Icon: Wrench, tab: 'breakdowns', count: counts.breakdowns },
+    { label: 'Maintenance', Icon: Wrench, tab: 'breakdowns', count: counts.breakdowns },
     { label: 'Roll Check', Icon: Repeat, tab: 'roll-check' },
     { label: 'Workers', Icon: Users, tab: module('workers') },
     { label: 'Leave', Icon: CalendarCheck, tab: module('leave'), count: counts['leave-approval'] },

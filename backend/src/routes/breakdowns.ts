@@ -13,12 +13,15 @@ import {
   cancelBreakdown,
   currentShiftBlock,
   decideBreakdown,
+  finishMaintenance,
   getBreakdown,
+  MAX_MAINTENANCE_MINUTES,
   listBreakdowns,
   pendingBreakdownCount,
   reportBreakdown
 } from '../services/breakdowns'
 import { workableMachineIds } from './worker'
+import { isIpqcWorker, lockedMachine } from '../services/machineLock'
 import { cleanupTemp, evidenceUpload, filesByField, removeStored, storeEvidence, type StoredEvidence, type UploadedFiles } from '../services/uploads'
 
 /**
@@ -38,14 +41,19 @@ const reportInput = z.object({
   photoCapturedAt: z.string().optional()
 })
 
-/** The worker's reports of the last 30 days, newest first, and whether they are on shift (can report). */
+/**
+ * The worker's reports of the last 30 days, newest first, and whether they are on shift (can report).
+ * IPQC workers report maintenance; their machine of this shift is already chosen (null: they choose).
+ */
 workerBreakdownRouter.get('/', async (req, res) => {
   const now = new Date()
-  const [items, block] = await Promise.all([
+  const [items, block, maintenance, machine] = await Promise.all([
     listBreakdowns({ workerIds: null, workerId: req.user!.id, from: addDays(now, -30), limit: 100 }),
-    currentShiftBlock(req.user!.id, now)
+    currentShiftBlock(req.user!.id, now),
+    isIpqcWorker(req.user!.id),
+    lockedMachine(req.user!.id, now)
   ])
-  res.json({ items, shift: block ? { name: block.shiftName, start: block.start, end: block.end } : null })
+  res.json({ maintenance, machine, items, shift: block ? { name: block.shiftName, start: block.start, end: block.end } : null })
 })
 
 workerBreakdownRouter.post('/', evidenceUpload, async (req, res) => {
@@ -77,6 +85,11 @@ workerBreakdownRouter.post('/', evidenceUpload, async (req, res) => {
   } finally {
     await cleanupTemp(files)
   }
+})
+
+/** Maintenance: the machine runs again, so the tasks start now. */
+workerBreakdownRouter.post('/:id/finish', async (req, res) => {
+  res.json(await finishMaintenance(req, idParam(req)))
 })
 
 workerBreakdownRouter.post('/:id/cancel', async (req, res) => {
@@ -124,13 +137,20 @@ breakdownsRouter.get('/:id', view, async (req, res) => {
   const [row] = await db.select().from(machineBreakdowns).where(eq(machineBreakdowns.id, id))
   if (row) await assertRequestWorker(req.user!, row.workerId)
   const breakdown = await getBreakdown(id)
-  res.json({ breakdown, checks: row ? await breakdownChecks(row) : [] })
+  res.json({ breakdown, checks: row ? await breakdownChecks(row.id) : [] })
 })
 
 const decision = z.object({
   approve: z.boolean(),
-  /** The manager's reason, kept with the report and on every check it excuses (audit). */
-  comment: z.string().trim().min(3, 'Give the reason for your decision (at least 3 characters)').max(500)
+  /** The manager's reason, kept with the report and on every check it excuses (audit). Optional when maintenance is approved. */
+  comment: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((v) => v === '' || v.length >= 3, 'Give the reason for your decision (at least 3 characters)')
+    .optional(),
+  /** Maintenance approved: how long it may take, from the report. */
+  minutes: z.number().int().min(5).max(MAX_MAINTENANCE_MINUTES, `Maintenance can be ${MAX_MAINTENANCE_MINUTES / 60} hours at most`).optional()
 })
 
 breakdownsRouter.post('/:id/decision', approve, async (req, res) => {
@@ -139,5 +159,5 @@ breakdownsRouter.post('/:id/decision', approve, async (req, res) => {
   const [row] = await db.select({ workerId: machineBreakdowns.workerId }).from(machineBreakdowns).where(eq(machineBreakdowns.id, idParam(req)))
   if (row) await assertRequestWorker(req.user!, row.workerId)
   // Checked above by department (requestWorkerIds), so the older quality-area scope is not applied again.
-  res.json(await decideBreakdown(req, UNRESTRICTED, idParam(req), body.approve, body.comment))
+  res.json(await decideBreakdown(req, UNRESTRICTED, idParam(req), body.approve, body.comment || null, body.minutes))
 })

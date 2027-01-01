@@ -59,7 +59,7 @@ export const TodoPage: React.FC<{ onCountsChange: () => void }> = ({ onCountsCha
       title: b.machineName,
       details: `${b.workerName} · since ${formatDateTime(b.startedAt)}`,
       reason: b.reason,
-      tag: 'Breakdown',
+      tag: b.kind === 'MAINTENANCE' ? 'Maintenance' : 'Breakdown',
       tagClass: 'bg-pw-orange text-white',
       text: `${b.machineName} · ${b.reason}`,
       sub: `${b.workerName} · ${formatDateTime(b.startedAt)}`,
@@ -110,7 +110,7 @@ export const TodoPage: React.FC<{ onCountsChange: () => void }> = ({ onCountsCha
         icon={<ListTodo className="w-4.5 h-4.5" />}
         title="To do"
         description={total ? `${total} waiting on you` : 'Nothing waiting on you'}
-        info="Breakdowns and leave or shift change requests to decide. Each row opens the page where you decide it."
+        info="Machine maintenance and leave or shift change requests to decide. Each row opens the page where you decide it."
         actions={
           <IconButton label="Refresh" size="md" onClick={reload} className="border border-line-strong bg-surface">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -120,7 +120,7 @@ export const TodoPage: React.FC<{ onCountsChange: () => void }> = ({ onCountsCha
 
       <Card className={`overflow-hidden ${total ? 'phone-plain' : ''}`}>
         {total === 0 ? (
-          <EmptyState icon={<CheckCircle2 className="w-5 h-5" />} title={loading ? 'Loading…' : 'All done.'} hint={loading ? undefined : 'New breakdowns and leave requests appear here.'} />
+          <EmptyState icon={<CheckCircle2 className="w-5 h-5" />} title={loading ? 'Loading…' : 'All done.'} hint={loading ? undefined : 'New maintenance and leave requests appear here.'} />
         ) : phone ? (
           <ul className="space-y-3">
             {items.map((i) => (
@@ -152,7 +152,7 @@ export const TodoPage: React.FC<{ onCountsChange: () => void }> = ({ onCountsCha
   )
 }
 
-const PHONE_TAG: Record<string, string> = { Breakdown: 'bg-pw-orange-tint', 'Shift change': 'bg-pw-yellow-tint', Leave: 'bg-pw-blue-tint' }
+const PHONE_TAG: Record<string, string> = { Breakdown: 'bg-pw-orange-tint', Maintenance: 'bg-pw-orange-tint', 'Shift change': 'bg-pw-yellow-tint', Leave: 'bg-pw-blue-tint' }
 
 /** One thing to decide on a phone: tapping the text opens its page, the buttons decide it here. */
 const PhoneCard: React.FC<{ item: Item; canDecide: boolean; onOpen: () => void; onDecide: (approve: boolean) => void }> = ({ item: i, canDecide, onOpen, onDecide }) => {

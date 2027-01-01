@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { BackHandler, View, Pressable, Image, RefreshControl, TextInput } from 'react-native'
+import { BackHandler, View, Pressable, Image, RefreshControl } from 'react-native'
 import { Text } from '../components/ui/Text'
 import { cancelBreakdown, fileUrl, getMyBreakdowns, getMyMachines, reportBreakdown, thumbUrl } from '../services/api'
 import { friendlyMessage } from '../utils/friendlyError'
@@ -18,11 +18,9 @@ import { Icon } from '../components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '../components/ui/LoadState'
 import { RadioMark } from '../components/RadioMark'
 import { EvidenceField } from '../components/EvidenceField'
+import { MaintenanceCard, maintenanceNow } from '../components/MaintenanceCard'
 import { CameraModal } from '../components/CameraModal'
 import { PhotoViewer } from '../components/PhotoViewer'
-
-/** Quick picks that fill the reason; "Other" leaves it for the worker to type. */
-const QUICK_REASONS = ['Mechanical fault', 'Electrical fault', 'Power cut', 'Material jam', 'Other']
 
 const STATUS: Record<BreakdownStatus, { label: string; box: string; text: string }> = {
   PENDING: { label: 'Waiting', box: 'bg-due-bg', text: 'text-due' },
@@ -39,11 +37,7 @@ const StatusPill: React.FC<{ status: BreakdownStatus }> = ({ status }) => (
 
 /** "18/09/2026, 2:30 PM – 8:00 PM"; the end gets its date too when it is another day (night shift). */
 const period = (b: Breakdown) =>
-  `${formatDateTime(b.startedAt)} – ${formatDate(b.startedAt) === formatDate(b.endsAt) ? formatTime(b.endsAt) : formatDateTime(b.endsAt)}`
-
-/** The report that blocks a new one on this machine: waiting, or approved and not over yet. */
-const openReport = (items: Breakdown[], machineId: string) =>
-  items.find((b) => b.machineId === machineId && (b.status === 'PENDING' || (b.status === 'APPROVED' && new Date(b.endsAt).getTime() > Date.now()))) ?? null
+  b.kind === 'MAINTENANCE' && b.status !== 'APPROVED' ? formatDateTime(b.startedAt) : `${formatDateTime(b.startedAt)} – ${formatDate(b.startedAt) === formatDate(b.endsAt) ? formatTime(b.endsAt) : formatDateTime(b.endsAt)}`
 
 const ReportRow: React.FC<{ b: Breakdown; busy: boolean; onWithdraw: () => void; onOpenPhoto: (uri: string) => void }> = ({ b, busy, onWithdraw, onOpenPhoto }) => {
   const decided = b.status === 'APPROVED' || b.status === 'REJECTED'
@@ -55,7 +49,7 @@ const ReportRow: React.FC<{ b: Breakdown; busy: boolean; onWithdraw: () => void;
           <Pressable
             onPress={() => onOpenPhoto(photo)}
             accessibilityRole="imagebutton"
-            accessibilityLabel={`Breakdown photo of ${b.machineName}, tap to enlarge`}
+            accessibilityLabel={`Photo of ${b.machineName}, tap to enlarge`}
             className="mr-3 active:opacity-70"
           >
             <Image source={{ uri: thumbUrl(photo) }} className="h-12 w-12 rounded-[10px] bg-subtle" resizeMode="cover" resizeMethod="resize" />
@@ -93,7 +87,7 @@ const ReportRow: React.FC<{ b: Breakdown; busy: boolean; onWithdraw: () => void;
           variant="destructive"
           size="compact"
           loading={busy}
-          accessibilityLabel={`Withdraw breakdown report: ${b.machineName}`}
+          accessibilityLabel={`Withdraw report: ${b.machineName}`}
           onPress={onWithdraw}
           className="mt-3"
         />
@@ -103,10 +97,9 @@ const ReportRow: React.FC<{ b: Breakdown; busy: boolean; onWithdraw: () => void;
 }
 
 /**
- * Breakdown tab: report that a machine broke down (machine, reason and a photo taken now as proof),
- * and the worker's reports of the last 30 days. The machine's alerts stop at once; a manager
- * approves or rejects it, and when approved the worker's checks on it until the end of the shift
- * do not count.
+ * Machine maintenance (IPQC): send the machine with a photo taken now and what is being done, and
+ * the worker's reports of the last 30 days. Alerts stop at once; the manager sets how long it may
+ * take, and no task comes until that time is over.
  */
 export const BreakdownScreen: React.FC<{ refreshKey: number; onBack: () => void }> = ({ refreshKey, onBack }) => {
   // The phone's Back button returns to Today instead of leaving the app.
@@ -132,7 +125,6 @@ export const BreakdownScreen: React.FC<{ refreshKey: number; onBack: () => void 
   const [camera, setCamera] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
-  const reasonRef = useRef<TextInput>(null)
 
   /** Counts the loads, so an older answer arriving late never replaces a newer one. */
   const requestId = useRef(0)
@@ -156,28 +148,25 @@ export const BreakdownScreen: React.FC<{ refreshKey: number; onBack: () => void 
 
   useAutoRefresh(load)
 
-  // A machine that got an open report meanwhile (e.g. on another phone) can no longer be chosen.
-  useEffect(() => {
-    if (data && machineId && openReport(data.items, machineId)) setMachineId(null)
-  }, [data, machineId])
-
   const text = reason.trim()
-  const ready = !!machineId && text.length >= 3 && !!photo
+  const picked = data?.machine ?? null
+  const chosenId = picked?.id ?? machineId
+  const ready = !!chosenId && text.length >= 3 && !!photo
 
   const submit = async () => {
-    if (!machineId) return setFormError('Choose the machine that broke down.')
-    if (text.length < 3) return setFormError('Write the reason (at least 3 characters).')
-    if (!photo) return setFormError('Take a photo of the breakdown.')
+    if (!chosenId) return setFormError('Choose the machine.')
+    if (!photo) return setFormError('Take a photo of the machine.')
+    if (text.length < 3) return setFormError('Write what is being done (at least 3 characters).')
     setSending(true)
     setFormError(null)
     try {
-      const report = await reportBreakdown({ machineId, reason: text, photo })
+      await reportBreakdown({ machineId: chosenId, reason: text, photo })
       setMachineId(null)
       setReason('')
       setPhoto(null)
       await load()
       resyncLocalAlerts()
-      showSuccess('Breakdown reported', `Alerts for ${report.machineName} have stopped. Your manager will approve or reject the report.`)
+      showSuccess('Sent to your manager', 'Alerts have stopped. Your manager sets the time.')
     } catch (err) {
       setFormError(friendlyMessage(err))
       load()
@@ -187,7 +176,7 @@ export const BreakdownScreen: React.FC<{ refreshKey: number; onBack: () => void 
   }
 
   const withdraw = (b: Breakdown) =>
-    showDialog('Withdraw this report?', `Alerts for ${b.machineName} start again, and missed checks count as usual.`, [
+    showDialog('Withdraw this report?', 'Alerts start again, and missed checks count as usual.', [
       { text: 'Keep', style: 'cancel' },
       {
         text: 'Withdraw',
@@ -209,117 +198,81 @@ export const BreakdownScreen: React.FC<{ refreshKey: number; onBack: () => void 
 
   const shift = data?.shift ?? null
 
-  const form = !data || !machines ? null : !shift ? (
+  const running = data ? maintenanceNow(data.items) : null
+
+  const form = !data || !machines || !data.maintenance ? null : running ? (
+    <MaintenanceCard maintenance={running} onChanged={load} />
+  ) : !shift ? (
     <View className="flex-row rounded-2xl bg-surface stamp-card px-4 py-4" accessibilityRole="summary">
       <View className="mr-3 h-10 w-10 items-center justify-center rounded-full bg-subtle">
         <Icon name="moon-outline" size={20} color="secondary" />
       </View>
       <Text className="flex-1 self-center text-[15px] leading-[21px] text-ink-secondary">
-        You are not on shift now. A breakdown can only be reported during your shift.
+        You are not on shift now. Maintenance can only be sent during your shift.
       </Text>
     </View>
-  ) : machines.length === 0 ? (
+  ) : !picked && machines.length === 0 ? (
     <EmptyState icon="construct-outline" title="No machine assigned" message="Ask your supervisor to assign your machine." />
   ) : (
     <View className="gap-6">
       <View>
         <SectionHeader title="Machine" />
-        <ListGroup inset="radio">
-          {machines.map((m) => {
-            const open = openReport(data.items, m.id)
-            const selected = m.id === machineId
-            return (
+        {picked ? (
+          <View className="min-h-[56px] flex-row items-center justify-between rounded-2xl bg-surface stamp-card px-4 py-3">
+            <Text className="flex-1 text-[19px] font-bold text-ink">{picked.name}</Text>
+            <Text className="text-[14px] text-ink-muted">Picked at sign-in</Text>
+          </View>
+        ) : (
+          <ListGroup inset="radio">
+            {machines.map((m) => (
               <Pressable
                 key={m.id}
                 onPress={() => {
                   setMachineId(m.id)
                   setFormError(null)
                 }}
-                disabled={!!open}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: selected, disabled: !!open }}
-                accessibilityLabel={open ? `${m.name}, breakdown already reported` : m.name}
+                accessibilityState={{ checked: m.id === machineId }}
+                accessibilityLabel={m.name}
                 className="min-h-[56px] flex-row items-center px-4 py-3 active:bg-subtle"
               >
-                <View className={open ? 'opacity-40' : ''}>
-                  <RadioMark selected={selected} />
-                </View>
-                <View className="ml-3 flex-1">
-                  <Text className={`text-[17px] ${open ? 'text-ink-muted' : 'text-ink'} ${selected ? 'font-semibold' : ''}`}>{m.name}</Text>
-                  <Text className="text-[13px] text-ink-muted">
-                    {open
-                      ? open.status === 'PENDING'
-                        ? 'Breakdown reported – waiting for approval'
-                        : `Breakdown approved – checks excused until ${formatTime(open.endsAt)}`
-                      : m.code}
-                  </Text>
-                </View>
+                <RadioMark selected={m.id === machineId} />
+                <Text className={`ml-3 flex-1 text-[17px] text-ink ${m.id === machineId ? 'font-semibold' : ''}`}>{m.name}</Text>
               </Pressable>
-            )
-          })}
-        </ListGroup>
+            ))}
+          </ListGroup>
+        )}
       </View>
 
       <View>
-        <SectionHeader title="Reason" />
-        <View className="flex-row flex-wrap gap-2">
-          {QUICK_REASONS.map((label) => {
-            const chosen = label !== 'Other' && text === label
-            return (
-              <Pressable
-                key={label}
-                onPress={() => {
-                  setFormError(null)
-                  if (label === 'Other') {
-                    setReason('')
-                    reasonRef.current?.focus()
-                  } else {
-                    setReason(label)
-                  }
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: chosen }}
-                accessibilityLabel={label}
-                className={`min-h-[44px] justify-center rounded-xl border px-4 py-2 ${chosen ? 'border-accent bg-accent-soft' : 'border-line bg-surface active:opacity-60'}`}
-              >
-                <Text className={`text-[16px] ${chosen ? 'font-semibold text-accent' : 'font-medium text-ink'}`}>{label}</Text>
-              </Pressable>
-            )
-          })}
-        </View>
+        <SectionHeader title="Photo of the machine" />
+        <EvidenceField kind="photo" capture={photo} required highlight={!!chosenId} onOpenCamera={() => setCamera(true)} />
+      </View>
+
+      <View>
+        <SectionHeader title="What is being done?" />
         <TextField
-          ref={reasonRef}
-          placeholder="e.g. Motor stopped, waiting for maintenance"
+          placeholder="e.g. Roller cleaning"
           value={reason}
           onChangeText={(v) => {
             setReason(v)
             setFormError(null)
           }}
-          accessibilityLabel="Reason"
+          accessibilityLabel="What is being done"
           variant="outlined"
           maxLength={300}
-          className="mt-3"
         />
       </View>
 
-      <View>
-        <SectionHeader title="Photo" />
-        <EvidenceField kind="photo" capture={photo} required highlight={!!machineId && text.length >= 3} onOpenCamera={() => setCamera(true)} />
-        {!photo ? <Text className="mt-2 px-4 text-[13px] leading-[18px] text-ink-muted">Take a photo of the breakdown.</Text> : null}
-      </View>
-
-      <Text className="px-1 text-[14px] leading-[20px] text-ink-muted">
-        Alerts for this machine stop now. Your manager will approve or reject it; if approved, your checks on this machine until the end of your shift (
-        {formatTime(shift.end)}) won't count against you.
-      </Text>
+      <Text className="px-1 text-[14px] leading-[20px] text-ink-muted">Your manager sees the photo and sets the time. Alerts stop while you wait.</Text>
       {formError ? <Text className="px-1 text-[15px] font-medium text-missed">{formError}</Text> : null}
-      <Button label="Report breakdown" icon="construct-outline" onPress={submit} loading={sending} disabled={!ready} />
+      <Button label="Send to manager" icon="send-outline" onPress={submit} loading={sending} disabled={!ready} />
     </View>
   )
 
   return (
     <View className="flex-1 bg-canvas">
-      <NavBar leftLabel="Today" onLeftPress={onBack} title="Breakdown" />
+      <NavBar leftLabel="Today" onLeftPress={onBack} title="Maintenance" />
       <KeyboardAwareScrollView
         className="flex-1"
         contentContainerClassName="px-5 pb-12"
@@ -335,7 +288,7 @@ export const BreakdownScreen: React.FC<{ refreshKey: number; onBack: () => void 
         }
       >
         <Text className="pb-5 pt-4 text-[15px] text-ink-muted">
-          {shift ? `${shift.name} · until ${formatTime(shift.end)}` : 'Report a machine that broke down during your shift'}
+          {shift ? `${shift.name} · until ${formatTime(shift.end)}` : 'Report a machine in maintenance during your shift'}
         </Text>
 
         {!data || !machines ? (
@@ -351,7 +304,7 @@ export const BreakdownScreen: React.FC<{ refreshKey: number; onBack: () => void 
             <View>
               <SectionHeader title="My reports" detail={data.items.length ? 'Last 30 days' : undefined} />
               {data.items.length === 0 ? (
-                <EmptyState icon="construct-outline" title="No breakdown reports" message="Your reports and your manager's decisions appear here." />
+                <EmptyState icon="construct-outline" title="No reports" message="Your reports and your manager's decisions appear here." />
               ) : (
                 <ListGroup>
                   {data.items.map((b) => (
@@ -376,7 +329,7 @@ export const BreakdownScreen: React.FC<{ refreshKey: number; onBack: () => void 
           setFormError(null)
         }}
       />
-      <PhotoViewer uri={zoom} label="Breakdown photo" onClose={() => setZoom(null)} />
+      <PhotoViewer uri={zoom} label="Machine photo" onClose={() => setZoom(null)} />
     </View>
   )
 }

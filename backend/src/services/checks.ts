@@ -253,6 +253,15 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
       activityModule: activities.module,
       reminderOnly: activities.reminderOnly,
       reminderMinutes: schedules.intervalMinutes,
+      /** The worker's machine is in approved maintenance now (services/breakdowns.ts); asked for reminders only. */
+      inMaintenance: sql<boolean>`case when ${activities.reminderOnly} and ${qualityChecks.status} = 'PENDING' then exists (
+        select 1 from ${machineBreakdowns} mb where mb.worker_id = ${qualityChecks.workerId} and mb.kind = 'MAINTENANCE' and mb.status = 'APPROVED' and mb.ends_at > now()
+      ) else false end`,
+      /** The worker raised an exception on this check less than one interval ago; asked for reminders only. */
+      justHadException: sql<boolean>`case when ${activities.reminderOnly} and ${qualityChecks.status} = 'PENDING' then exists (
+        select 1 from quality_checks prev where prev.schedule_id = ${qualityChecks.scheduleId} and prev.worker_id = ${qualityChecks.workerId}
+          and prev.status = 'EXCEPTION' and prev.submitted_at > now() - ${schedules.intervalMinutes} * interval '1 minute'
+      ) else false end`,
       workerName: worker.name,
       workerEmployeeId: worker.employeeId,
       shiftName: shifts.name,
@@ -267,6 +276,7 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
       breakdown: {
         id: machineBreakdowns.id,
         code: machineBreakdowns.code,
+        kind: machineBreakdowns.kind,
         reason: machineBreakdowns.reason,
         remark: machineBreakdowns.remark,
         photoPath: machineBreakdowns.photoPath,
@@ -349,7 +359,11 @@ export async function listChecks(filters: CheckFilters, options: ListOptions = {
       scheduledAt: r.check.scheduledAt,
       windowEndsAt: r.check.windowEndsAt,
       /** Done any time, the alert only reminds: when it opens (one interval before its reminder). Null: opens when due. */
-      reminderOpensAt: r.reminderOnly ? new Date(r.check.scheduledAt.getTime() - (r.reminderMinutes ?? 0) * 60_000) : null,
+      reminderOpensAt: r.reminderOnly
+        ? // In maintenance, or just after an exception, it stays closed until its time: an exception must
+          // not bring the same check straight back.
+          r.inMaintenance || r.justHadException ? r.check.scheduledAt : new Date(r.check.scheduledAt.getTime() - (r.reminderMinutes ?? 0) * 60_000)
+        : null,
       status: r.check.status,
       /** Overall result: Completed, Missed, Exception or Excused (null while still open). */
       result: resultOf(r.check.status),

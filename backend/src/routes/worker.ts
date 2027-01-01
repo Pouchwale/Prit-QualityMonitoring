@@ -29,7 +29,8 @@ import { exceptionDetailsError, idParam, itemCodesMatch, readingText, validItemC
 import { badRequest, conflict, forbidden, notFound } from '../lib/http'
 import { requireModule } from '../lib/permissions'
 import { audit } from '../lib/audit'
-import { MINUTE, PLANT_TIMEZONE, addDays, dateKey, parseDateKey, startOfDay } from '../lib/time'
+import { MINUTE, PLANT_TIMEZONE, addDays, dateKey, formatLocalTime, parseDateKey, startOfDay } from '../lib/time'
+import { maintenanceCuts } from '../services/breakdownWindow'
 import { checkLocked, checkLockedMessage } from '../services/checkLock'
 import { countChecks, listChecks, type CheckDto } from '../services/checks'
 import { roundNameOf } from '../services/rounds'
@@ -217,7 +218,7 @@ function openState(check: { status: CheckDto['status']; scheduledAt: Date; leave
       return { canSubmit: true, message: null }
     case 'PENDING': {
       // Time lock (services/checkLock.ts): a check opens at its scheduled time, never before.
-      // A reminder-only check opens one interval earlier: any time, the alert only reminds.
+      // A reminder-only check opens one interval earlier: any time, the alert only reminds (not just after an exception).
       const opensAt = check.reminderOpensAt ?? new Date(check.scheduledAt)
       return Date.now() >= opensAt.getTime()
         ? { canSubmit: true, message: null }
@@ -234,7 +235,7 @@ function openState(check: { status: CheckDto['status']; scheduledAt: Date; leave
       }
     case 'EXCUSED':
       if (check.notNeeded) return { canSubmit: false, message: 'White Viscosity is not needed here, so this check is not counted.' }
-      return { canSubmit: false, message: check.leaveExcuse ? `This check was excused: your ${check.leaveExcuse.typeName} was approved.` : 'This check was excused: the machine breakdown was approved.' }
+      return { canSubmit: false, message: check.leaveExcuse ? `This check was excused: your ${check.leaveExcuse.typeName} was approved.` : 'This check was excused: the machine was not running.' }
   }
 }
 
@@ -1033,6 +1034,8 @@ workerRouter.post('/machines/:machineId/checks', async (req, res) => {
 
   const now = new Date()
   await assertMachineRuns(machineId, now, req.user!.id)
+  const maintenance = activity.module === 'IPQC' ? (await maintenanceCuts(now, new Date(now.getTime() + 1))).get(req.user!.id) : undefined
+  if (maintenance) throw conflict(`Your machine is in maintenance until ${formatLocalTime(maintenance[0].to)}. When it runs again, tap Machine is running again on Today.`)
   await refreshStatuses()
   // The department of the work: the running job's, the check type's, else the worker's own.
   const myDepartment = await userDepartmentId(req.user!.id)

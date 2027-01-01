@@ -216,9 +216,9 @@ export const HomeScreen: React.FC = () => {
           <Row
             icon="construct-outline"
             iconTone="exception"
-            title="Machine breakdowns"
+            title="Machine maintenance"
             subtitle={`${plural(breakdowns.data.pending, 'report')} waiting for a decision`}
-            accessibilityLabel={`Machine breakdowns: ${plural(breakdowns.data.pending, 'report')} waiting for a decision`}
+            accessibilityLabel={`Machine maintenance: ${plural(breakdowns.data.pending, 'report')} waiting for a decision`}
             onPress={() => push('breakdowns')}
           />
         </List>

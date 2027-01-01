@@ -184,7 +184,7 @@ export const QualityCheckDetailPage: React.FC<QualityCheckDetailPageProps> = ({ 
                 />
                 <dl className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-3.5 p-4">
                   <Info label="Date" value={formatDateKey(check.leaveExcuse.date)} />
-                  <Info label={check.leaveExcuse.kind === 'LATE_ENTRY' ? 'Arrival time' : 'Leaving time'} value={check.leaveExcuse.requestedTime ? formatClock(check.leaveExcuse.requestedTime) : null} />
+                  {check.leaveExcuse.requestedTime && <Info label={check.leaveExcuse.kind === 'LATE_ENTRY' ? 'Arrival time' : 'Leaving time'} value={formatClock(check.leaveExcuse.requestedTime)} />}
                   <Info label="Approved by" value={check.leaveExcuse.decidedByName ? `${check.leaveExcuse.decidedByName}, ${formatDateTime(check.leaveExcuse.decidedAt)}` : null} className="col-span-2" />
                   <Info label="Worker's reason" value={check.leaveExcuse.reason} className="col-span-2" multiline />
                   <Info label="Approval remarks" value={check.leaveExcuse.decisionComment} className="col-span-2" multiline />
@@ -196,13 +196,13 @@ export const QualityCheckDetailPage: React.FC<QualityCheckDetailPageProps> = ({ 
               <Card className="printable-card overflow-hidden">
                 <CardHeader
                   icon={<Wrench className="w-4 h-4" />}
-                  title="Excused: machine breakdown"
+                  title={check.breakdown.kind === 'MAINTENANCE' ? 'Excused: machine maintenance' : 'Excused: machine breakdown'}
                   subtitle={`${check.breakdown.code} · not counted in the worker's score`}
                   actions={<CheckStatusBadge status="EXCUSED" size="sm" />}
                   className="bg-subtle/70"
                 />
                 <dl className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-3.5 p-4">
-                  <Info label="Breakdown reason" value={check.breakdown.reason} className="col-span-2" />
+                  <Info label={check.breakdown.kind === 'MAINTENANCE' ? 'Work' : 'Breakdown reason'} value={check.breakdown.reason} className="col-span-2" />
                   <Info label="Period" value={`${formatDateTime(check.breakdown.startedAt)} → ${formatDateTime(check.breakdown.endsAt)}`} className="col-span-2" />
                   <Info label="Approved by" value={check.breakdown.decidedByName ? `${check.breakdown.decidedByName}, ${formatDateTime(check.breakdown.decidedAt)}` : null} className="col-span-2" />
                   <Info label="Approval reason" value={check.breakdown.decisionComment} className="col-span-2" multiline />
@@ -210,9 +210,9 @@ export const QualityCheckDetailPage: React.FC<QualityCheckDetailPageProps> = ({ 
                 </dl>
                 {check.breakdown.photoUrl && (
                   <div className="px-4 pb-4">
-                    <div className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-ink-muted mb-1.5">Breakdown photo</div>
+                    <div className="text-[12.5px] font-semibold uppercase tracking-[0.06em] text-ink-muted mb-1.5">Machine photo</div>
                     <a href={mediaUrl(check.breakdown.photoUrl)} target="_blank" rel="noreferrer" className="block w-fit" title="Open the photo full size">
-                      <img src={mediaUrl(check.breakdown.photoUrl)} alt="Machine breakdown photo" className="max-h-56 max-w-full rounded-md ring-2 ring-line object-contain bg-subtle" />
+                      <img src={mediaUrl(check.breakdown.photoUrl)} alt="Machine photo" className="max-h-56 max-w-full rounded-md ring-2 ring-line object-contain bg-subtle" />
                     </a>
                   </div>
                 )}

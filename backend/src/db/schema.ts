@@ -30,7 +30,7 @@ export const checkStatusEnum = pgEnum('check_status', [
   'EXCEPTION',
   /**
    * Not counted: the worker's machine broke down and a manager approved the breakdown report
-   * (machine_breakdowns), or an approved Late Entry / Early Exit covers it (leave_requests). Never
+   * (machine_breakdowns), or approved leave, Late Entry, Early Exit or Time Off covers it (leave_requests). Never
    * open, never due, never in a score; breakdownId or leaveRequestId says why.
    */
   'EXCUSED'
@@ -554,7 +554,7 @@ export const qualityChecks = pgTable(
     module: qualityModuleEnum('module').notNull(),
     /** EXCUSED checks: the approved machine breakdown that excused this check (its reason and approver). */
     breakdownId: uuid('breakdown_id').references((): AnyPgColumn => machineBreakdowns.id, { onDelete: 'set null' }),
-    /** EXCUSED checks: the approved Late Entry / Early Exit request that excused this check. */
+    /** EXCUSED checks: the approved leave, Late Entry, Early Exit or Time Off request that excused this check. */
     leaveRequestId: uuid('leave_request_id').references((): AnyPgColumn => leaveRequests.id, { onDelete: 'set null' }),
     /**
      * A submitted check the Super Admin marked as missed (services/markMissed.ts): the status it had
@@ -623,6 +623,13 @@ export const qualityCheckValues = pgTable(
 )
 
 export type BreakdownStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
+/**
+ * BREAKDOWN: a QC worker's machine, until the end of their shift.
+ * MAINTENANCE: an IPQC worker's machine, for the time the manager sets (3 hours at most). The worker
+ * gets no IPQC task in that time, whatever its machine field says: IPQC tasks have no machine until
+ * they are submitted.
+ */
+export type BreakdownKind = 'BREAKDOWN' | 'MAINTENANCE'
 
 /**
  * Machine breakdowns reported by a worker during their shift (services/breakdowns.ts). From the
@@ -637,6 +644,7 @@ export const machineBreakdowns = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     /** e.g. BD-20261104-4821, shown to the worker and the manager. */
     code: text('code').notNull().unique(),
+    kind: text('kind').$type<BreakdownKind>().notNull().default('BREAKDOWN'),
     workerId: uuid('worker_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     machineId: uuid('machine_id').notNull().references(() => machines.id, { onDelete: 'restrict' }),
     reason: text('reason').notNull(),
@@ -649,8 +657,16 @@ export const machineBreakdowns = pgTable(
     photoCapturedAt: timestamp('photo_captured_at', { withTimezone: true }),
     /** When the worker reported it: the start of the period. */
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
-    /** The end of the worker's shift at the time of the report: the end of the period. */
+    /**
+     * The end of the period. Breakdown: the end of the worker's shift at the time of the report.
+     * Maintenance: waiting, the latest it can be (3 hours, or the shift end); approved, the end the
+     * manager set; earlier when the worker said the machine runs again.
+     */
     endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    /** Maintenance: the time the manager approved, in minutes. */
+    approvedMinutes: integer('approved_minutes'),
+    /** Maintenance: when it ended early (the machine runs again, or the worker moved to another machine). */
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
     shiftName: text('shift_name'),
     status: text('status').$type<BreakdownStatus>().notNull().default('PENDING'),
     decidedById: uuid('decided_by_id').references(() => users.id, { onDelete: 'set null' }),

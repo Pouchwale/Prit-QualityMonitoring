@@ -58,7 +58,7 @@ export const NAV_LABEL: Record<NavTab, string> = {
   'department-config': 'Department Configuration',
   'exception-config': 'Exception Configuration',
   shifts: 'Shifts',
-  breakdowns: 'Machine Breakdowns',
+  breakdowns: 'Machine Maintenance',
   'roll-check': 'Roll Check',
   'leave-approval': 'Approvals',
   'leave-requests': 'All Leave Requests',

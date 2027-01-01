@@ -65,7 +65,7 @@ export const MODULES: Record<ModuleId, AppModule> = {
     label: 'To do',
     keepName: true,
     views: ['todo', 'breakdowns'],
-    viewLabel: { todo: 'All', breakdowns: 'Breakdowns' }
+    viewLabel: { todo: 'All', breakdowns: 'Maintenance' }
   },
   // Performance: its own menu entry.
   performance: {

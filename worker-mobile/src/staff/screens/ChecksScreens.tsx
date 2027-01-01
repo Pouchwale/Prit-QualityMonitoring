@@ -332,7 +332,7 @@ export const CheckDetailScreen: React.FC<{ params: { id: string } }> = ({ params
               <>
               <Notice
                 icon="construct-outline"
-                title={check.leaveExcuse ? `Excused – ${check.leaveExcuse.typeName} approved` : check.notNeeded ? 'Not counted – White Viscosity not needed' : 'Excused – machine breakdown approved'}
+                title={check.leaveExcuse ? `Excused – ${check.leaveExcuse.typeName} approved` : check.notNeeded ? 'Not counted – White Viscosity not needed' : `Excused – machine ${check.breakdown?.kind === 'MAINTENANCE' ? 'maintenance' : 'breakdown'} approved`}
                 message={
                   check.leaveExcuse
                     ? [
@@ -352,14 +352,14 @@ export const CheckDetailScreen: React.FC<{ params: { id: string } }> = ({ params
                   <Pressable
                     onPress={() => setZoom(fileUrl(check.breakdown!.photoUrl!))}
                     accessibilityRole="imagebutton"
-                    accessibilityLabel="Breakdown photo, tap to enlarge"
+                    accessibilityLabel="Machine photo, tap to enlarge"
                     className="mt-2 self-start active:opacity-80"
                   >
                     <Image source={{ uri: thumbUrl(check.breakdown.photoUrl) }} resizeMode="cover" resizeMethod="resize" className="h-16 w-16 rounded-lg bg-staff-fill" />
                   </Pressable>
                 ) : null}
               </Notice>
-              <PhotoViewer uri={zoom} label="Breakdown photo" onClose={() => setZoom(null)} />
+              <PhotoViewer uri={zoom} label="Machine photo" onClose={() => setZoom(null)} />
               </>
             ) : null}
 

@@ -7,10 +7,12 @@ import { audit } from '../lib/audit'
 import { signedMediaUrl } from '../lib/mediaLinks'
 import { badRequest, conflict, forbidden, notFound } from '../lib/http'
 import { loadActions } from '../lib/permissions'
-import { addDays, dateKey, formatLocalTime, startOfDay } from '../lib/time'
-import { invalidateCheckGeneration } from './checkGenerator'
+import { MINUTE, addDays, dateKey, formatLocalTime, startOfDay } from '../lib/time'
+import { endMaintenance, floorMinute, reportCoversCheck } from './breakdownWindow'
+import { invalidateCheckGeneration, prepareChecks } from './checkGenerator'
 import { assertWorkerInScope, departmentManagersOf, departmentScope, scopedWorkerIds, type DepartmentScope } from './departmentScope'
 import { workerDayPlans } from './leave'
+import { isIpqcWorker } from './machineLock'
 import { sendToUser } from './notifications'
 import { shiftBlocksAt, workerShiftList } from './workerShifts'
 
@@ -29,7 +31,16 @@ import { shiftBlocksAt, workerShiftList } from './workerShifts'
  *  4. Rejected: nothing changes; missed checks count as usual and alerts resume.
  *
  * Only the reporting worker's checks on that one machine are affected.
+ *
+ * Machine maintenance (kind MAINTENANCE): what an IPQC worker reports instead. The manager sees the
+ * photo and sets how long, 3 hours at most, counted from the report. Until then no IPQC task is made
+ * for the worker (checkGenerator.ts) and the unfinished ones in it are excused. The worker ends it
+ * early when the machine runs again; still standing after the time, they send a new photo. Nobody
+ * decides within 3 hours: alerts come back.
  */
+
+/** The longest maintenance a manager can approve at once. */
+export const MAX_MAINTENANCE_MINUTES = 180
 
 /** Unsubmitted check statuses an approved breakdown excuses. */
 const EXCUSABLE = ['PENDING', 'DUE', 'IN_PROGRESS', 'MISSED'] as const
@@ -38,15 +49,8 @@ type Breakdown = typeof machineBreakdowns.$inferSelect
 
 const workerUser = alias(users, 'breakdown_worker')
 
-/** The worker's checks on the broken machine in the breakdown period. */
-function periodWhere(b: Pick<Breakdown, 'workerId' | 'machineId' | 'startedAt' | 'endsAt'>): SQL {
-  return and(
-    eq(qualityChecks.workerId, b.workerId),
-    eq(qualityChecks.machineId, b.machineId),
-    gte(qualityChecks.scheduledAt, b.startedAt),
-    lt(qualityChecks.scheduledAt, b.endsAt)
-  )!
-}
+/** The worker's checks this report covers, as it is stored now (breakdownWindow.ts). */
+const coveredBy = (id: string): SQL => sql`exists (select 1 from ${machineBreakdowns} where ${machineBreakdowns.id} = ${id} and ${reportCoversCheck})`
 
 /** The shift the worker is on now (leave and shift changes applied), or null. */
 export async function currentShiftBlock(workerId: string, now = new Date()) {
@@ -71,10 +75,7 @@ const listSelect = {
   excusedCount: sql<number>`(select count(*)::int from ${qualityChecks} where ${qualityChecks.breakdownId} = ${machineBreakdowns.id})`,
   /** Unsubmitted checks in the period so far: what approving would excuse now (pending reports). */
   affectedCount: sql<number>`(select count(*)::int from ${qualityChecks}
-    where ${qualityChecks.workerId} = ${machineBreakdowns.workerId}
-      and ${qualityChecks.machineId} = ${machineBreakdowns.machineId}
-      and ${qualityChecks.scheduledAt} >= ${machineBreakdowns.startedAt}
-      and ${qualityChecks.scheduledAt} < ${machineBreakdowns.endsAt}
+    where ${reportCoversCheck}
       and ${qualityChecks.submittedAt} is null
       and ${qualityChecks.status} in ('PENDING', 'DUE', 'IN_PROGRESS', 'MISSED'))`
 }
@@ -85,6 +86,7 @@ function toDto(r: ListRow) {
   return {
     id: r.b.id,
     code: r.b.code,
+    kind: r.b.kind,
     workerId: r.b.workerId,
     workerName: r.workerName,
     workerEmployeeId: r.workerEmployeeId,
@@ -98,6 +100,9 @@ function toDto(r: ListRow) {
     photoUrl: r.b.photoPath ? signedMediaUrl(r.b.photoPath) : null,
     startedAt: r.b.startedAt,
     endsAt: r.b.endsAt,
+    /** Maintenance: the time the manager approved, and when it ended early. */
+    approvedMinutes: r.b.approvedMinutes,
+    finishedAt: r.b.finishedAt,
     shiftName: r.b.shiftName,
     status: r.b.status,
     decidedByName: r.b.decidedByName,
@@ -141,8 +146,8 @@ export async function getBreakdown(id: string) {
   return toDto(row)
 }
 
-/** The worker's checks on that machine in the period, whatever their status (for the decision). */
-export async function breakdownChecks(b: Pick<Breakdown, 'workerId' | 'machineId' | 'startedAt' | 'endsAt'>) {
+/** The worker's checks the report covers, whatever their status (for the decision). */
+export async function breakdownChecks(id: string) {
   return db
     .select({
       id: qualityChecks.id,
@@ -155,7 +160,7 @@ export async function breakdownChecks(b: Pick<Breakdown, 'workerId' | 'machineId
     })
     .from(qualityChecks)
     .innerJoin(activities, eq(activities.id, qualityChecks.activityId))
-    .where(periodWhere(b))
+    .where(coveredBy(id))
     .orderBy(asc(qualityChecks.scheduledAt))
 }
 
@@ -175,8 +180,9 @@ export async function pendingBreakdownCount(workerIds: string[] | null) {
 // ---------------------------------------------------------------------------- worker
 
 /**
- * A worker reports a breakdown of one of their machines, now. Refused outside their shift, and
- * while an earlier report for the same machine still covers now (waiting or approved).
+ * A worker reports one of their machines, now: maintenance from an IPQC worker, a breakdown from a QC
+ * worker. Refused outside their shift, and while an earlier report for the same machine still covers
+ * now (waiting or approved).
  */
 export async function reportBreakdown(
   req: Request,
@@ -184,8 +190,9 @@ export async function reportBreakdown(
   now = new Date()
 ) {
   const worker = req.user!
-  const block = await currentShiftBlock(worker.id, now)
-  if (!block) throw badRequest('You can report a machine breakdown only during your shift.')
+  const [block, ipqc] = await Promise.all([currentShiftBlock(worker.id, now), isIpqcWorker(worker.id)])
+  const noun = ipqc ? 'maintenance' : 'breakdown'
+  if (!block) throw badRequest(`You can report a machine ${noun} only during your shift.`)
   if (block.end <= now) throw badRequest('Your shift has already ended.')
 
   const [open] = await db
@@ -203,8 +210,8 @@ export async function reportBreakdown(
   if (open) {
     throw conflict(
       open.status === 'PENDING'
-        ? `You already reported a breakdown of this machine (${open.code}). It is waiting for your manager.`
-        : `A breakdown of this machine (${open.code}) is already approved until ${formatLocalTime(open.endsAt)}.`
+        ? `You already reported a ${noun} of this machine (${open.code}). It is waiting for your manager.`
+        : `The ${noun} of this machine (${open.code}) is already approved until ${formatLocalTime(open.endsAt)}.`
     )
   }
 
@@ -214,6 +221,7 @@ export async function reportBreakdown(
       .insert(machineBreakdowns)
       .values({
         code: makeCode(now),
+        kind: ipqc ? 'MAINTENANCE' : 'BREAKDOWN',
         workerId: worker.id,
         machineId: input.machineId,
         reason: input.reason,
@@ -222,7 +230,7 @@ export async function reportBreakdown(
         photoSizeBytes: input.photo.sizeBytes,
         photoCapturedAt: input.photo.capturedAt,
         startedAt: now,
-        endsAt: block.end,
+        endsAt: ipqc ? new Date(Math.min(block.end.getTime(), floorMinute(now).getTime() + MAX_MAINTENANCE_MINUTES * MINUTE)) : block.end,
         shiftName: block.shiftName
       })
       .onConflictDoNothing({ target: machineBreakdowns.code })
@@ -231,11 +239,23 @@ export async function reportBreakdown(
   if (!created) throw conflict('Could not save the report. Please try again.')
 
   await audit(req, 'REPORT_BREAKDOWN', 'MachineBreakdown', created.id, {
-    newValue: { code: created.code, machineId: created.machineId, reason: created.reason, photo: created.photoPath, from: created.startedAt, until: created.endsAt }
+    newValue: { code: created.code, kind: created.kind, machineId: created.machineId, reason: created.reason, photo: created.photoPath, from: created.startedAt, until: created.endsAt }
   })
   const dto = await getBreakdown(created.id)
   notifyApprovers(dto).catch((err) => console.error(JSON.stringify({ event: 'breakdown_notify_failed', id: dto.id, error: String(err) })))
   return dto
+}
+
+/** The worker says the machine runs again: their tasks start at once (waiting: the manager decides on the time so far). */
+export async function finishMaintenance(req: Request, id: string, now = new Date()) {
+  const row = await db.transaction(async (tx) => {
+    const [ended] = await endMaintenance(req.user!.id, { id }, now, tx)
+    if (!ended) throw conflict('This maintenance is already over.')
+    await audit(req, 'FINISH_MAINTENANCE', 'MachineBreakdown', id, { newValue: { code: ended.code, status: ended.status, from: ended.startedAt, until: ended.endsAt } }, tx)
+    return ended
+  })
+  await prepareChecks().catch((err) => console.error('Preparing the checks after a maintenance ended failed; the scheduler will retry.', err))
+  return getBreakdown(row.id)
 }
 
 /** The worker withdraws their own report while it is still waiting for a decision. */
@@ -255,9 +275,10 @@ export async function cancelBreakdown(req: Request, id: string) {
 /**
  * Approves or rejects a report. The row is locked, so two managers deciding at once cannot both
  * succeed. Approved: the worker's unsubmitted checks on that machine in the period become EXCUSED
- * in the same transaction, and the audit entry lists them.
+ * in the same transaction, and the audit entry lists them. `minutes`: maintenance only, how long it
+ * may take, counted from the report.
  */
-export async function decideBreakdown(req: Request, scope: DepartmentScope, id: string, approve: boolean, comment: string) {
+export async function decideBreakdown(req: Request, scope: DepartmentScope, id: string, approve: boolean, comment: string | null, minutes?: number) {
   const actor = req.user!
   const result = await db.transaction(async (tx) => {
     const [row] = await tx.select().from(machineBreakdowns).where(eq(machineBreakdowns.id, id)).for('update')
@@ -267,16 +288,24 @@ export async function decideBreakdown(req: Request, scope: DepartmentScope, id: 
     if (row.status !== 'PENDING') {
       throw conflict(row.status === 'CANCELLED' ? 'The worker withdrew this report.' : `This report was already ${row.status === 'APPROVED' ? 'approved' : 'rejected'}.`)
     }
+    const maintenance = row.kind === 'MAINTENANCE'
+    // The reason is optional only where the decision speaks for itself: maintenance approved for a set time.
+    if (!comment && !(approve && maintenance)) throw badRequest('Give the reason for your decision (at least 3 characters)')
+    if (approve && maintenance && !minutes) {
+      throw badRequest('Choose how long the maintenance may take. If you do not see this choice, close the app and open it again to update it.')
+    }
     const status: BreakdownStatus = approve ? 'APPROVED' : 'REJECTED'
+    // Never past the shift end, or past the moment the worker said the machine runs again (row.endsAt).
+    const endsAt = approve && maintenance ? new Date(Math.min(row.endsAt.getTime(), floorMinute(row.startedAt).getTime() + minutes! * MINUTE)) : row.endsAt
     await tx
       .update(machineBreakdowns)
-      .set({ status, decidedById: actor.id, decidedByName: actor.name, decidedAt: new Date(), decisionComment: comment })
+      .set({ status, endsAt, approvedMinutes: approve && maintenance ? minutes : null, decidedById: actor.id, decidedByName: actor.name, decidedAt: new Date(), decisionComment: comment })
       .where(eq(machineBreakdowns.id, id))
     const excused = approve
       ? await tx
           .update(qualityChecks)
           .set({ status: 'EXCUSED', breakdownId: id })
-          .where(and(periodWhere(row), isNull(qualityChecks.submittedAt), inArray(qualityChecks.status, [...EXCUSABLE])))
+          .where(and(coveredBy(id), isNull(qualityChecks.submittedAt), inArray(qualityChecks.status, [...EXCUSABLE])))
           .returning({ code: qualityChecks.code })
       : []
     await audit(
@@ -286,13 +315,13 @@ export async function decideBreakdown(req: Request, scope: DepartmentScope, id: 
       id,
       {
         oldValue: { status: 'PENDING' },
-        newValue: { code: row.code, status, comment, period: { from: row.startedAt, until: row.endsAt }, excusedChecks: excused.map((c) => c.code) }
+        newValue: { code: row.code, status, comment, ...(approve && maintenance ? { minutes } : {}), period: { from: row.startedAt, until: endsAt }, excusedChecks: excused.map((c) => c.code) }
       },
       tx
     )
     return { excused: excused.length }
   })
-  // An excused check frees its schedule for the next one.
+  // An excused check frees its schedule for the next one (after the period, when it is maintenance).
   if (result.excused) invalidateCheckGeneration()
   const dto = await getBreakdown(id)
   notifyWorker(dto).catch((err) => console.error(JSON.stringify({ event: 'breakdown_notify_failed', id, error: String(err) })))
@@ -322,7 +351,7 @@ async function notifyApprovers(b: BreakdownDto) {
   const ids = await approverIds(b.workerId)
   await Promise.all(
     ids.map((id) =>
-      sendToUser(id, 'Machine breakdown reported', `${b.workerName} · ${b.machineName}: ${b.reason}. Waiting for your approval.`, {
+      sendToUser(id, b.kind === 'MAINTENANCE' ? 'Machine in maintenance' : 'Machine breakdown reported', `${b.workerName} · ${b.machineName}: ${b.reason}. ${b.kind === 'MAINTENANCE' ? 'See the photo and set the time.' : 'Waiting for your approval.'}`, {
         type: 'BREAKDOWN_REPORTED',
         id: b.id
       }).catch(() => undefined)
@@ -332,11 +361,14 @@ async function notifyApprovers(b: BreakdownDto) {
 
 async function notifyWorker(b: BreakdownDto) {
   const approved = b.status === 'APPROVED'
+  const noun = b.kind === 'MAINTENANCE' ? 'Maintenance' : 'Breakdown'
   await sendToUser(
     b.workerId,
-    approved ? 'Breakdown approved' : 'Breakdown rejected',
+    `${noun} ${approved ? 'approved' : 'rejected'}`,
     approved
-      ? `${b.machineName}: your checks until ${formatLocalTime(b.endsAt)} are excused.${b.decisionComment ? ` ${b.decisionComment}` : ''}`
+      ? b.kind === 'MAINTENANCE'
+        ? `${b.machineName}: no tasks until ${formatLocalTime(b.endsAt)}.${b.decisionComment ? ` ${b.decisionComment}` : ''}`
+        : `${b.machineName}: your checks until ${formatLocalTime(b.endsAt)} are excused.${b.decisionComment ? ` ${b.decisionComment}` : ''}`
       : `${b.machineName}: missed checks count as usual.${b.decisionComment ? ` ${b.decisionComment}` : ''}`,
     { type: 'BREAKDOWN_DECISION', id: b.id, status: b.status }
   )

@@ -161,12 +161,12 @@ const DEFS: Record<Module, ModuleDef> = {
     notes: { view: 'The rule and when each phone was last on the company network', edit: 'Turn the rule on or off and change its timings' }
   },
   breakdowns: {
-    label: 'Machine Breakdowns',
-    description: 'Breakdowns workers report during their shift: approving one excuses their checks on that machine until the shift ends',
+    label: 'Machine Maintenance',
+    description: 'Machines workers report as in maintenance or broken down, with a photo: approving one stops their checks for that time',
     actions: ['view', 'approve'],
     notes: {
-      view: 'Breakdown reports, the checks they cover and every decision',
-      approve: 'Approve or reject a worker’s breakdown report (managers: their department’s workers)'
+      view: 'Maintenance and breakdown reports, the checks they cover and every decision',
+      approve: 'Set the time of a worker’s maintenance, or approve or reject a breakdown report (managers: their department’s workers)'
     }
   },
   roll_check: {

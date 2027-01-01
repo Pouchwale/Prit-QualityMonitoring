@@ -29,10 +29,18 @@ const STATUS_PILL: Record<BreakdownStatus, { label: string; className: string }>
 const BreakdownStatusPill: React.FC<{ status: BreakdownStatus }> = ({ status }) => <Pill className={STATUS_PILL[status].className}>{STATUS_PILL[status].label}</Pill>
 
 /** "4 Nov, 2:00 AM → 8:00 AM" (the end date only when it is another day). */
-function period(b: Pick<MachineBreakdown, 'startedAt' | 'endsAt'>) {
+function period(b: Pick<MachineBreakdown, 'kind' | 'status' | 'startedAt' | 'endsAt'>) {
+  // Maintenance has an end only when the manager has set it.
+  if (b.kind === 'MAINTENANCE' && b.status !== 'APPROVED') return `Sent ${formatDateTime(b.startedAt)}`
   const sameDay = formatDate(b.startedAt) === formatDate(b.endsAt)
   return `${formatDateTime(b.startedAt)} → ${sameDay ? formatTime(b.endsAt) : formatDateTime(b.endsAt)}`
 }
+
+/** The times a manager can approve for maintenance: 3 hours at most, the same limit as the server. */
+const MAINTENANCE_MINUTES = [30, 60, 90, 120, 150, 180]
+const hoursText = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${minutes / 60} hour${minutes === 60 ? '' : 's'}`)
+/** When `minutes` from the report are over; never after the shift, or after the machine ran again. */
+const maintenanceEnd = (b: MachineBreakdown, minutes: number) => new Date(Math.min(new Date(b.endsAt).getTime(), Math.floor(new Date(b.startedAt).getTime() / 60_000) * 60_000 + minutes * 60_000))
 
 /** Approved: the checks it excused. Otherwise: the unsubmitted checks in the period so far. */
 const checksLabel = (b: MachineBreakdown) =>
@@ -43,10 +51,10 @@ const checksLabel = (b: MachineBreakdown) =>
       : '—'
 
 /**
- * Machine Breakdowns: reports workers make in the app when a machine breaks down during their shift.
- * From the report, "check due" alerts for that machine stop; nothing else changes until a decision.
- * Approving excuses the worker's unsubmitted checks on that machine until the end of their shift
- * (they leave the score); rejecting leaves them as they are. Managers see their department's workers.
+ * Machine Maintenance: an IPQC worker sends a photo of the machine, the manager sets how long it may
+ * take (3 hours at most), and no check is made for the worker until that time is over. Older breakdown
+ * reports are here too: approving one excuses the checks on that machine until the end of the shift.
+ * Managers see their department's workers.
  */
 export const BreakdownsPage: React.FC<{ onCountsChange?: () => void }> = ({ onCountsChange }) => {
   const { can } = useAuth()
@@ -85,9 +93,9 @@ export const BreakdownsPage: React.FC<{ onCountsChange?: () => void }> = ({ onCo
     <div className="space-y-5">
       <PageHeader
         icon={<Wrench className="w-4.5 h-4.5" />}
-        title="Machine Breakdowns"
-        description="Approve or reject breakdowns workers report during their shift"
-        info="From the moment a worker reports a breakdown, “check due” alerts for that machine stop. The checks stay as they are until you decide. Approving excuses the worker’s unsubmitted checks on that machine from the report until the end of their shift: they show as Excused with your reason and do not count in the score. Rejecting leaves them as they are, so missed checks count. Managers see their department’s workers."
+        title="Machine Maintenance"
+        description="See the photo and set the time"
+        info="An IPQC worker sends a photo of the machine and alerts stop. You set the time, 3 hours at most, counted from when it was sent. The worker gets no checks until that time is over, and none of it counts in the score. The worker can end it early when the machine runs again. Rejecting leaves the checks as they are, so missed checks count. Managers see their department’s workers."
       />
 
       {all.data && (
@@ -122,7 +130,7 @@ export const BreakdownsPage: React.FC<{ onCountsChange?: () => void }> = ({ onCo
             <EmptyState
               icon={<Inbox className="w-5 h-5" />}
               title={status === 'PENDING' && !q ? 'Nothing waiting for a decision' : 'No reports match'}
-              hint={status === 'PENDING' && !q ? 'Breakdowns workers report in the app appear here.' : undefined}
+              hint={status === 'PENDING' && !q ? 'Machines workers report in the app appear here.' : undefined}
             />
           ) : (
             <div className="overflow-x-auto">
@@ -160,7 +168,7 @@ export const BreakdownsPage: React.FC<{ onCountsChange?: () => void }> = ({ onCo
                           {b.photoUrl && (
                             <img
                               src={mediaUrl(b.photoUrl)}
-                              alt={`Breakdown photo of ${b.machineName}`}
+                              alt={`Photo of ${b.machineName}`}
                               loading="lazy"
                               className="w-10 h-10 shrink-0 rounded-md object-cover ring-2 ring-line bg-subtle"
                             />
@@ -177,15 +185,15 @@ export const BreakdownsPage: React.FC<{ onCountsChange?: () => void }> = ({ onCo
                       </td>
                       <td className="text-right whitespace-nowrap" data-label="">
                         <div className="inline-flex items-center gap-0.5">
-                          <IconButton label={`Review ${b.workerName}'s breakdown report`} onClick={() => setViewing(b)}>
+                          <IconButton label={`Review ${b.workerName}'s report`} onClick={() => setViewing(b)}>
                             <Eye className="w-3.5 h-3.5" />
                           </IconButton>
                           {b.status === 'PENDING' && canApprove && (
                             <>
-                              <IconButton label={`Approve ${b.workerName}'s breakdown report`} onClick={() => setDeciding({ breakdown: b, approve: true })} className="hover:!text-success hover:!bg-success-bg">
+                              <IconButton label={`Approve ${b.workerName}'s report`} onClick={() => setDeciding({ breakdown: b, approve: true })} className="hover:!text-success hover:!bg-success-bg">
                                 <Check className="w-4 h-4" />
                               </IconButton>
-                              <IconButton label={`Reject ${b.workerName}'s breakdown report`} tone="danger" onClick={() => setDeciding({ breakdown: b, approve: false })}>
+                              <IconButton label={`Reject ${b.workerName}'s report`} tone="danger" onClick={() => setDeciding({ breakdown: b, approve: false })}>
                                 <X className="w-4 h-4" />
                               </IconButton>
                             </>
@@ -238,12 +246,13 @@ const ReviewModal: React.FC<{ breakdown: MachineBreakdown; canApprove: boolean; 
   const d = detail.data?.breakdown ?? b
   const checks = detail.data?.checks ?? []
   const pending = d.status === 'PENDING'
+  const maintenance = d.kind === 'MAINTENANCE'
   const excusable = checks.filter((c) => !c.submittedAt && c.status !== 'EXCUSED' && c.status !== 'COMPLETED' && c.status !== 'EXCEPTION').length
   return (
     <Modal
       isOpen
       onClose={onClose}
-      title="Machine breakdown"
+      title={maintenance ? 'Machine maintenance' : 'Machine breakdown'}
       subtitle={`${d.workerName} · ${d.machineName} · ${d.code}`}
       maxWidth="lg"
       footer={
@@ -256,7 +265,7 @@ const ReviewModal: React.FC<{ breakdown: MachineBreakdown; canApprove: boolean; 
               Reject
             </Button>
             <Button size="sm" variant="primary" icon={<CheckCircle2 className="w-3.5 h-3.5" />} onClick={() => onDecide(true)}>
-              Approve
+              {maintenance ? 'Set the time' : 'Approve'}
             </Button>
           </>
         ) : (
@@ -272,14 +281,25 @@ const ReviewModal: React.FC<{ breakdown: MachineBreakdown; canApprove: boolean; 
           <dd>
             <BreakdownStatusPill status={d.status} />
           </dd>
-          <dt className="text-ink-muted">Reported</dt>
+          <dt className="text-ink-muted">{maintenance ? 'Sent' : 'Reported'}</dt>
           <dd className="text-ink tabular-nums">{formatDateTime(d.startedAt)}</dd>
-          <dt className="text-ink-muted">Period</dt>
-          <dd className="text-ink tabular-nums">
-            {period(d)}
-            {d.shiftName ? <span className="text-ink-muted"> (end of {d.shiftName})</span> : null}
-          </dd>
-          <dt className="text-ink-muted">Reason</dt>
+          {(!maintenance || d.status === 'APPROVED') && (
+            <>
+              <dt className="text-ink-muted">{maintenance ? 'No checks' : 'Period'}</dt>
+              <dd className="text-ink tabular-nums">
+                {period(d)}
+                {maintenance ? (
+                  <span className="text-ink-muted">
+                    {d.approvedMinutes ? ` (${hoursText(d.approvedMinutes)} approved` : ' ('}
+                    {d.finishedAt ? `, machine ran again at ${formatTime(d.finishedAt)})` : ')'}
+                  </span>
+                ) : d.shiftName ? (
+                  <span className="text-ink-muted"> (end of {d.shiftName})</span>
+                ) : null}
+              </dd>
+            </>
+          )}
+          <dt className="text-ink-muted">{maintenance ? 'Work' : 'Reason'}</dt>
           <dd className="text-ink">{d.reason}</dd>
           {d.remark && (
             <>
@@ -301,11 +321,11 @@ const ReviewModal: React.FC<{ breakdown: MachineBreakdown; canApprove: boolean; 
         <div>
           <div className="flex items-center gap-1.5 text-[14px] font-semibold text-ink mb-1.5">
             <Camera className="w-4 h-4 text-ink-muted" aria-hidden />
-            Photo of the breakdown
+            Photo of the machine
           </div>
           {d.photoUrl ? (
             <a href={mediaUrl(d.photoUrl)} target="_blank" rel="noreferrer" className="block w-fit" title="Open the photo full size">
-              <img src={mediaUrl(d.photoUrl)} alt={`Breakdown photo of ${d.machineName}`} className="max-h-72 max-w-full rounded-md ring-2 ring-line object-contain bg-subtle" />
+              <img src={mediaUrl(d.photoUrl)} alt={`Photo of ${d.machineName}`} className="max-h-72 max-w-full rounded-md ring-2 ring-line object-contain bg-subtle" />
             </a>
           ) : (
             <p className="text-[13.5px] text-ink-muted">No photo (reported before photos were required).</p>
@@ -314,12 +334,12 @@ const ReviewModal: React.FC<{ breakdown: MachineBreakdown; canApprove: boolean; 
 
         <div>
           <div className="flex items-baseline justify-between gap-2 mb-1.5">
-            <h3 className="text-[14px] font-semibold text-ink">Checks on this machine in the period</h3>
-            {pending && <span className="text-[13px] text-ink-muted">Approving excuses {excusable} now</span>}
+            <h3 className="text-[14px] font-semibold text-ink">{maintenance ? 'Checks in this time' : 'Checks on this machine in the period'}</h3>
+            {pending && !maintenance && <span className="text-[13px] text-ink-muted">Approving excuses {excusable} now</span>}
           </div>
           <DataState loading={detail.loading} error={detail.error} onRetry={detail.reload}>
             {checks.length === 0 ? (
-              <p className="text-[13.5px] text-ink-muted">No checks in this period yet. Checks created later in an approved period are excused as they appear.</p>
+              <p className="text-[13.5px] text-ink-muted">{maintenance ? 'No checks in this time.' : 'No checks in this period yet. Checks created later in an approved period are excused as they appear.'}</p>
             ) : (
               <div className="rounded-md border border-line overflow-x-auto">
                 <table className="data-table">
@@ -355,24 +375,32 @@ const ReviewModal: React.FC<{ breakdown: MachineBreakdown; canApprove: boolean; 
   )
 }
 
-/** Approve or reject, always with a reason: it is kept on the report and on every check it excuses. */
+/**
+ * Approve or reject. Maintenance is approved for a time the manager chooses; every other decision needs
+ * a reason, kept on the report and on every check it excuses.
+ */
 export const DecisionModal: React.FC<{ breakdown: MachineBreakdown; approve: boolean; onClose: () => void; onDone: () => void }> = ({ breakdown: b, approve, onClose, onDone }) => {
   const notify = useToast()
+  const setsTime = approve && b.kind === 'MAINTENANCE'
+  const noun = b.kind === 'MAINTENANCE' ? 'maintenance' : 'breakdown'
+  const [minutes, setMinutes] = useState<number | null>(null)
+  const end = minutes ? maintenanceEnd(b, minutes) : null
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   const submit = async (e: React.SyntheticEvent) => {
     e.preventDefault()
-    if (comment.trim().length < 3) return setError(approve ? 'Write the reason for approving; it is kept with every excused check.' : 'Write the reason for the rejection; the worker receives it.')
+    if (setsTime && !minutes) return setError('Choose how long it may take.')
+    if (!setsTime && comment.trim().length < 3) return setError(approve ? 'Write the reason for approving; it is kept with every excused check.' : 'Write the reason for the rejection; the worker receives it.')
     setSaving(true)
     setError(null)
     try {
-      const res = await api.post<{ breakdown: MachineBreakdown; excused: number }>(`/api/breakdowns/${b.id}/decision`, { approve, comment: comment.trim() })
+      const res = await api.post<{ breakdown: MachineBreakdown; excused: number }>(`/api/breakdowns/${b.id}/decision`, setsTime ? { approve, minutes } : { approve, comment: comment.trim() })
       notify(
         'success',
-        approve ? 'Breakdown approved' : 'Breakdown rejected',
-        approve ? `${b.workerName} · ${b.machineName}: ${res.excused} check${res.excused === 1 ? '' : 's'} excused` : `${b.workerName} · ${b.machineName}: checks count as usual`
+        `${noun === 'maintenance' ? 'Maintenance' : 'Breakdown'} ${approve ? 'approved' : 'rejected'}`,
+        setsTime ? `${b.workerName} · ${b.machineName}: no checks until ${formatTime(res.breakdown.endsAt)}` : approve ? `${b.workerName} · ${b.machineName}: ${res.excused} check${res.excused === 1 ? '' : 's'} excused` : `${b.workerName} · ${b.machineName}: checks count as usual`
       )
       onDone()
     } catch (err) {
@@ -386,21 +414,54 @@ export const DecisionModal: React.FC<{ breakdown: MachineBreakdown; approve: boo
     <Modal
       isOpen
       onClose={onClose}
-      title={approve ? 'Approve breakdown' : 'Reject breakdown'}
+      title={`${approve ? 'Approve' : 'Reject'} ${noun}`}
       subtitle={`${b.workerName} · ${b.machineName} · ${period(b)}`}
       footer={
         <>
           <Button size="sm" variant="outline" onClick={onClose} disabled={saving}>
             Back
           </Button>
-          <Button size="sm" variant={approve ? 'primary' : 'danger'} type="submit" form="breakdown-decision" loading={saving}>
-            {approve ? 'Approve' : 'Reject'}
+          <Button size="sm" variant={approve ? 'primary' : 'danger'} type="submit" form="breakdown-decision" loading={saving} disabled={setsTime && !minutes}>
+            {approve ? (setsTime && minutes ? `Approve ${hoursText(minutes)}` : 'Approve') : 'Reject'}
           </Button>
         </>
       }
     >
       <form id="breakdown-decision" onSubmit={submit} className="space-y-3">
         <FormError message={error} />
+        {setsTime ? (
+          <>
+            {b.photoUrl && (
+              <a href={mediaUrl(b.photoUrl)} target="_blank" rel="noreferrer" className="block w-fit" title="Open the photo full size">
+                <img src={mediaUrl(b.photoUrl)} alt={`Photo of ${b.machineName}`} className="max-h-56 max-w-full rounded-md ring-2 ring-line object-contain bg-subtle" />
+              </a>
+            )}
+            <p className="text-[15px] font-semibold text-ink">{b.reason}</p>
+            <fieldset>
+              <legend className="text-[14px] font-semibold text-ink mb-2">How long? (3 hours at most)</legend>
+              <div className="grid grid-cols-3 gap-2">
+                {MAINTENANCE_MINUTES.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={m === minutes}
+                    onClick={() => setMinutes(m)}
+                    className={`min-h-12 rounded-md border-2 border-line-strong text-[15px] font-bold ${m === minutes ? 'bg-ink text-white' : 'bg-surface text-ink hover:bg-subtle'}`}
+                  >
+                    {hoursText(m)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            {end && (
+              <p className="text-[14px] text-ink-secondary">
+                No checks from <b className="text-ink">{formatTime(b.startedAt)}</b> to <b className="text-ink">{formatTime(end)}</b>
+                {end.getTime() <= Date.now() ? '. This time is already over, so checks start again at once.' : ''}
+              </p>
+            )}
+          </>
+        ) : (
+          <>
         <p className="text-[14px] text-ink-secondary">
           {approve
             ? `${b.workerName}’s unsubmitted checks on ${b.machineName} until ${formatTime(b.endsAt)} become Excused and do not count in the score. Checks already completed are kept.`
@@ -409,6 +470,8 @@ export const DecisionModal: React.FC<{ breakdown: MachineBreakdown; approve: boo
         <Field label={approve ? 'Reason for approving' : 'Reason for rejection'} required hint="Sent to the worker and kept in the audit log, with every excused check.">
           <TextArea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={500} autoFocus placeholder={approve ? 'e.g. Main motor tripped, confirmed by maintenance' : 'e.g. Machine was running at 2:30 AM'} />
         </Field>
+          </>
+        )}
       </form>
     </Modal>
   )

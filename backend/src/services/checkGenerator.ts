@@ -8,9 +8,9 @@ import { machineOffBetween, purgeClosedDays, reopenedToday } from './plantCalend
 import { generateJobIntervalChecks } from './jobMonitoring'
 import { checkTypeInDepartment } from './checkTypeScope'
 import { keepChecksOutOfBreaks, loadBreaks, outsideBreak } from './workerBreaks'
-import { applyDayPlan, approvedTimeCuts, cutWindows, workerDayPlans } from './leave'
+import { applyDayPlan, approvedTimeCuts, cutWindows, excuseWhileAway, workerDayPlans } from './leave'
 import { ownWeeklyOffWorkers } from './dayOffs'
-import { applyApprovedBreakdowns } from './breakdownWindow'
+import { applyApprovedBreakdowns, maintenanceCuts } from './breakdownWindow'
 import { nextDueAfter } from './checkLock'
 import { nextRoundAt, roundKeyOf, roundSlot } from './rounds'
 import { hasAccess, removeBlockedChecks } from './workerAccess'
@@ -279,6 +279,8 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
   // Approved Late Entry / Early Exit / Time Off: no checks before the arrival / after the leaving time /
   // while away, that shift only.
   const timeCuts = await approvedTimeCuts(null, addDays(startOfDay(now), -2), addDays(startOfDay(now), 10))
+  // Approved machine maintenance (services/breakdowns.ts): no IPQC checks until its time is over.
+  const maintenance = await maintenanceCuts(addDays(startOfDay(now), -2), addDays(startOfDay(now), 10))
   // Workers whose department has its own weekly day off work on the plant's weekly off (services/dayOffs.ts).
   const ownWeekly = await ownWeeklyOffWorkers()
   // White Viscosity: no task while the worker's machine or item does not need it (services/viscosityRule.ts).
@@ -332,7 +334,9 @@ export async function planChecks(now: Date, options: { ignoreOpen?: boolean; mar
       : occurrences(schedule, shift, now)
     const windows = cutWindows(
       planned.map((o) => ({ ...o, roundsStart: o.start })),
-      targetWorkerId ? timeCuts.get(targetWorkerId) : undefined
+      targetWorkerId
+        ? [...(timeCuts.get(targetWorkerId) ?? []), ...((schedule.module ?? activityModule) === 'IPQC' ? (maintenance.get(targetWorkerId) ?? []) : [])]
+        : undefined
     )
     for (const occurrence of windows) {
       if (occurrence.end <= now) continue
@@ -506,12 +510,14 @@ async function moveReminders(now: Date): Promise<number> {
   return over.length
 }
 
-/** Moves open checks to DUE or MISSED based on the current time. Returns how many were missed. */
+/** Moves open checks to DUE or MISSED based on the current time. Returns how many were over (missed or excused). */
 async function updateStatuses(): Promise<number> {
   const now = new Date()
   // A worker's break first: their checks due or ending in it move to its end, so none is missed in it.
   await keepChecksOutOfBreaks(now)
   await moveReminders(now)
+  // Still open when the worker left on an approved leave, Early Exit or Time Off: excused, not Missed.
+  const excused = await excuseWhileAway(undefined, now)
   const missed = await db
     .update(qualityChecks)
     .set({ status: 'MISSED' })
@@ -523,7 +529,7 @@ async function updateStatuses(): Promise<number> {
     .where(
       and(eq(qualityChecks.status, 'PENDING'), lte(qualityChecks.scheduledAt, now), gte(qualityChecks.windowEndsAt, now))
     )
-  return missed.length
+  return missed.length + excused.length
 }
 
 /** Whether a check has reached its scheduled time and is still waiting to open. */

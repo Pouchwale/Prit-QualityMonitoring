@@ -120,6 +120,7 @@ export interface CheckLeaveExcuse {
 export interface CheckBreakdown {
   id: string
   code: string
+  kind?: BreakdownKind
   reason: string
   remark: string | null
   startedAt: string
@@ -763,10 +764,14 @@ export interface LeaveOverview {
 
 export type BreakdownStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
 
-/** A worker's report that a machine broke down, from the report time to the end of their shift. */
+/** IPQC workers report maintenance (the manager sets the time, 3 hours at most); QC workers a breakdown, until their shift ends. */
+export type BreakdownKind = 'BREAKDOWN' | 'MAINTENANCE'
+
+/** A worker's report that a machine is in maintenance or broke down, from the report time. */
 export interface Breakdown {
   id: string
   code: string
+  kind: BreakdownKind
   workerId: string
   workerName: string
   workerEmployeeId: string
@@ -780,6 +785,9 @@ export interface Breakdown {
   photoUrl: string | null
   startedAt: string
   endsAt: string
+  /** Maintenance: the time the manager approved, and when it ended early. */
+  approvedMinutes: number | null
+  finishedAt: string | null
   shiftName: string | null
   status: BreakdownStatus
   decidedByName: string | null
@@ -794,6 +802,10 @@ export interface Breakdown {
 
 /** The worker's reports (last 30 days) and the shift they are on now; null: not on shift, cannot report. */
 export interface MyBreakdowns {
+  /** This worker reports maintenance (IPQC). */
+  maintenance: boolean
+  /** The IPQC machine of this shift, picked at sign-in; null: the worker chooses. */
+  machine: { id: string; name: string } | null
   items: Breakdown[]
   shift: { name: string; start: string; end: string } | null
 }

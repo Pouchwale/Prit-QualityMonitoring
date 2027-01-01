@@ -50,7 +50,7 @@ function currentReport(items: Breakdown[], machineId: string): Breakdown | null 
   const now = Date.now()
   const latest = items.find((b) => b.machineId === machineId && b.status !== 'CANCELLED')
   if (!latest) return null
-  if (latest.status === 'PENDING') return latest
+  if (latest.status === 'PENDING' && latest.kind !== 'MAINTENANCE') return latest
   return new Date(latest.endsAt).getTime() > now ? latest : null
 }
 
@@ -376,6 +376,7 @@ export const MachineScreen: React.FC<Props> = ({ machine, meId, refreshKey, onBa
 
 /** The open breakdown report of this machine: waiting (with Withdraw), approved or rejected. */
 const BreakdownStatusCard: React.FC<{ report: Breakdown; busy: boolean; onWithdraw: () => void }> = ({ report, busy, onWithdraw }) => {
+  const noun = report.kind === 'MAINTENANCE' ? 'Maintenance' : 'Breakdown'
   const decision = report.decisionComment ? `${report.decidedByName ? `${report.decidedByName}: ` : ''}${report.decisionComment}` : null
   const look =
     report.status === 'PENDING'
@@ -383,7 +384,7 @@ const BreakdownStatusCard: React.FC<{ report: Breakdown; busy: boolean; onWithdr
           icon: 'time-outline' as const,
           circle: 'bg-due-bg',
           color: 'due' as const,
-          title: 'Breakdown reported – waiting for approval',
+          title: `${noun} reported – waiting for approval`,
           text: `${report.reason} · reported ${formatTime(report.startedAt)}. Alerts for this machine are off until ${formatTime(report.endsAt)}.`
         }
       : report.status === 'APPROVED'
@@ -391,14 +392,14 @@ const BreakdownStatusCard: React.FC<{ report: Breakdown; busy: boolean; onWithdr
             icon: 'checkmark-circle-outline' as const,
             circle: 'bg-success-bg',
             color: 'success' as const,
-            title: `Breakdown approved – checks excused until ${formatTime(report.endsAt)}`,
+            title: `${noun} approved – checks excused until ${formatTime(report.endsAt)}`,
             text: decision ?? report.reason
           }
         : {
             icon: 'close-circle-outline' as const,
             circle: 'bg-missed-bg',
             color: 'missed' as const,
-            title: 'Breakdown report rejected',
+            title: `${noun} report rejected`,
             text: `${(decision ?? report.reason).replace(/[.\s]+$/, '')}. Missed checks on this machine count as usual.`
           }
   return (

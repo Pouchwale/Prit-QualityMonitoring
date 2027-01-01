@@ -12,7 +12,7 @@ import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
 import sharp from 'sharp'
 import { createApp } from '../src/app'
 import { db, pool } from '../src/db/client'
-import { activities, machineActivities, machines, media, qualityChecks, schedules, settings, shifts, users } from '../src/db/schema'
+import { activities, machineActivities, machines, media, qualityCheckValues, qualityChecks, schedules, settings, shifts, users } from '../src/db/schema'
 import { hashPassword, signTokens } from '../src/lib/auth'
 import { MINUTE, dateKey, minutesOfDay } from '../src/lib/time'
 import { prepareChecks } from '../src/services/checkGenerator'
@@ -89,15 +89,18 @@ const openOf = async (activityId: string) => (await rowsOf(activityId)).filter((
 const photo = () => sharp(randomBytes(64 * 48 * 3), { raw: { width: 64, height: 48, channels: 3 } }).resize(320, 240).jpeg().toBuffer()
 /** The start of an MP4 file, then random bytes: every video is a new one. */
 const video = () => Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.from([0, 0, 0, 0]), Buffer.from('mp42isom'), randomBytes(4000)])
-const submit = async (id: string, skip?: 'photo' | 'video') => {
+/** Sends the check as the app does: a parameter the item does not ask for is left out. */
+const submit = async (id: string, skip?: 'photo' | 'video', item = 'FGPO123', leaveOut?: RegExp) => {
   const form = (await call('GET', `/worker/checks/${id}`)).json
   const data = new FormData()
-  data.append('itemCode', 'FGPO123')
+  data.append('itemCode', item)
+  const light = /^(FGLA|FGSL)/.test(item)
   data.append('jobNo', 'PO-1')
   data.append('machineId', machine.id)
   const values: unknown[] = []
   const evidence: unknown[] = []
   for (const p of form.parameters) {
+    if (leaveOut?.test(p.name) || (light && p.skipItemCodes)) continue
     const value = p.type === 'PASS_FAIL' ? 'PASS' : p.type === 'NUMBER' ? '20' : null
     if (value) values.push({ parameterId: p.id, value })
     if (p.requirePhoto && skip !== 'photo') {
@@ -141,7 +144,10 @@ try {
   check('Registration stays locked until its time', locked?.canSubmit === false && locked.reminderOnly === false, locked)
 
   const sent = await submit(p1.id)
-  check('the form asks for COLOR and White Viscosity, no Registration', sent.form.parameters.some((p: any) => /color/i.test(p.name)) && !sent.form.parameters.some((p: any) => /registration/i.test(p.name)), sent.form.parameters.map((p: any) => p.name))
+  const named = (form: any, name: RegExp) => form.parameters.find((p: any) => name.test(p.name))
+  check('the form asks for COLOR and White Viscosity, and Registration', named(sent.form, /color/i) && named(sent.form, /^white viscosity$/i)?.skipItemCodes?.join() === 'FGLA,FGSL' && !!named(sent.form, /registration/i)?.requirePhoto, sent.form.parameters)
+  const saved = (id: string) => db.select().from(qualityCheckValues).where(eq(qualityCheckValues.checkId, id))
+  check('FGPO: saved with Registration and the viscosity', (await saved(p1.id)).some((v) => /registration/i.test(v.parameterName)) && (await saved(p1.id)).some((v) => /^white viscosity$/i.test(v.parameterName) && !v.notApplicable), await saved(p1.id))
   check('the PO No. is still asked', sent.form.activity.requireJobNo === true && sent.form.check.submissionType !== 'MANUAL', sent.form.check)
   const done = (await rowsOf(printing.id)).find((r) => r.id === p1.id)!
   check('sent before the reminder: Completed, at the time it was done', sent.status === 200 && done.status === 'COMPLETED' && done.scheduledAt <= done.submittedAt!, [sent.json, done.scheduledAt, done.submittedAt])
@@ -160,6 +166,37 @@ try {
   await db.update(qualityChecks).set({ scheduledAt: at(-13), windowEndsAt: at(-3) }).where(eq(qualityChecks.id, p2.id))
   const late = await submit(p2.id)
   check('a form filled in while the reminder passed is accepted', late.status === 200, late.json)
+
+  // ---------------------------------------------------------------- Registration for every item, viscosity only for Pouch
+  for (const item of ['FGLA19635', 'FGSL2862', 'FGPO8056']) {
+    await prepareChecks()
+    const [l] = await openOf(printing.id)
+    const without = await submit(l.id, undefined, item, /registration/i)
+    check(`${item}: refused without Registration`, without.status === 400 && /registration/i.test(JSON.stringify(without.json)), without.json)
+    const noPicture = await submit(l.id, 'photo', item)
+    check(`${item}: refused without its photo`, noPicture.status === 400 && /registration photo/i.test(JSON.stringify(noPicture.json)), noPicture.json)
+    const ok = await submit(l.id, undefined, item)
+    const rows = await saved(l.id)
+    check(`${item}: Completed with COLOR and Registration, viscosity ${item.startsWith('FGPO') ? 'read' : 'Not Applicable'}`, ok.status === 200 && rows.some((v) => /registration/i.test(v.parameterName) && v.result === 'PASS') && rows.some((v) => /color/i.test(v.parameterName) && v.result === 'PASS') && rows.some((v) => /^white viscosity$/i.test(v.parameterName) && v.notApplicable === !item.startsWith('FGPO')), [ok.json, rows])
+  }
+
+  // ---------------------------------------------------------------- after an exception
+  await prepareChecks()
+  const [e1] = await openOf(printing.id)
+  await db.update(qualityChecks).set({ status: 'EXCEPTION', submittedAt: new Date(), scheduledAt: new Date() }).where(eq(qualityChecks.id, e1.id))
+  await prepareChecks()
+  const [e2] = await openOf(printing.id)
+  const pause = (+e2.scheduledAt - Date.now()) / MINUTE
+  check('after an exception the next reminder is 30 minutes later', pause > 28 && pause <= 30, pause)
+  check('and the check stays closed until then', (await today()).find((c) => c.id === e2.id)?.canSubmit === false)
+  const early = await submit(e2.id)
+  check('sent before that: refused', early.status >= 400 && (await openOf(printing.id))[0]?.id === e2.id, early.json)
+  await db.update(qualityChecks).set({ submittedAt: at(-31) }).where(eq(qualityChecks.id, e1.id))
+  check('30 minutes after the exception it opens any time again', (await today()).find((c) => c.id === e2.id)?.canSubmit === true)
+  await db.update(qualityChecks).set({ submittedAt: new Date() }).where(eq(qualityChecks.id, e1.id))
+  await db.update(qualityChecks).set({ status: 'DUE', scheduledAt: at(-1), windowEndsAt: at(9) }).where(eq(qualityChecks.id, e2.id))
+  check('at its reminder it is open', (await today()).find((c) => c.id === e2.id)?.canSubmit === true)
+  await db.update(qualityChecks).set({ status: 'COMPLETED' }).where(eq(qualityChecks.id, e1.id))
 
   // ---------------------------------------------------------------- Registration
   await db.update(qualityChecks).set({ status: 'DUE', scheduledAt: at(-1), windowEndsAt: at(9) }).where(eq(qualityChecks.id, reg.id))

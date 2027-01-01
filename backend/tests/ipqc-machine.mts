@@ -155,11 +155,11 @@ try {
 
   const p1 = await due(w, printing.id)
   const s1 = await submit(G, p1.id, 'FGPO123', gallus.id)
-  check('Gallus: no viscosity on the Printing form', !s1.form.parameters.some((p: any) => /viscosity/i.test(p.name)) && s1.form.parameters.length === 1, s1.form.parameters.map((p: any) => p.name))
+  check('Gallus: no viscosity on the Printing form', !s1.form.parameters.some((p: any) => /viscosity/i.test(p.name)) && s1.form.parameters.length === 2, s1.form.parameters.map((p: any) => p.name))
   check('the form is on Gallus', s1.form.lockedMachine?.name === 'Gallus', s1.form.lockedMachine)
   check('Printing on Gallus is Completed', s1.status === 200 && s1.json.status === 'COMPLETED', s1.json)
   const rows1 = await db.select().from(qualityCheckValues).where(eq(qualityCheckValues.checkId, p1.id))
-  check('viscosity is saved Not Applicable, with the machine reason', rows1.filter((r) => /viscosity/i.test(r.parameterName)).every((r) => r.notApplicable && r.naReason === 'Not used on this machine') && rows1.length === 3, rows1.map((r) => [r.parameterName, r.naReason]))
+  check('viscosity is saved Not Applicable, with the machine reason', rows1.filter((r) => /viscosity/i.test(r.parameterName)).every((r) => r.notApplicable && r.naReason === 'Not used on this machine') && rows1.length === 4, rows1.map((r) => [r.parameterName, r.naReason]))
   const fixed = await login(w, { ...newApp, shiftId: shift.id })
   check('after the first check the machine is not asked again', !!fixed.json.accessToken && !fixed.json.needsMachine, fixed.json)
 

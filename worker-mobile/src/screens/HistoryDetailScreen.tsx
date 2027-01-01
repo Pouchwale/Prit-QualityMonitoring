@@ -126,11 +126,11 @@ const EXCEPTION_STATUS: Record<string, string> = {
   RESOLVED: 'Resolved'
 }
 
-/** Why an excused check does not count: the approved machine breakdown. */
+/** Why an excused check does not count: the approved machine maintenance or breakdown. */
 export function excusedNote(b: CheckBreakdown | null | undefined) {
   if (!b) return 'Excused – machine breakdown approved.'
   const by = b.decidedByName ? ` by ${b.decidedByName}` : ''
-  return `Excused – machine breakdown approved${by}${b.decisionComment ? `: ${b.decisionComment}` : '.'}`
+  return `Excused – machine ${b.kind === 'MAINTENANCE' ? 'maintenance' : 'breakdown'} approved${by}${b.decisionComment ? `: ${b.decisionComment}` : '.'}`
 }
 
 /** One submitted record: every reading with its evidence, plus the check details. */

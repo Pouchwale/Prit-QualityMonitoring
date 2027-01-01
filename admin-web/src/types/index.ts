@@ -113,10 +113,11 @@ export type SubmissionType = 'NOTIFICATION' | 'MANUAL'
 /** Overall result of a check (backend/src/lib/result.ts). Null while the check is still open. */
 export type CheckResult = 'COMPLETED' | 'MISSED' | 'EXCEPTION' | 'EXCUSED'
 
-/** The approved machine breakdown that excused a check (EXCUSED): never counted or scored. */
+/** The approved machine maintenance or breakdown that excused a check (EXCUSED): never counted or scored. */
 export interface CheckBreakdown {
   id: string
   code: string
+  kind: BreakdownKind
   reason: string
   remark: string | null
   /** The worker's photo of the breakdown (signed link; null on older reports). */
@@ -143,10 +144,14 @@ export interface CheckLeaveExcuse {
 
 export type BreakdownStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED'
 
-/** A worker's machine breakdown report (backend/src/services/breakdowns.ts). */
+/** IPQC workers report maintenance (the manager sets the time, 3 hours at most); QC workers a breakdown, until their shift ends. */
+export type BreakdownKind = 'BREAKDOWN' | 'MAINTENANCE'
+
+/** A worker's machine maintenance or breakdown report (backend/src/services/breakdowns.ts). */
 export interface MachineBreakdown {
   id: string
   code: string
+  kind: BreakdownKind
   workerId: string
   workerName: string
   workerEmployeeId: string
@@ -160,8 +165,11 @@ export interface MachineBreakdown {
   photoUrl: string | null
   /** When it was reported: the start of the period. */
   startedAt: string
-  /** The end of the worker's shift: the end of the period. */
+  /** The end of the period: the worker's shift end, or for approved maintenance the time the manager set. */
   endsAt: string
+  /** Maintenance: the time the manager approved, and when it ended early. */
+  approvedMinutes: number | null
+  finishedAt: string | null
   shiftName: string | null
   status: BreakdownStatus
   decidedByName: string | null

@@ -107,7 +107,7 @@ const decide = (token: string, id: string, approve: boolean) => call(token, 'POS
 
 try {
   // -------------------------------------------------------------------------- Time Off
-  const before = await addCheck(w.id, -130, 'MISSED')
+  const before = await addCheck(w.id, -140, 'MISSED')
   const inside = await addCheck(w.id, -100, 'MISSED')
   const insideDone = await addCheck(w.id, -90, 'COMPLETED', m1.id)
   const after = await addCheck(w.id, -30, 'MISSED')

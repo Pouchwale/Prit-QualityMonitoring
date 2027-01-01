@@ -47,14 +47,18 @@ interface Props {
 /** Which camera is open and which multipart field the capture belongs to. */
 type CameraTarget = { mode: 'photo' | 'video'; field: string; label: string }
 
+/** Whether an Item Code is typed and every one starts with one of the prefixes. */
+const allStartWith = (itemCode: string, prefixes: string[]) => {
+  const codes = splitItemCodes(itemCode)
+  return codes.length > 0 && codes.every((c) => prefixes.some((x) => c.startsWith(x)))
+}
+
 /** Whether Not Applicable may be chosen for this Item Code (IPQC Viscosity: FGLA / FGSL only, as the server checks). */
-const naAllowedFor = (p: FormParameter, itemCode: string) =>
-  p.allowNa && (!p.naItemCodes?.length || (splitItemCodes(itemCode).length > 0 && splitItemCodes(itemCode).every((c) => p.naItemCodes!.some((x) => c.startsWith(x)))))
+const naAllowedFor = (p: FormParameter, itemCode: string) => p.allowNa && (!p.naItemCodes?.length || allStartWith(itemCode, p.naItemCodes))
 
 /** Why this parameter is not needed (White Viscosity on FGLA / FGSL items or on a machine without it, as the server decides); null: needed. */
 const notNeededFor = (p: FormParameter, itemCode: string, machineId: string): string | null => {
-  const codes = splitItemCodes(itemCode)
-  if (p.skipItemCodes?.length && codes.length > 0 && codes.every((c) => p.skipItemCodes!.some((x) => c.startsWith(x)))) return `${p.skipItemCodes.join(' / ')} item`
+  if (p.skipItemCodes?.length && allStartWith(itemCode, p.skipItemCodes)) return `${p.skipItemCodes.join(' / ')} item`
   return p.skipMachineIds?.includes(machineId) ? 'not used on this machine' : null
 }
 
@@ -328,14 +332,14 @@ export const CheckScreen: React.FC<Props> = ({ checkId, onClose, startWith, onOp
   }
 
   // The form follows the Item Code as it is typed: on a Label / Sleeve item (FGLA, FGSL) White Viscosity
-  // shows as Not applicable, with no reading and no photo; its optional remark leaves the form.
+  // leaves the form. The White Viscosity check itself, which asks for nothing else, shows it as Not applicable.
   const checkMachineId = form?.check.machineId ?? selectedMachineId
   const parameters = useMemo(
     () =>
       (form?.parameters ?? []).flatMap((p) => {
         const reason = notNeededFor(p, checkItemCode, checkMachineId)
         if (!reason) return [p]
-        return p.isRequired || form!.parameters.length === 1 ? [{ ...p, applicable: false, notApplicableReason: reason }] : []
+        return form!.parameters.length === 1 ? [{ ...p, applicable: false, notApplicableReason: reason }] : []
       }),
     [form, checkItemCode, checkMachineId]
   )

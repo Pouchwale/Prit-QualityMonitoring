@@ -3,10 +3,10 @@ import { useWorkerFeatures } from '../worker/features'
 import { View, ScrollView, RefreshControl, Pressable } from 'react-native'
 import { Text } from '../components/ui/Text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { getMyAwards, getMyMachines, getPlantStatus, getTodayChecks, type PlantStatus } from '../services/api'
+import { getMyAwards, getMyBreakdowns, getMyMachines, getPlantStatus, getTodayChecks, type PlantStatus } from '../services/api'
 import { Button } from '../components/ui/Button'
 import { friendlyMessage } from '../utils/friendlyError'
-import { AssignedMachine, CheckSummary, MyAwards, Profile } from '../types'
+import { AssignedMachine, Breakdown, CheckSummary, MyAwards, Profile } from '../types'
 import { formatDate, formatTime } from '../utils/format'
 import { useAutoRefresh, useRefreshAt } from '../hooks/useAutoRefresh'
 import { syncLocalAlerts } from '../services/notifications'
@@ -16,6 +16,7 @@ import { ListGroup } from '../components/ui/ListGroup'
 import { Icon } from '../components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '../components/ui/LoadState'
 import { ScoreCard } from '../components/ScoreCard'
+import { MaintenanceCard, maintenanceNow } from '../components/MaintenanceCard'
 import { RoundCard } from '../components/RoundCard'
 import { roundsOf, type Round } from '../utils/rounds'
 import { StreakStrip } from '../components/MyAwardsCard'
@@ -51,6 +52,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
   const [sectionTab, setSectionTab] = useState<SectionTab>('ALL')
   const [awards, setAwards] = useState<MyAwards | null>(null)
   const [celebrate, setCelebrate] = useState(false)
+  const [reports, setReports] = useState<Breakdown[]>([])
 
   // The streak screen: once each time the streak goes up. The last streak shown is kept on the phone;
   // after a break the lower number is kept quietly, so Day 1 shows again.
@@ -85,7 +87,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
   const load = useCallback(async () => {
     const id = ++requestId.current
     try {
-      const [today, mine, status, streak] = await Promise.all([
+      const [today, mine, status, streak, maintenance] = await Promise.all([
         getTodayChecks(),
         // A failure keeps the machines already shown (and says so) instead of showing none.
         getMyMachines().then(
@@ -94,7 +96,9 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
         ),
         getPlantStatus().catch(() => ({ closed: false }) as PlantStatus),
         // The streak strip; a failure keeps the strip already shown.
-        features.performance ? getMyAwards().catch(() => null) : Promise.resolve(null)
+        features.performance ? getMyAwards().catch(() => null) : Promise.resolve(null),
+        // The machine in maintenance (IPQC); a failure keeps the card already shown.
+        workerQualityRole === 'QC' ? Promise.resolve(null) : getMyBreakdowns().catch(() => null)
       ])
       if (id !== requestId.current) return
       setChecks(today)
@@ -102,12 +106,13 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
       setMachinesError(mine.error)
       setPlant(status)
       if (streak) setAwards(streak)
+      if (maintenance) setReports(maintenance.items)
       setError(null)
       syncLocalAlerts(today)
     } catch (err) {
       if (id === requestId.current) setError(friendlyMessage(err))
     }
-  }, [features.performance])
+  }, [features.performance, workerQualityRole])
 
   useEffect(() => {
     load()
@@ -151,7 +156,8 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
     [filteredChecks]
   )
   // A locked check moves to Due Checks at its time.
-  useRefreshAt([...upcomingChecks, ...allChecks.filter((c) => c.round && c.status === 'PENDING')].map((c) => c.scheduledAt), load)
+  const maintenance = maintenanceNow(reports)
+  useRefreshAt([...[...upcomingChecks, ...allChecks.filter((c) => c.round && c.status === 'PENDING')].map((c) => c.scheduledAt), ...(maintenance ? [maintenance.endsAt] : [])], load)
   // An exception is a reasoned "could not do it": counted as done, never as missed (the same rule as
   // the score, backend services/performance.ts). It is listed with the done checks, marked Exception.
   const isException = (c: CheckSummary) => c.status === 'EXCEPTION' || c.result === 'EXCEPTION'
@@ -271,10 +277,14 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
           </Pressable>
         </View>
 
-        {/* QC workers do not report breakdowns from this screen. */}
+        {/* IPQC only: the machine in maintenance, or the button to report it. */}
         {workerQualityRole === 'QC' ? null : (
           <View className="mt-4">
-            <Button label="Report Breakdown" icon="construct-outline" variant="secondary" onPress={onReportBreakdown} />
+            {maintenance ? (
+              <MaintenanceCard maintenance={maintenance} onChanged={load} />
+            ) : (
+              <Button label="Machine Maintenance" icon="construct-outline" variant="tinted" onPress={onReportBreakdown} />
+            )}
           </View>
         )}
 
@@ -286,7 +296,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
           <View className="mt-8">
             <Loading />
           </View>
-        ) : allChecks.length === 0 ? (
+        ) : allChecks.length === 0 ? maintenance ? null : (
           <View className="mt-6">
             <EmptyState
               icon="calendar-outline"
@@ -432,7 +442,7 @@ export const HomeScreen: React.FC<Props> = ({ profile, refreshKey, onOpenMachine
                           </View>
                           {isExcused(c) ? (
                             <Text className="mt-0.5 text-[13px] text-ink-muted" numberOfLines={1}>
-                              {formatTime(c.scheduledAt)} · Machine breakdown approved
+                              {formatTime(c.scheduledAt)} · Machine stopped, approved
                             </Text>
                           ) : (
                             <Text className="mt-0.5 text-[13px] text-ink-secondary" numberOfLines={1}>

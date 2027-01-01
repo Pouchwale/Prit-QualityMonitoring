@@ -30,7 +30,7 @@ const GROUPS: { title: string; detail?: string; entries: Entry[] }[] = [
       { label: 'Quality Checks', description: 'Scheduled checks, values and evidence', screen: 'checks', icon: 'clipboard-outline', module: 'checks', tab: 'checks' },
       { label: 'Jobs', description: 'Planned and running jobs, handovers', screen: 'jobs', icon: 'briefcase-outline', module: 'jobs' },
       { label: 'Exceptions', description: 'Checks workers could not perform', screen: 'exceptions', icon: 'alert-circle-outline', module: 'exceptions', tab: 'exceptions' },
-      { label: 'Machine Breakdowns', description: 'Approve or reject breakdowns workers report', screen: 'breakdowns', icon: 'construct-outline', module: 'breakdowns' },
+      { label: 'Machine Maintenance', description: 'See the photo and set the time', screen: 'breakdowns', icon: 'construct-outline', module: 'breakdowns' },
       {
         label: 'Reports',
         description: 'Summaries, CSV and PDF',
