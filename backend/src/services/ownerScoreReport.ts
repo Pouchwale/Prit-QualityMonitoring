@@ -114,7 +114,7 @@ pdfmake.addFonts({
   Mada: { normal: 'Mada-Black.ttf', bold: 'Mada-Black.ttf' },
   Mulish: { normal: 'Mulish-Medium.ttf', bold: 'Mulish-ExtraBold.ttf' }
 })
-const LOGO = `data:image/png;base64,${asset('pouchwale-pink.png').toString('base64')}`
+const LOGO = `data:image/png;base64,${asset('gujarat-print-pack.png').toString('base64')}`
 
 const INK = '#111111'
 const MUTED = '#4A4A4A'
@@ -133,7 +133,7 @@ const pageTop = (title: string, period: string, newPage: boolean): Content[] => 
   {
     pageBreak: newPage ? 'before' : undefined,
     columns: [
-      { image: LOGO, width: 80 },
+      { image: LOGO, width: 170 },
       {
         stack: [
           { text: 'Quality Score Report', bold: true, fontSize: 14 },

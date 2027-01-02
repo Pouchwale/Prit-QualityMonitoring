@@ -99,7 +99,7 @@ const res = await get(SA, `.pdf?from=${dateKey(week)}&to=${day}`)
 const pdf = Buffer.from(await res.arrayBuffer())
 check('4a all departments: one page for all and one each', res.status === 200 && pdf.subarray(0, 5).toString() === '%PDF-' && pages(pdf) === all.length + 1, [res.status, pages(pdf), all.length])
 check('4b its name has the dates', (res.headers.get('content-disposition') ?? '').includes(`Owner-Report-${dateKey(week).replace(/-/g, '')}-${day.replace(/-/g, '')}.pdf`), res.headers.get('content-disposition'))
-const logos = (pdf.toString('latin1').match(/\/Width 480\b/g) ?? []).length
+const logos = (pdf.toString('latin1').match(/\/Width 915\b/g) ?? []).length
 check('4c no photo in it: every picture is the logo', logos > 0 && images(pdf) === logos, [images(pdf), logos])
 const single = Buffer.from(await (await get(SA, `.pdf?from=${day}&to=${day}&departmentId=${dept.id}`)).arrayBuffer())
 check('4d one department: only its page', pages(single) === 1, pages(single))
